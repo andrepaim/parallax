@@ -52,6 +52,24 @@ class ReaderDeviceTest {
         text("Explore a sample story").assertExists()
     }
 
+    @Test fun coverageToolsReturnToTheSelectedClaimOffline() {
+        tap("Explore a sample story")
+        tap("The pilot will cost")
+        tap("Coverage matrix")
+        ui.onNodeWithContentDescription("Back to Compare").assertIsDisplayed()
+        ui.onNodeWithText("Gaps only").performClick()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("Compare").assertIsSelected()
+        text("Claim 2 of 3").assertExists()
+        tap("Source connections")
+        awaitText("Metro Ledger cites The Harbor Post")
+        text("Metro Ledger cites The Harbor Post").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithContentDescription("Close").performClick()
+        text("Claim 2 of 3").assertExists()
+        tap("Return to passage")
+        text("The pilot will cost").assertIsSelected().assertIsDisplayed()
+    }
+
     @Test fun selectClaimsAndAskOffline() {
         tap("Explore a sample story")
         text("How other sources put it").assertDoesNotExist()

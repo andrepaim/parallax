@@ -1,9 +1,11 @@
 package dev.parallax.app.discovery
 
 import dev.parallax.app.Article
+import dev.parallax.app.CoverageStatus
 import dev.parallax.app.Detail
 import dev.parallax.app.EntityHint
 import dev.parallax.app.Relation
+import dev.parallax.app.coverageRows
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
@@ -111,12 +113,15 @@ class DiscoveryTest {
         }
     }
 
-    @Test fun missingEvidenceIsUnclearRatherThanInventedAbsence() {
+    @Test fun missingEvidenceRemainsUnassessedAndDistinctFromUncertainty() {
         val second = source.copy(publisher = "third.example")
         val response = validResponse.replace("}],\"claims\"", "},{\"sourceIndex\":1,\"exactEvent\":true,\"independent\":true,\"seedSentence\":0,\"sourceSentence\":0}],\"claims\"")
         val story = Discovery.groundedStory(seed, listOf(source, second), response)
-        assertEquals(Relation.UNCLEAR, story.claims.single().evidence[1].relation)
-        assertNull(story.claims.single().evidence[1].sentenceIndex)
+        assertEquals(1, story.claims.single().evidence.size)
+        val row = story.coverageRows().single()
+        assertEquals(CoverageStatus.UNASSESSED, row.cells.last().status)
+        assertNull(row.cells.last().passage)
+        assertFalse(row.hasGap)
     }
 
     @Test fun extraDetailsUseOnlyDistinctReviewedSentencesFromAcceptedReports() {

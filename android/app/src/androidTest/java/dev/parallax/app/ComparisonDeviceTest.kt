@@ -102,6 +102,15 @@ class ComparisonDeviceTest {
         ui.runOnIdle { story.value = Story(seed.copy(title = "City votes on fares"),
             listOf(source), overviewEvidence = listOf(Detail(0, 0))) }
         text("Fares are waived").performScrollTo().assertIsDisplayed()
+        text("Coverage matrix").assertDoesNotExist()
+        text("Source connections").assertDoesNotExist()
+        val next = source.copy(publisher = "Second Post", url = "https://second.example/c")
+        ui.runOnIdle { story.value = story.value.copy(sources = listOf(source, next),
+            overviewEvidence = listOf(Detail(0, 0), Detail(1, 0))) }
+        text("Coverage matrix").assertDoesNotExist()
+        text("Source connections").assertExists()
+        ui.runOnIdle { story.value = story.value.copy(sources = listOf(source),
+            overviewEvidence = listOf(Detail(0, 0))) }
         text("Compare sources").assertDoesNotExist()
         text("How other sources put it").assertDoesNotExist()
         ui.onNodeWithText("Article").performClick()
@@ -114,6 +123,18 @@ class ComparisonDeviceTest {
         text("No matching reports.").assertExists()
         text("Find accessible coverage").assertIsEnabled()
         text("Fares are waived").assertDoesNotExist()
+    }
+
+    @Test fun savedDetailsWithoutClaimsStillOpenInTheMatrix() {
+        val seed = Article("https://example.org", "Trial", "Post", "", listOf("Fares are waived."))
+        val source = seed.copy(publisher = "Ledger", sentences = listOf("The trial runs for a month."))
+        val saved = Story(seed, sources = listOf(source), additions = listOf(Detail(0, 0)))
+        ui.setContent { Parallax(State(story = saved)) { error("No request expected") } }
+        ui.onNodeWithText("Compare").performClick()
+        text("The trial runs for a month.").assertExists()
+        tap("Coverage matrix")
+        ui.onNodeWithContentDescription("Back to Compare").performClick()
+        text("The trial runs for a month.").assertExists()
     }
 
     @Test fun articleScrollAndSelectedClaimSurviveTabChanges() {

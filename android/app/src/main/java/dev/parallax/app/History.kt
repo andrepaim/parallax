@@ -80,6 +80,6 @@ internal fun edition(text: String): Story {
     val seed = Article("", json.getString("title"), json.getString("publisher"), "", rows.map { it.getString("text") })
     return Story(seed, sources, claims, json.getString("summary"),
         listOf("The Metro Ledger cites the Harbor Post. Both reports share a source."), demo = true,
-        additions = listOf(Detail(publisher, rows.size)),
+        additions = listOf(Detail(publisher, rows.size, seedNotFound = true)),
         entities = listOf(EntityHint(json.getString("agency"), emptyList(), "Organization")))
 }

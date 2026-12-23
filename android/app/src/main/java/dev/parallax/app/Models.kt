@@ -8,9 +8,21 @@ import dev.parallax.app.companion.Entity
 data class Article(val url: String, val title: String, val publisher: String, val publishedAt: String, val sentences: List<String>, val pasted: Boolean = false,
     val restricted: Boolean = false, val description: String? = null)
 enum class Relation { AGREES, QUALIFIES, DISAGREES, NOT_FOUND, UNCLEAR }
+internal fun Relation?.acceptsReference(sentenceIndex: Int?) = when (this) {
+    Relation.AGREES, Relation.QUALIFIES, Relation.DISAGREES -> sentenceIndex != null
+    Relation.NOT_FOUND -> sentenceIndex == null
+    Relation.UNCLEAR -> true
+    null -> false
+}
+
 data class Evidence(val articleIndex: Int, val sentenceIndex: Int?, val relation: Relation)
 data class Claim(val sentenceIndex: Int, val evidence: List<Evidence>, val exampleExplanation: String? = null)
-data class Detail(val articleIndex: Int, val sentenceIndex: Int)
+data class Detail(
+    val articleIndex: Int,
+    val sentenceIndex: Int,
+    val evidence: List<Evidence>? = null,
+    val seedNotFound: Boolean? = null,
+)
 data class EntityHint(val name: String, val aliases: List<String>, val kind: String)
 data class Story(val seed: Article, val sources: List<Article> = emptyList(), val claims: List<Claim> = emptyList(), val summary: String = "", val notes: List<String> = emptyList(), val demo: Boolean = false,
     val additions: List<Detail>? = null, val overviewEvidence: List<Detail>? = null,

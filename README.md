@@ -20,11 +20,13 @@ Parallax is an open-source Android news reader that helps you explore what diffe
 
 ## Install
 
-Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.4.0-alpha.1.md) for recent changes.
+Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.5.0-alpha.1.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
 3. Choose **Install** or **Update**. The signed alpha retains saved articles when updated. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
+
+For future updates, open **Settings → About Parallax → Check for updates**. Parallax checks GitHub for a newer Android build with an APK, including alpha releases. Choose **Get** to open the release in your browser. **Release notes** opens the page for your installed version. You decide when to download and install.
 
 ## Try an example
 
@@ -32,8 +34,10 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 
 1. Read the article and select the claim that the pilot will cost $2 million.
 2. Open **Compare** to see how three other sources describe it. The council resolution sets a spending ceiling rather than predicting an exact cost.
-3. Open **Overview** for other claims or **Ask** to find passages in the saved evidence.
-4. Tap an underlined name or hold a sentence to explore its context and explanation.
+3. Choose **Coverage matrix**. Tap the council’s cell to read the spending limit, then try **Gaps only**. Bay Daily has no matching passage for the ridership estimate. It does report a detail about monthly passenger counts.
+4. Return to **Compare** and open **Source connections**. See how the Metro Ledger credited the Harbor Post for the cost estimate.
+5. Open **Overview** for other claims or **Ask** to find passages in the saved evidence.
+6. Tap an underlined name or hold a sentence to explore its context and explanation.
 
 <p align="center">
   <a href="journal/2026-12-23-context-phone.png"><img src="journal/2026-12-23-context-phone.png" width="34%" alt="The Pronto reference reader with passage explanations, entity background, additional reporting and a restricted-article example"></a>
@@ -45,6 +49,8 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 - **Import a story.** Share a public news link from your browser as plain text, or paste it on Home. Parallax retrieves the article from its publisher. If it cannot extract the body, you can paste a headline and permitted excerpt yourself; pasted text is marked as unverified.
 - **Compare sources.** After connecting ChatGPT, open **Compare → Compare sources** and confirm. Parallax searches for other coverage of the same event, retrieves candidate pages and reviews their excerpts while you read. Cancel the operation at any time.
 - **Follow the evidence.** Select a claim in **Article** to open its evidence in **Compare**. Use **Overview** to browse claims and source links. Open the original reporting to inspect a passage in context.
+- **Scan the coverage matrix.** In **Compare**, review claims and extra details across publishers. Use the arrows to move through sources on a phone. Tap a cell to inspect the saved passage or the reason there is no quote. **Gaps only** shows rows where at least one reviewed extract was marked **Not found**. The matrix requires a readable original.
+- **Check source connections.** Open **Source connections** in Compare to inspect citations between outlets, shared wire credits and long runs of matching words. For a restricted story the check covers only the accessible reports.
 - **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
 - **Read around restrictions.** If an article is unavailable, open it at its publisher or choose **Find accessible coverage** in Compare. Parallax cannot use your publisher login and does not infer what the unavailable article says.
 - **Adjust the page.** Tap **Aa** to change text size. Open Settings from Home or **Reading options** to save text size and explanation defaults. The reading history and comparisons stay on your phone.
@@ -54,12 +60,16 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 | Label or feature | Meaning |
 | --- | --- |
 | **Agrees** | A reviewed excerpt expresses a similar claim. |
-| **Adds context** | A reviewed passage provides additional detail or a qualification. |
-| **Differs** | A reviewed passage expresses a different or incompatible claim. |
+| **Adds context** or **Qualifies** | A reviewed passage provides additional detail or a qualification. |
+| **Differs** or **Disagrees** | A reviewed passage expresses a different or incompatible claim. |
 | **Not found in reviewed text** | The available extract does not contain a matching passage; the full article may still discuss it. |
 | **Unclear** | The available text does not support a confident relationship. |
+| **Not assessed** | No usable assessment was saved for this cell. Older comparisons can have fewer assessments for extra details. |
+| **Original** or **Reported here** | This passage is the starting point for the row. |
 
 These are AI-assisted judgments of the retrieved **text**, not verdicts on whether a claim is true. Reports may share the same wire source, omit context or be incorrect. Read the original sources when the distinction matters.
+
+The matrix and connection checks work locally on saved reporting. A new comparison can supply more evidence for extra details. Source connections use common English and Portuguese credit phrases and look for 14 consecutive matching words in substantial passages. This can miss paraphrases and translations or flag language from a shared public statement. A publisher count alone cannot tell you how many reporters independently verified a claim.
 
 ## ChatGPT companion
 
@@ -79,6 +89,7 @@ Parallax does not operate its own server. The latest 30 saved stories, extracted
 
 | Service | When Parallax connects |
 | --- | --- |
+| GitHub | When you choose **Check for updates**, Parallax requests the public release list. Version comparison happens on your device. No articles or account tokens are sent. |
 | News publishers | To retrieve a public article or candidate coverage; the reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
 | OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts; explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
 
@@ -113,7 +124,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.4.0-alpha.1.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.5.0-alpha.1.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>

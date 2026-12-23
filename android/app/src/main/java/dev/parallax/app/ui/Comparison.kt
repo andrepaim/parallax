@@ -31,6 +31,7 @@ internal fun Comparison(
     selectClaim: (Int) -> Unit,
     showInArticle: (Int) -> Unit,
     reviewSources: () -> Unit,
+    openMatrix: () -> Unit,
 ) {
     val story = state.story ?: return
     val restricted = story.seed.restricted
@@ -38,7 +39,8 @@ internal fun Comparison(
     val busy = state.progress.isNotEmpty()
     var headline by rememberSaveable { mutableStateOf("") }
     val claimIndex = story.claims.indexOfFirst { it.sentenceIndex == selected }.coerceAtLeast(0)
-    val hasResults = if (restricted) !story.overviewEvidence.isNullOrEmpty() else story.claims.isNotEmpty()
+    val rows = remember(story) { story.coverageRows() }
+    val hasResults = if (restricted) !story.overviewEvidence.isNullOrEmpty() else story.claims.isNotEmpty() || rows.isNotEmpty()
 
     if (hasResults) {
         story.notes.firstOrNull()?.takeIf { it.startsWith("Kept the last") || it.startsWith("This article changed") }?.let {
@@ -49,7 +51,20 @@ internal fun Comparison(
             AdditionalCoverage(story, act)
             Link("Review sources and limits", reviewSources)
         } else {
-            ClaimComparison(story, claimIndex, selectClaim, showInArticle, act)
+            if (rows.isNotEmpty()) {
+                val gaps = rows.count { it.hasGap }
+                val detail = when (gaps) {
+                    0 -> "Compare passages across ${story.sources.size + 1} sources"
+                    1 -> "${story.sources.size + 1} sources · 1 row with gaps"
+                    else -> "${story.sources.size + 1} sources · $gaps rows with gaps"
+                }
+                ActionRow("Coverage matrix", openMatrix, detail)
+            }
+            if (story.claims.isNotEmpty()) {
+                ClaimComparison(story, claimIndex, selectClaim, showInArticle, act)
+            } else {
+                AdditionalCoverage(story, act)
+            }
         }
     } else {
         Eyebrow(if (restricted) "Original article unavailable" else story.seed.publisher)
@@ -76,6 +91,10 @@ internal fun Comparison(
             Field(headline, { headline = it.take(300) }, "Enter the public headline")
         }
     }
+    val readableCount = story.sources.count { !it.restricted } + if (restricted) 0 else 1
+    if (readableCount >= 2) {
+        SourceConnections(story, act)
+    }
     if (story.demo || busy) return
 
     Spacer(Modifier.height(20.dp))
@@ -87,13 +106,6 @@ internal fun Comparison(
     } else {
         ComparisonActions(restricted, hasResults, headline.takeIf { needsHeadline }, act)
     }
-}
-
-private val exampleLabels = listOf("Which buses are free?", "What will it cost?", "Will ridership rise?")
-
-internal fun Story.claimLabel(index: Int): String {
-    if (demo) exampleLabels.getOrNull(index)?.let { return it }
-    return seed.sentences[claims[index].sentenceIndex]
 }
 
 @Composable
@@ -162,39 +174,37 @@ private fun ClaimComparison(
         }
     }
     Spacer(Modifier.height(16.dp))
-    val matched = claim.evidence.count { it.sentenceIndex != null }
+    val assessments = remember(story, claim) {
+        story.sources.mapIndexed { i, article -> article.assessment(i, claim.evidence) }
+    }
+    val matched = assessments.count { it.passage != null }
     val summary = if (story.demo) claim.exampleExplanation else null
     if (summary != null) Body(summary, color = p.ink)
-    else if (claim.evidence.isNotEmpty()) Body("$matched of ${claim.evidence.size} sources have a passage for this claim.")
+    else if (story.sources.isNotEmpty()) Body("$matched of ${story.sources.size} sources have a passage for this claim.")
     Spacer(Modifier.height(20.dp))
     SectionTitle("How other sources put it")
     if (claim.evidence.isEmpty()) {
         Spacer(Modifier.height(12.dp))
         Body("No matching evidence was found in the reviewed text for this claim.")
     }
-    claim.evidence.forEach { evidence ->
-        EvidenceRow(evidence, story) { article ->
-            if (story.demo) sample = article else act(Action.Browse(article.url))
+    assessments.forEach { (source, status, passage) ->
+        val label = when (status) {
+            CoverageStatus.AGREES -> "Agrees"
+            CoverageStatus.QUALIFIES -> "Adds context"
+            CoverageStatus.DISAGREES -> "Differs"
+            CoverageStatus.NOT_FOUND -> "Not found in reviewed text"
+            CoverageStatus.UNCLEAR -> "Unclear"
+            CoverageStatus.UNASSESSED -> "Not assessed"
+            CoverageStatus.ORIGINAL -> "Original"
         }
+        QuoteRow(source, passage, label, open = when {
+            story.demo -> ({ sample = source })
+            source.url.isNotBlank() -> ({ act(Action.Browse(source.url)) })
+            else -> null
+        })
     }
     sample?.let { SourceSheet(it) { sample = null } }
     Link("Return to passage", { showInArticle(claim.sentenceIndex) })
-}
-
-@Composable
-private fun EvidenceRow(evidence: Evidence, story: Story, open: (Article) -> Unit) {
-    val source = if (evidence.articleIndex == -1) story.seed else story.sources.getOrNull(evidence.articleIndex)
-    val label = when (evidence.relation) {
-        Relation.AGREES -> "Agrees"
-        Relation.QUALIFIES -> "Adds context"
-        Relation.DISAGREES -> "Differs"
-        Relation.NOT_FOUND -> "Not found in reviewed text"
-        Relation.UNCLEAR -> "Unclear"
-    }
-    if (source == null) return
-    val passage = evidence.sentenceIndex?.let { source.sentences.getOrNull(it) }
-    val action: (() -> Unit)? = if (story.demo || source.url.isNotBlank()) ({ open(source) }) else null
-    QuoteRow(source, passage, label, action)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

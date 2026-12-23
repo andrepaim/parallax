@@ -123,6 +123,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     var origin by rememberSaveable { mutableStateOf<ReaderTab?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(-1) }
     var marked by rememberSaveable { mutableIntStateOf(-1) }
+    var matrix by rememberSaveable(story) { mutableStateOf(false) }
     val large = state.settings.largeText
     var menu by rememberSaveable { mutableStateOf<ReaderMenu?>(null) }
     var explaining by remember(story) { mutableStateOf<Int?>(null) }
@@ -175,6 +176,11 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         if (story.claims.any { it.sentenceIndex == index }) selected = index
         pendingJump = index
     }
+    if (matrix) {
+        BackHandler { matrix = false }
+        CoverageMatrix(story, act) { matrix = false }
+        return
+    }
     BackHandler {
         val previous = origin
         if (previous != null) navigate(previous) else act(Action.Home)
@@ -217,7 +223,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                         if (action is Action.Compare) pendingJump = selected
                         act(action)
                     }, openAccount, ::compare, showInArticle = ::showPassage,
-                        reviewSources = { navigate(ReaderTab.OVERVIEW) })
+                        reviewSources = { navigate(ReaderTab.OVERVIEW) }, openMatrix = { matrix = true })
                 }
                 ReaderTab.OVERVIEW -> Overview(story, entities, act, ::compare, { inspecting = it }) {
                     navigate(ReaderTab.COMPARE)
@@ -377,7 +383,7 @@ private fun Overview(
             story.claims.forEachIndexed { index, claim ->
                 val quoted = claim.evidence.count { it.sentenceIndex != null }
                 ActionRow(story.claimLabel(index), { compare(claim.sentenceIndex) },
-                    "$quoted of ${claim.evidence.size} sources have a passage")
+                    "$quoted of ${story.sources.size} sources have a passage")
             }
         }
     }

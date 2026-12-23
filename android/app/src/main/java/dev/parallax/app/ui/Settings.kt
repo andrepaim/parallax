@@ -10,19 +10,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.parallax.app.Action
+import dev.parallax.app.AppUpdates
 import dev.parallax.app.ExplanationLanguage
 import dev.parallax.app.ReaderSettings
 import dev.parallax.app.State
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -> Unit, back: () -> Unit) {
@@ -73,6 +77,8 @@ internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -
                 Text("Simpler wording", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 Switch(settings.simplerWording, onCheckedChange = null)
             }
+            Rule()
+            AboutParallax(act)
         }
     }
 }
@@ -129,4 +135,53 @@ private fun ModelRow(label: String, selected: Boolean, detail: String? = null, s
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.detail)
         }
     }
+}
+
+@Composable
+internal fun AboutParallax(act: (Action) -> Unit, check: suspend () -> String = { AppUpdates.check() }) {
+    val context = LocalContext.current
+    val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
+    val version = info.versionName.orEmpty()
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var failed by rememberSaveable { mutableStateOf(false) }
+    var latest by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Headline("About Parallax", Modifier.padding(top = 24.dp, bottom = 8.dp), size = 24)
+    Body("Version $version · Build ${info.longVersionCode}", color = LocalPalette.current.ink)
+    Spacer(Modifier.height(8.dp))
+    val update = latest?.takeIf { AppUpdates.newer(it, version) }
+    val status = when {
+        checking -> "Checking GitHub for updates…"
+        failed -> "Couldn’t check for updates. Check your connection or try again later."
+        update != null -> "Parallax $update is available."
+        latest != null -> "You’re up to date."
+        else -> "Check GitHub for new Android releases, including alpha versions."
+    }
+    Body(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = if (failed) LocalPalette.current.warm else LocalPalette.current.detail)
+    Spacer(Modifier.height(12.dp))
+    if (update != null) {
+        ActionRow("Get $update", { act(Action.Browse(AppUpdates.releaseUrl(update))) },
+            detail = "Open the release on GitHub", external = true)
+    }
+    Secondary("Check for updates", {
+        if (!checking) {
+            checking = true
+            failed = false
+            latest = null
+            scope.launch {
+                try {
+                    latest = check()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failed = true
+                } finally {
+                    checking = false
+                }
+            }
+        }
+    }, Modifier.fillMaxWidth().padding(vertical = 8.dp), enabled = !checking)
+    ActionRow("Release notes", { act(Action.Browse(AppUpdates.releaseUrl(version))) }, external = true)
 }
