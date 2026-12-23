@@ -24,7 +24,10 @@ internal fun comparisonForSave(previous: Story, result: Story): Story {
     if (lostClaims || (previous.hasComparison && !result.hasComparison)) {
         return previous.copy(notes = listOf("Kept the last comparison.") + result.notes)
     }
-    return result
+    // A refresh can reorder, replace or edit a report. Passage indices are snapshot-specific.
+    return if (previous.seed == result.seed && previous.sources == result.sources && result.perspectives == null)
+        result.copy(perspectives = previous.perspectives)
+    else result
 }
 
 internal class History(context: Context) : SQLiteOpenHelper(context, "reader.db", null, 1) {
@@ -81,5 +84,5 @@ internal fun edition(text: String): Story {
     return Story(seed, sources, claims, json.getString("summary"),
         listOf("The Metro Ledger cites the Harbor Post. Both reports share a source."), demo = true,
         additions = listOf(Detail(publisher, rows.size, seedNotFound = true)),
-        entities = listOf(EntityHint(json.getString("agency"), emptyList(), "Organization")))
+        entities = listOf(EntityHint(json.getString("agency"), emptyList(), "Organization"))).withSamplePerspectives()
 }

@@ -26,8 +26,8 @@ data class Detail(
 data class EntityHint(val name: String, val aliases: List<String>, val kind: String)
 data class Story(val seed: Article, val sources: List<Article> = emptyList(), val claims: List<Claim> = emptyList(), val summary: String = "", val notes: List<String> = emptyList(), val demo: Boolean = false,
     val additions: List<Detail>? = null, val overviewEvidence: List<Detail>? = null,
-    val entities: List<EntityHint>? = null) {
-    val hasComparison get() = claims.isNotEmpty() || !overviewEvidence.isNullOrEmpty() || !additions.isNullOrEmpty()
+    val entities: List<EntityHint>? = null, val perspectives: Perspectives? = null) {
+    val hasComparison get() = perspectives != null || claims.isNotEmpty() || !overviewEvidence.isNullOrEmpty() || !additions.isNullOrEmpty()
 }
 data class Background(val entity: Entity, val answer: WebAnswer)
 data class Explanation(val request: Action.Explain, val text: String)
@@ -58,6 +58,7 @@ sealed interface Action {
     data object Disconnect : Action
     data object CancelSignIn : Action
     data object Demo : Action
+    data object AnalyzePerspectives : Action
     data object Home : Action
     data object Cancel : Action
     data class Open(val story: Story) : Action

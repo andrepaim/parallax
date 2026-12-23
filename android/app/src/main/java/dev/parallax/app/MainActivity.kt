@@ -197,6 +197,19 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     updateHistory { save(result) }
                 }
             }
+            Action.AnalyzePerspectives -> {
+                if (story == null || story.demo || story.perspectiveArticles().size < 2) return
+                if (!current.connected) return fail("Connect ChatGPT to analyze perspectives.")
+                runTask("Analyzing perspectives…") {
+                    val analysis = withContext(Dispatchers.Default) {
+                        analyzePerspectives(story, account::complete)
+                    }
+                    if (state.value.story !== story) return@runTask
+                    val result = story.copy(perspectives = analysis)
+                    state.update { it.copy(story = result) }
+                    updateHistory { save(result) }
+                }
+            }
             is Action.Lookup -> {
                 if (story == null || story.demo || story.seed.restricted) return
                 if (!current.connected) return fail("Connect ChatGPT to look up this name.")

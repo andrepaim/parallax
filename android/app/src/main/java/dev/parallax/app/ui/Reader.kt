@@ -123,6 +123,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     var origin by rememberSaveable { mutableStateOf<ReaderTab?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(-1) }
     var marked by rememberSaveable { mutableIntStateOf(-1) }
+    var perspectives by rememberSaveable(seed, story.sources) { mutableStateOf(false) }
     var matrix by rememberSaveable(story) { mutableStateOf(false) }
     val large = state.settings.largeText
     var menu by rememberSaveable { mutableStateOf<ReaderMenu?>(null) }
@@ -176,6 +177,11 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         if (story.claims.any { it.sentenceIndex == index }) selected = index
         pendingJump = index
     }
+    if (perspectives && story.perspectiveArticles().size >= 2) {
+        BackHandler { perspectives = false }
+        PerspectivesPage(state, act, openAccount) { perspectives = false }
+        return
+    }
     if (matrix) {
         BackHandler { matrix = false }
         CoverageMatrix(story, act) { matrix = false }
@@ -188,23 +194,10 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     Column(Modifier.fillMaxSize().background(p.reading), horizontalAlignment = Alignment.CenterHorizontally) {
         ReaderBar(publisher, tab == ReaderTab.ARTICLE && !seed.restricted, { act(Action.Home) }, { menu = it })
         ReaderTabs(tab, ::navigate)
-        if (state.progress.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(4.dp))
-                    Body(state.progress, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
-                Spacer(Modifier.width(16.dp))
-                Link("Cancel", { act(Action.Cancel) })
-            }
-        }
+        ReaderProgress(state.progress, act)
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll)
             .padding(horizontal = 22.dp, vertical = 22.dp)) {
-            if (state.error.isNotEmpty()) {
-                Body(state.error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(12.dp))
-            }
+            ReaderError(state.error)
             val metadata = listOfNotNull(
                 seed.publishedAt.substringBefore("T").takeIf { tab == ReaderTab.ARTICLE && it.isNotBlank() },
                 "Fictional example".takeIf { story.demo && tab != ReaderTab.COMPARE },
@@ -223,7 +216,8 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                         if (action is Action.Compare) pendingJump = selected
                         act(action)
                     }, openAccount, ::compare, showInArticle = ::showPassage,
-                        reviewSources = { navigate(ReaderTab.OVERVIEW) }, openMatrix = { matrix = true })
+                        reviewSources = { navigate(ReaderTab.OVERVIEW) }, openMatrix = { matrix = true },
+                        openPerspectives = { perspectives = true })
                 }
                 ReaderTab.OVERVIEW -> Overview(story, entities, act, ::compare, { inspecting = it }) {
                     navigate(ReaderTab.COMPARE)
@@ -556,5 +550,28 @@ internal fun HarborIllustration() {
             }
             drawPath(Harbor.birds, steel, style = Stroke(1.4f, cap = StrokeCap.Round))
         }
+    }
+}
+
+@Composable
+internal fun ReaderProgress(progress: String, act: (Action) -> Unit) {
+    if (progress.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Body(progress, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            Spacer(Modifier.width(16.dp))
+            Link("Cancel", { act(Action.Cancel) })
+        }
+    }
+}
+
+@Composable
+internal fun ReaderError(error: String) {
+    if (error.isNotEmpty()) {
+        Body(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(12.dp))
     }
 }

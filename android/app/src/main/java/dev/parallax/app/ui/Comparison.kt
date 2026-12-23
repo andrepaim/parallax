@@ -32,6 +32,7 @@ internal fun Comparison(
     showInArticle: (Int) -> Unit,
     reviewSources: () -> Unit,
     openMatrix: () -> Unit,
+    openPerspectives: () -> Unit,
 ) {
     val story = state.story ?: return
     val restricted = story.seed.restricted
@@ -42,6 +43,12 @@ internal fun Comparison(
     val rows = remember(story) { story.coverageRows() }
     val hasResults = if (restricted) !story.overviewEvidence.isNullOrEmpty() else story.claims.isNotEmpty() || rows.isNotEmpty()
 
+    val reports = remember(story) { story.perspectiveArticles().size }
+    if (reports >= 2) {
+        ActionRow("Perspectives", openPerspectives, if (story.perspectives == null)
+            "Compare headlines and explore how $reports reports tell the story"
+        else "Headlines, framing, voices and language · $reports reports")
+    }
     if (hasResults) {
         story.notes.firstOrNull()?.takeIf { it.startsWith("Kept the last") || it.startsWith("This article changed") }?.let {
             Body(it, color = LocalPalette.current.warm)

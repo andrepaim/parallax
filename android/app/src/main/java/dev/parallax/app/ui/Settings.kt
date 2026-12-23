@@ -94,7 +94,7 @@ private fun ModelSettings(state: State, act: (Action) -> Unit) {
         Body("Connect ChatGPT to see the models available on your plan.", Modifier.padding(bottom = 22.dp))
         return
     }
-    Body("Comparisons, questions, explanations and web searches use this model and count toward your plan.")
+    Body("Comparisons, Perspectives analysis, questions, explanations and web searches use this model and count toward your plan.")
     Column(Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         when {
             catalog.refreshing -> LinearProgressIndicator(Modifier.fillMaxWidth())

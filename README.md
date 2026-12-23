@@ -46,7 +46,7 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.5.0-alpha.1.md) for recent changes.
+Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.6.0-alpha.1.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
@@ -61,9 +61,10 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 1. Tap “The pilot will cost the city $2 million.” **Compare** opens with passages from three other sources. Look for “up to” in the council resolution.
 2. Choose **Coverage matrix**. Use the arrows to find the council’s report. Tap the cost cell to inspect the spending limit, then try **Gaps only**. Bay Daily has no matching passage for the ridership estimate.
 3. Return to **Compare** and open **Source connections** to see where the Metro Ledger credits the Harbor Post.
-4. In **Ask**, enter “Is $2 million the cost or the spending limit?” The sample matches keywords in the saved passages.
-5. In **Article**, hold the sentence about the 20% increase and choose **Simpler wording**. Tap **Done**, then **Harbor Transit** to see where the agency appears.
-6. Open **Overview** and check **What else was reported?** for Bay Daily’s detail about monthly passenger counts.
+4. Open **Perspectives → Voices**. Find Mayor Lena Ortiz. The Metro Ledger quotes her directly and Bay Daily paraphrases her. Tap each cell to read the exact wording.
+5. In **Ask**, enter “Is $2 million the cost or the spending limit?” The sample matches keywords in the saved passages.
+6. In **Article**, hold the sentence about the 20% increase and choose **Simpler wording**. Tap **Done**, then **Harbor Transit** to see where the agency appears.
+7. Open **Overview** and check **What else was reported?** for Bay Daily’s detail about monthly passenger counts.
 
 <details>
 <summary>More screenshots · Home, offline background and Settings</summary>
@@ -81,6 +82,7 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 - **Import a story.** Share a public news link from your browser as plain text, or paste it on Home. Parallax retrieves the article from its publisher. If it cannot extract the body, you can paste a headline and permitted excerpt yourself; pasted text is marked as unverified.
 - **Compare sources.** After connecting ChatGPT, open **Compare → Compare sources** and confirm. Parallax searches for other coverage of the same event, retrieves candidate pages and reviews their excerpts while you read. Cancel the operation at any time.
 - **Follow the evidence.** Select a claim in **Article** to open its evidence in **Compare**. Use **Overview** to browse claims and source links. Open the original reporting to inspect a passage in context.
+- **Compare perspectives.** In **Compare → Perspectives**, read headlines from at least two accessible reports. Choose **Analyze perspectives** to review what will be sent to ChatGPT. Confirm with **Send and analyze**. Saved results open offline.
 - **Scan the coverage matrix.** In **Compare**, review claims and extra details across publishers. Use the arrows to move through sources on a phone. Tap a cell to inspect the saved passage or the reason there is no quote. **Gaps only** shows rows where at least one reviewed extract was marked **Not found**. The matrix requires a readable original.
 - **Check source connections.** Open **Source connections** in Compare to inspect citations between outlets, shared wire credits and long runs of matching words. For a restricted story the check covers only the accessible reports.
 - **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
@@ -103,6 +105,17 @@ These are AI-assisted judgments of the retrieved **text**, not verdicts on wheth
 
 The matrix and connection checks work locally on saved reporting. A new comparison can supply more evidence for extra details. Source connections use common English and Portuguese credit phrases and look for 14 consecutive matching words in substantial passages. This can miss paraphrases and translations or flag language from a shared public statement. A publisher count alone cannot tell you how many reporters independently verified a claim.
 
+### How the reports tell the story
+
+**Summary** links common ground, differences, recurring angles, individual voices and uncertainty to the saved text. Tap the publisher under an observation to check its evidence. A summary can be brief when there are few supported findings.
+
+- **Headlines** highlights the words each title emphasizes. Open the original for context.
+- **Framing** shows which passages discuss the story from economic, social, political, environmental, legal or other angles.
+- **Voices** separates direct quotation, paraphrase and mention. A name can appear without the person speaking.
+- **Language** highlights assertions, estimates, attributed statements, evaluations and speculation in the original English or Portuguese.
+
+The app checks that references point to saved passages and that highlighted words occur there. ChatGPT can misinterpret a phrase, confuse speakers or miss a name. A blank result says little about the full article. The app gives no political leaning or truth score. If your set of reports changes, analyze the new comparison to get fresh evidence.
+
 ## ChatGPT companion
 
 Choose **Account → Connect ChatGPT** and finish sign-in in your browser. If you leave before approving, use **Reopen browser** or **Cancel sign-in**. Parallax has no embedded API key or app-operated server. Live requests use your account's available models and subscription allowance.
@@ -117,13 +130,13 @@ The offline sample needs no account. AI explanations, entity matches and compari
 
 ## Your data
 
-Parallax does not operate its own server. The latest 30 saved stories, extracted passages and comparisons live in a private SQLite database on your device. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
+Parallax does not operate its own server. The latest 30 saved stories, extracted passages, comparisons and Perspectives findings live in a private SQLite database on your device. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
 
 | Service | When Parallax connects |
 | --- | --- |
 | GitHub | When you choose **Check for updates**, Parallax requests the public release list. Version comparison happens on your device. No articles or account tokens are sent. |
 | News publishers | To retrieve a public article or candidate coverage; the reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
-| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts; explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
+| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
 
 Pasted copies use only their hostname as the URL reference. Restricted originals share only available metadata for discovery, not the missing body. The app requests no response storage. Refreshing the model list sends no article text. Sign-in uses browser authorization, a temporary loopback callback and Android Keystore-protected session storage. **Account → Disconnect** clears the connection and preserves reading history. Provider access and availability depend on your account; verify applicable provider requirements before distributing the integration.
 
@@ -156,7 +169,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.5.0-alpha.1.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.6.0-alpha.1.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>
