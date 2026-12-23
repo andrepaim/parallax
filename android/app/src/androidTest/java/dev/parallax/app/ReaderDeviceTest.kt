@@ -61,11 +61,14 @@ class ReaderDeviceTest {
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithText("Compare").assertIsSelected()
         text("Claim 2 of 3").assertExists()
-        tap("Source connections")
-        awaitText("Metro Ledger cites The Harbor Post")
-        text("Metro Ledger cites The Harbor Post").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithContentDescription("Close").performClick()
-        text("Claim 2 of 3").assertExists()
+        repeat(2) {
+            val connections = text("Source connections")
+            connections.performScrollTo().assertIsDisplayed().performClick()
+            awaitText("Metro Ledger cites The Harbor Post")
+            text("Metro Ledger cites The Harbor Post").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithContentDescription("Close").performClick()
+            text("Claim 2 of 3").assertExists()
+        }
         tap("Return to passage")
         text("The pilot will cost").assertIsSelected().assertIsDisplayed()
     }

@@ -26,12 +26,14 @@ internal fun SourceConnections(story: Story, act: (Action) -> Unit) {
         else -> null
     }
 
+    // Open at the final height. Replacing a short loading sheet mid-animation
+    // changes its anchors while it is moving on older Android versions.
+    val connections = findings
+    if (connections == null) {
+        Body("Checking saved passages…")
+        return
+    }
     ParallaxSheet("Compare", "Source connections", { showing = false }) {
-        val connections = findings
-        if (connections == null) {
-            Body("Checking saved passages…")
-            return@ParallaxSheet
-        }
         if (story.seed.restricted) {
             Body("Only accessible reports are compared here. The original is unavailable.")
             Spacer(Modifier.height(12.dp))
