@@ -62,7 +62,11 @@ sealed interface AccountState {
     }
 
     /** Connected; requests use the person's ChatGPT plan. [models] once [AccountController.refreshModels] fetched them; [problem] if that failed. */
-    data class SignedIn(val models: List<String> = emptyList(), val problem: AiProblem? = null) : AccountState
+    data class SignedIn(
+        val models: List<String> = emptyList(),
+        val problem: AiProblem? = null,
+        val refreshing: Boolean = false
+    ) : AccountState
 
     /** There was a connection, and it can no longer be used (revoked, expired, or unreadable on this phone): sign in again. */
     data class NeedsReconnecting(val problem: AiProblem? = null, val canRetry: Boolean = false) : AccountState

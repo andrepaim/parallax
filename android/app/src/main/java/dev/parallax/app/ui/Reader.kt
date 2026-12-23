@@ -114,7 +114,7 @@ private class PassageTarget {
 }
 
 @Composable
-internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit) {
+internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit, openSettings: () -> Unit) {
     val story = state.story ?: return
     val seed = story.seed
     val publisher = seed.publisher.ifBlank { "Parallax" }
@@ -123,7 +123,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     var origin by rememberSaveable { mutableStateOf<ReaderTab?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(-1) }
     var marked by rememberSaveable { mutableIntStateOf(-1) }
-    var large by rememberSaveable { mutableStateOf(false) }
+    val large = state.settings.largeText
     var menu by rememberSaveable { mutableStateOf<ReaderMenu?>(null) }
     var explaining by remember(story) { mutableStateOf<Int?>(null) }
     var inspecting by remember(story) { mutableStateOf<Entity?>(null) }
@@ -234,8 +234,8 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         ReaderMenu.SIZE -> ParallaxSheet("Article", "Reading size", close) {
             FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice("Standard", !large, { large = false; close() })
-                Choice("Large", large, { large = true; close() })
+                Choice("Standard", !large, { act(Action.UpdateSettings(state.settings.copy(largeText = false))); close() })
+                Choice("Large", large, { act(Action.UpdateSettings(state.settings.copy(largeText = true))); close() })
             }
         }
         ReaderMenu.OPTIONS -> ParallaxSheet("Reading options", publisher, close) {
@@ -243,6 +243,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 ActionRow("Open original", { close(); act(Action.Browse(seed.url)) }, external = true)
             }
             ActionRow("Account", { close(); openAccount() })
+            ActionRow("Settings", { close(); openSettings() })
             if (!seed.restricted && seed.sentences.isNotEmpty()) {
                 ActionRow("Explain a passage", { menu = ReaderMenu.PASSAGES })
             }

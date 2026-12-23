@@ -75,8 +75,9 @@ class MainActivity : ComponentActivity() {
 }
 
 class ReaderModel(app: Application) : AndroidViewModel(app) {
-    val account = Account(app)
-    val state = MutableStateFlow(State())
+    private val preferences = SettingsStore(app.getSharedPreferences("parallax-settings", Application.MODE_PRIVATE))
+    val state = MutableStateFlow(State(settings = preferences.load()))
+    val account = Account(app) { state.value.settings.preferredModel }
     private val history = History(app)
     private val storage = Mutex()
     private val discovery = Discovery(account::search, account::complete)
@@ -89,7 +90,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             account.connection.collect { connection ->
                 state.update { it.copy(connected = connection.connected, accountMessage = connection.message,
-                    signInPhase = connection.phase) }
+                    signInPhase = connection.phase, catalog = connection.catalog) }
             }
         }
         updateHistory {}
@@ -152,6 +153,11 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 work?.cancel()
                 state.update { it.copy(progress = "", error = "", lookup = null) }
             }
+            is Action.UpdateSettings -> {
+                preferences.save(action.settings)
+                state.update { it.copy(settings = action.settings) }
+            }
+            Action.RefreshModels -> account.refreshModels()
             Action.CancelSignIn -> account.cancelSignIn()
             Action.Disconnect -> {
                 act(Action.Cancel)

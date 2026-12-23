@@ -1,0 +1,132 @@
+package dev.parallax.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.parallax.app.Action
+import dev.parallax.app.ExplanationLanguage
+import dev.parallax.app.ReaderSettings
+import dev.parallax.app.State
+
+@Composable
+internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -> Unit, back: () -> Unit) {
+    val settings = state.settings
+    fun save(value: ReaderSettings) = act(Action.UpdateSettings(value))
+    LaunchedEffect(state.connected) {
+        if (state.connected && !state.catalog.refreshing) act(Action.RefreshModels)
+    }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.widthIn(max = 680.dp).fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(onClick = back) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back from settings")
+            }
+            Headline("Settings", size = 28)
+        }
+        Rule()
+        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp).padding(top = 12.dp, bottom = 32.dp)) {
+            ActionRow("ChatGPT account", openAccount, when {
+                state.connected -> "Connected"
+                state.accountMessage.isNotBlank() -> state.accountMessage
+                else -> "Signed out"
+            })
+            ModelSettings(state, act)
+            Rule()
+            Headline("Reading", Modifier.padding(top = 24.dp), size = 24)
+            SectionTitle("Article text size", Modifier.padding(top = 18.dp, bottom = 6.dp))
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Standard", !settings.largeText, { save(settings.copy(largeText = false)) })
+                Choice("Large", settings.largeText, { save(settings.copy(largeText = true)) })
+            }
+            SectionTitle("Passage explanations", Modifier.padding(top = 18.dp, bottom = 6.dp))
+            Body("Choose defaults here. You can change them for each passage.")
+            FlowRow(Modifier.selectableGroup().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExplanationLanguage.entries.forEach { language ->
+                    val label = when (language) {
+                        ExplanationLanguage.DEVICE -> "Device default"
+                        ExplanationLanguage.ENGLISH -> "English"
+                        ExplanationLanguage.PORTUGUESE -> "Português"
+                    }
+                    Choice(label, settings.language == language, { save(settings.copy(language = language)) })
+                }
+            }
+            Row(Modifier.fillMaxWidth().toggleable(settings.simplerWording, role = Role.Switch) {
+                save(settings.copy(simplerWording = it))
+            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Simpler wording", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(settings.simplerWording, onCheckedChange = null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelSettings(state: State, act: (Action) -> Unit) {
+    val p = LocalPalette.current
+    val catalog = state.catalog
+    val preferred = state.settings.preferredModel
+    val active = catalog.resolve(preferred)
+    Headline("AI model", Modifier.padding(top = 24.dp, bottom = 8.dp), size = 24)
+    if (!state.connected) {
+        Body("Connect ChatGPT to see the models available on your plan.", Modifier.padding(bottom = 22.dp))
+        return
+    }
+    Body("Comparisons, questions, explanations and web searches use this model and count toward your plan.")
+    Column(Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+        when {
+            catalog.refreshing -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            catalog.error != null -> Body("Couldn’t refresh models. ${catalog.error}", color = p.warm)
+            active == null -> Body("No models are available for this account.", color = p.warm)
+        }
+        if (active != null && preferred.isNotEmpty() && preferred != active) {
+            Body("Your saved model, $preferred, is unavailable. Parallax is using $active.", color = p.warm)
+        }
+    }
+    if (active != null) {
+        Surface(color = p.sheet, shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().selectableGroup()) {
+                ModelRow("Automatic", preferred.isEmpty(), "First available · ${catalog.models.first()}") {
+                    act(Action.UpdateSettings(state.settings.copy(preferredModel = "")))
+                }
+                catalog.models.forEach { model ->
+                    Rule()
+                    ModelRow(model, preferred.isNotEmpty() && model == active) {
+                        act(Action.UpdateSettings(state.settings.copy(preferredModel = model)))
+                    }
+                }
+            }
+        }
+    }
+    if (catalog.refreshing) Body("Refreshing models…", Modifier.padding(vertical = 16.dp))
+    else Link("Refresh models", { act(Action.RefreshModels) }, Modifier.padding(vertical = 4.dp))
+}
+
+@Composable
+private fun ModelRow(label: String, selected: Boolean, detail: String? = null, select: () -> Unit) {
+    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = select)
+        .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        RadioButton(selected, onClick = null)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.detail)
+        }
+    }
+}

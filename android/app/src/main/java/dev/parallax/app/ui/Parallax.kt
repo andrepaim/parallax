@@ -1,5 +1,6 @@
 package dev.parallax.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,9 +14,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,13 +45,21 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         val p = LocalPalette.current
         var account by rememberSaveable { mutableStateOf(false) }
         val openAccount = { account = true }
+        var settings by rememberSaveable(state.story?.seed?.url, state.url) { mutableStateOf(false) }
+        val openSettings = { settings = true }
+        val previous = rememberSaveableStateHolder()
+        BackHandler(settings) { settings = false }
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = if (state.story == null) p.paper else p.reading, contentColor = p.ink
+            color = if (settings || state.story == null) p.paper else p.reading, contentColor = p.ink
         ) {
             Box(Modifier.safeDrawingPadding()) {
-                if (state.story == null) Home(state, act, openAccount)
-                else key(state.story.seed.url) { Reader(state, act, openAccount) }
+                if (settings) {
+                    SettingsPage(state, act, openAccount) { settings = false }
+                } else previous.SaveableStateProvider("reading") {
+                    if (state.story == null) Home(state, act, openAccount, openSettings)
+                    else key(state.story.seed.url) { Reader(state, act, openAccount, openSettings) }
+                }
             }
         }
         if (account) AccountSheet(state, act) { account = false }
@@ -56,7 +67,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
 }
 
 @Composable
-private fun HomeBar(state: State, openAccount: () -> Unit) {
+private fun HomeBar(state: State, openAccount: () -> Unit, openSettings: () -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 22.dp, end = 8.dp),
@@ -65,6 +76,9 @@ private fun HomeBar(state: State, openAccount: () -> Unit) {
         Icon(painterResource(R.drawable.ic_mark), contentDescription = null, tint = p.blue)
         Text("Parallax", Modifier.weight(1f).padding(top = 5.dp), fontFamily = Newsreader,
             fontSize = 28.sp, fontWeight = FontWeight.Medium, lineHeight = 30.sp, letterSpacing = (-1).sp)
+        IconButton(onClick = openSettings, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Default.Settings, contentDescription = "Settings")
+        }
         val pending = state.signInPhase != SignInPhase.READY
         IconButton(onClick = openAccount, modifier = Modifier.size(48.dp).semantics {
             stateDescription = when {
@@ -83,7 +97,7 @@ private fun HomeBar(state: State, openAccount: () -> Unit) {
 }
 
 @Composable
-private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit) {
+private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, openSettings: () -> Unit) {
     var paste by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = state.progress.isNotBlank()
@@ -93,7 +107,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit) {
         act(Action.Read)
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        HomeBar(state, openAccount)
+        HomeBar(state, openAccount, openSettings)
         Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp).padding(top = 32.dp, bottom = 30.dp)) {
             Headline("Open an article")

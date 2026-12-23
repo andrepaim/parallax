@@ -1,5 +1,6 @@
 package dev.parallax.app
 
+import dev.parallax.app.account.ModelCatalog
 import dev.parallax.app.account.SignInPhase
 import dev.parallax.app.account.WebAnswer
 import dev.parallax.app.companion.Entity
@@ -31,12 +32,16 @@ data class State(
     val answer: Answer? = null,
     val explanation: Explanation? = null,
     val lookup: Action.Lookup? = null,
-    val background: Background? = null
+    val background: Background? = null,
+    val settings: ReaderSettings = ReaderSettings(),
+    val catalog: ModelCatalog = ModelCatalog()
 )
 sealed interface Action {
     data class Url(val value: String) : Action
     data object Read : Action
     data class Paste(val headline: String, val body: String) : Action
+    data class UpdateSettings(val settings: ReaderSettings) : Action
+    data object RefreshModels : Action
     data object Connect : Action
     data object Disconnect : Action
     data object CancelSignIn : Action

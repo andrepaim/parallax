@@ -13,7 +13,20 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class SignInPhase { READY, STARTING, BROWSER, FINISHING, RETRY }
-data class Connection(val message: String, val phase: SignInPhase = SignInPhase.READY, val connected: Boolean = false)
+data class ModelCatalog(
+    val models: List<String> = emptyList(),
+    val refreshing: Boolean = false,
+    val error: String? = null
+) {
+    fun resolve(preferred: String): String? = models.firstOrNull { it == preferred } ?: models.firstOrNull()
+}
+
+data class Connection(
+    val message: String,
+    val phase: SignInPhase = SignInPhase.READY,
+    val connected: Boolean = false,
+    val catalog: ModelCatalog = ModelCatalog()
+)
 
 // Alpha 1 saved a bare UUID. Keep its identity and send the same URN form as DistillPod.
 internal fun installationUrn(saved: String?): String {
@@ -22,17 +35,18 @@ internal fun installationUrn(saved: String?): String {
 }
 
 /** One process-wide account; every secret belongs exclusively to this application's sandbox. */
-class Account(context: Context) {
+class Account(context: Context, private val preferredModel: () -> String) {
     private val engine = shared(context.applicationContext)
     val connection = engine.status.asStateFlow()
+    fun refreshModels() = engine.account.refreshModels()
     fun cancelSignIn() = engine.cancelSignIn()
     fun connect(activity: Activity) = engine.connect(activity)
     fun disconnect() = engine.disconnect()
     suspend fun search(query: String): List<String> = research(query).links.map { it.url }.distinct()
-    suspend fun research(query: String): WebAnswer = engine.request { token, model, onCall ->
+    suspend fun research(query: String): WebAnswer = engine.request(preferredModel()) { token, model, onCall ->
         engine.provider.searchWeb(token, model, query, onCall)
     }
-    suspend fun complete(instructions: String, input: String): String = engine.request { token, model, onCall ->
+    suspend fun complete(instructions: String, input: String): String = engine.request(preferredModel()) { token, model, onCall ->
         engine.provider.respond(token, model, instructions, input, onCall)
     }
 
@@ -118,7 +132,7 @@ class Account(context: Context) {
             account.signOut()
             SignInService.stop(app)
         }
-        suspend fun <T> request(block: (String, String, (Call) -> Unit) -> T): T = withContext(Dispatchers.IO) {
+        suspend fun <T> request(preferred: String, block: (String, String, (Call) -> Unit) -> T): T = withContext(Dispatchers.IO) {
             val ticket = requests.begin(currentCoroutineContext().job)
             try {
                 if (account.state.value !is AccountState.SignedIn) throw ReauthorizationRequired()
@@ -130,7 +144,7 @@ class Account(context: Context) {
                         requests.check(ticket)
                         val offered = (account.state.value as? AccountState.SignedIn)?.models.orEmpty()
                             .ifEmpty { provider.models(token, onCall) }
-                        val model = offered.firstOrNull() ?: throw AccountEntitlementDenied()
+                        val model = ModelCatalog(offered).resolve(preferred) ?: throw AccountEntitlementDenied()
                         requests.check(ticket)
                         block(token, model, onCall)
                     }
@@ -163,7 +177,10 @@ class Account(context: Context) {
                 AccountState.SigningIn.Step.RETURN_TO_APP, AccountState.SigningIn.Step.FINISHING ->
                     Connection("Finishing ChatGPT sign-in…", SignInPhase.FINISHING)
             }
-            is AccountState.SignedIn -> Connection(state.problem?.let(::describe) ?: "Connected to ChatGPT", connected = true)
+            is AccountState.SignedIn -> Connection(
+                state.problem?.let(::describe) ?: "Connected to ChatGPT", connected = true,
+                catalog = ModelCatalog(state.models, state.refreshing, state.problem?.let(::describe))
+            )
             is AccountState.NeedsReconnecting -> Connection(state.problem?.let(::describe) ?: "Reconnect your ChatGPT account.",
                 if (state.canRetry) SignInPhase.RETRY else SignInPhase.READY)
             is AccountState.SignedOut -> Connection(state.problem?.let(::describe) ?: "Sign in through your browser to use your subscription.",

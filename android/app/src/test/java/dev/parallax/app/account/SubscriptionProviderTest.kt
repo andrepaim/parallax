@@ -7,6 +7,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SubscriptionProviderTest {
+    @Test fun `only distinct visible model names can be selected and order determines automatic`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"models":[
+                {"visibility":"hidden","slug":"private"},
+                {"visibility":"list","slug":"  "},
+                {"visibility":"list","slug":"first"},
+                {"visibility":"list","slug":"first"},
+                {"visibility":"list","slug":null},
+                {"visibility":"list","slug":"choice"}
+            ]}"""))
+            val catalog = ModelCatalog(SubscriptionProvider(server.url("/v1/")).models("token"))
+            assertEquals(listOf("first", "choice"), catalog.models)
+            assertEquals("first", catalog.resolve(""))
+            assertEquals("choice", catalog.resolve("choice"))
+            assertEquals("first", catalog.resolve("private"))
+            assertNull(ModelCatalog().resolve("choice"))
+        }
+    }
+
     @Test fun `web search uses subscription tool contract and returns only cited destinations`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("""
@@ -18,6 +37,7 @@ class SubscriptionProviderTest {
             val request = server.takeRequest()
             assertEquals("Bearer subscription-token", request.getHeader("Authorization"))
             val body = org.json.JSONObject(request.body.readUtf8())
+            assertEquals("offered-model", body.getString("model"))
             assertEquals("web_search", body.getJSONArray("tools").getJSONObject(0).getString("type"))
             assertEquals("web_search", body.getJSONObject("tool_choice").getString("type"))
             assertEquals("web_search_call.action.sources", body.getJSONArray("include").getString(0))
@@ -34,6 +54,7 @@ class SubscriptionProviderTest {
             assertEquals("Bearer token", request.getHeader("Authorization"))
             val body = org.json.JSONObject(request.body.readUtf8())
             assertFalse(body.getBoolean("store")); assertTrue(body.getBoolean("stream"))
+            assertEquals("model", body.getString("model"))
             assertFalse(body.has("temperature"))
         }
     }

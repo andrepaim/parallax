@@ -72,6 +72,42 @@ class ConnectionTest {
         assertNull(pending.saved)
     }
 
+    @Test fun savedAccountCanRefreshModelsAndKeepItsLastListOnNetworkFailure() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val vault = MemoryStore().apply {
+            saved = org.json.JSONObject().put("access_token", "token")
+                .put("expires_at", System.currentTimeMillis() + 3600000).toString()
+        }
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val account = ChatGptAccount(scope, vault, MemoryStore(), "https://example.invalid/".toHttpUrl(),
+            {
+                when (calls.incrementAndGet()) {
+                    1 -> listOf("first", "choice")
+                    2 -> throw IOException("Offline")
+                    else -> listOf("replacement")
+                }
+            }, { installationUrn(null) }, MutableStateFlow(true), Dispatchers.Default)
+        try {
+            withTimeout(5000) {
+                account.state.first { it is AccountState.SignedIn }
+                account.refreshModels()
+                account.state.first { it is AccountState.SignedIn && it.models.size == 2 }
+                account.refreshModels()
+                val failed = account.state.first { it is AccountState.SignedIn && it.problem == AiProblem.NoNetwork }
+                val catalog = Account.connectionFor(failed).catalog
+                assertNotNull(catalog.error)
+                assertFalse(catalog.refreshing)
+                assertEquals("choice", catalog.resolve("choice"))
+                account.refreshModels()
+                val next = account.state.first { it is AccountState.SignedIn && it.models == listOf("replacement") }
+                assertNull(Account.connectionFor(next).catalog.error)
+                account.signOut()
+                val disconnected = account.state.first { it is AccountState.SignedOut }
+                assertTrue(Account.connectionFor(disconnected).catalog.models.isEmpty())
+            }
+        } finally { scope.cancel() }
+    }
+
     @Test fun expiredSessionCanReconnectEvenWithStoredCredentials() = runBlocking<Unit> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val account = ChatGptAccount(scope, MemoryStore().apply { saved = "{}" }, MemoryStore(),

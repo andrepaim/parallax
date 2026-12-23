@@ -4,9 +4,9 @@ Share an article and open Compare to see how other publishers describe the same 
 
 [Product journal](journal.html) · [Reader brief](brief.md) · [Device checks](android/acceptance.md) · [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md)
 
-## Try Parallax 0.3
+## Try Parallax 0.4
 
-1. [Download the signed Android alpha](https://github.com/andrepaim/parallax/releases/tag/android-v0.3.0-alpha.1) or run the `android/` project in Android Studio. Tap **Explore a sample story** for an offline walkthrough. Compare the $2 million prediction with the council's spending limit.
+1. [Download the signed Android alpha](https://github.com/andrepaim/parallax/releases/tag/android-v0.4.0-alpha.1) or run the `android/` project in Android Studio. Tap **Explore a sample story** for an offline walkthrough. Compare the $2 million prediction with the council's spending limit.
 2. Share a public news link as plain text, or paste it. Tap the arrow in the link field. The app contacts the publisher directly. If extraction fails, you can paste a headline and an excerpt you have permission to use. Pasted text is marked as unverified.
 3. Choose **Account → Connect ChatGPT** to authorize ChatGPT through your browser. Return to Parallax after approval. If you left before approving, choose **Reopen browser** to resume or **Cancel sign-in** to start again. Once connected, open **Compare**, choose **Compare sources** and confirm. This uses your subscription allowance. Keep reading while the app searches, downloads reports and compares them. **Cancel** stops the current operation.
 4. Open **Overview** for claim navigation, source links and coverage notes. Select a claim in **Article** to open its evidence in **Compare**. Return to **Article** to continue where you left off. Use **Add source URLs** or **Add sources** to supply other coverage manually. This skips discovery, fetches the supplied links and rechecks them alongside existing matches. **Compare again** starts a fresh search.
@@ -14,6 +14,14 @@ Share an article and open Compare to see how other publishers describe the same 
 6. Tap an underlined name or concept in **Article** to see mentions and jump between them. For real stories, choose **Search the web** for a short introduction with linked sources. Check that the sources identify the right person or organization. **Overview** lists the names and shows **What else was reported?** with additional passages from other reports. Local detection uses English and Portuguese patterns. A comparison can refine the names and aliases. Both can miss or misidentify people.
 7. Tap **Aa** to adjust the text size. Hold a sentence to explain it or choose **Explain a passage** in the reading menu. Choose English or Portuguese and optionally **Simpler wording**. The AI explanation is a reading aid and can be wrong. The example has offline explanations.
 8. If the body is restricted, use the publisher button to sign in at the publisher or open **Compare** and choose **Find accessible coverage** to look for other reports. Enter the headline if needed. Parallax cannot use your publisher login. It displays only passages from accessible matches and makes no claims about what the unavailable body says or omits.
+
+## Settings
+
+Open the gear on Home or choose **Reading options → Settings** in a story. Changes are saved on this device.
+
+- **ChatGPT account** opens the connection controls. While connected, opening Settings refreshes your available models. **Refresh models** checks again without sending an article.
+- **AI model** applies to new requests for discovery, comparisons, web background, questions and explanations. **Automatic** uses the first model on your plan’s list. Choose a specific model to prefer it. If it disappears, Parallax names the substitute and keeps your preference in case it returns. Disconnecting clears the list and retains your preferences.
+- **Reading** sets article text size and defaults for explanation language and simpler wording. **Aa** also saves text size. Device default chooses Portuguese for a Portuguese device language and English otherwise. Changes made in the explanation sheet apply only to that passage.
 
 ## What leaves your device
 

@@ -66,7 +66,11 @@ class SubscriptionProvider(private val baseUrl: HttpUrl = "https://api.openai.co
             classifyAiResponse(response.code)
             val body = JSONObject(response.body!!.string())
             val models = body.optJSONArray("models") ?: error("No account model catalog")
-            return (0 until models.length()).map { models.getJSONObject(it) }.filter { it.optString("visibility") == "list" }.map { it.getString("slug") }
+            return (0 until models.length()).mapNotNull { index ->
+                val entry = models.optJSONObject(index) ?: return@mapNotNull null
+                if (entry.optString("visibility") != "list") return@mapNotNull null
+                (entry.opt("slug") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            }.distinct()
         }
     }
     fun respond(token: String, model: String, instructions: String, input: String, onCall: (okhttp3.Call) -> Unit = {}, onDelta: (String) -> Unit = {}): String =

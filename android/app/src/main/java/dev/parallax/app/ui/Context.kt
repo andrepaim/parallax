@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.sp
 import dev.parallax.app.*
 import dev.parallax.app.State
 import dev.parallax.app.companion.Entity
-import java.util.Locale
 
 @Composable
 internal fun Passage(
@@ -110,8 +109,8 @@ internal fun AdditionalCoverage(story: Story, act: (Action) -> Unit) {
 internal fun ExplainSheet(state: State, index: Int, act: (Action) -> Unit, close: () -> Unit, connect: () -> Unit) {
     val story = state.story ?: return
     val sentence = story.seed.sentences.getOrNull(index) ?: return
-    var portuguese by rememberSaveable { mutableStateOf(Locale.getDefault().language == "pt") }
-    var simple by rememberSaveable { mutableStateOf(false) }
+    var portuguese by rememberSaveable { mutableStateOf(state.settings.language.usePortuguese()) }
+    var simple by rememberSaveable { mutableStateOf(state.settings.simplerWording) }
     val request = Action.Explain(index, portuguese, simple)
     val answer = state.explanation?.takeIf { it.request == request }
     val busy = state.progress.isNotEmpty()

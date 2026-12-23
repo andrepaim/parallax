@@ -209,16 +209,24 @@ class ChatGptAccount internal constructor(
         }
     }
 
-    override fun refreshModels() { val epoch = generation.get(); scope.launch(Dispatchers.IO) {
-        try {
-            val offered = session.withAccessToken(modelCatalog)
-            if (generation.get() == epoch && mutable.value is AccountState.SignedIn) { models = offered; mutable.value = AccountState.SignedIn(offered) }
-        } catch (error: Exception) {
-            if (generation.get() != epoch) return@launch
-            if (error is ReauthorizationRequired) { lost = true; mutable.value = AccountState.NeedsReconnecting() }
-            else mutable.update { if (it is AccountState.SignedIn) it.copy(problem = aiProblemOf(error)) else it }
+    override fun refreshModels() {
+        val epoch = generation.get()
+        val previous = mutable.value as? AccountState.SignedIn ?: return
+        val loading = previous.copy(refreshing = true, problem = null)
+        if (previous.refreshing || !mutable.compareAndSet(previous, loading)) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                val offered = session.withAccessToken(modelCatalog)
+                current(epoch) {
+                    if (mutable.compareAndSet(loading, AccountState.SignedIn(offered))) models = offered
+                }
+            } catch (error: Exception) {
+                if (generation.get() != epoch) return@launch
+                if (error is ReauthorizationRequired) requireReconnect()
+                else mutable.compareAndSet(loading, previous.copy(problem = aiProblemOf(error)))
+            }
         }
-    } }
+    }
 
     override suspend fun displayEmail(): String? = withContext(Dispatchers.IO) {
         if (state.value !is AccountState.SignedIn) return@withContext null
