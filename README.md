@@ -6,7 +6,7 @@ Share an article and tap a highlighted sentence to see how other publishers desc
 
 ## Try the alpha
 
-1. Install the debug APK or open the `android/` directory in Android Studio and run the app. Tap **Explore** for a fictional story that works offline. Compare the $2 million prediction with the council's spending limit.
+1. Download the signed APK from [GitHub Releases](https://github.com/andrepaim/parallax/releases) or open the `android/` directory in Android Studio and run the app. Tap **Explore** for a fictional story that works offline. Compare the $2 million prediction with the council's spending limit.
 2. Share a public news link as plain text, or paste it. Choose **Read article**. The app contacts the publisher directly. If extraction fails, you can paste a headline and an excerpt you have permission to use. Pasted text is marked as unverified.
 3. Choose **Connect** to authorize ChatGPT through your browser. Return to Parallax, choose **Compare sources**, and confirm. This uses your subscription allowance. Keep reading while the app searches, downloads reports and compares them. **Cancel** stops the current operation.
 4. Open **Overview** for claim navigation, source links and coverage notes. Select an underlined claim in **Article** for passages in context. Use **Add source URLs** to supply other coverage manually. This skips discovery, fetches the supplied links and rechecks them alongside existing matches. **Compare again** starts a fresh search.
@@ -73,6 +73,25 @@ Edit reader/edition.json, then export the validated example before regenerating.
 ### Live walk
 
 With Playwright Core and Chromium installed, run `node tests/walk.cjs http://localhost:PORT/` against the URL printed by the host launch. An optional second argument names a screenshot directory. The script checks all three claims and the return to routes on four viewport sizes.
+
+## Android prereleases
+
+The [Android release workflow](.github/workflows/android-release.yml) publishes signed alpha APKs to this private repository. Android tags start with `android-v`. A plain `v` tag triggers the separate Pronto Pages workflow.
+
+1. Set a higher `parallaxVersionCode` and a new `parallaxVersionName` in [android/gradle.properties](android/gradle.properties). Write notes in `docs/releases/<version>.md`. Commit and push the changes to main.
+2. Tag the main commit using the version in those properties. This command starts publication.
+
+```sh
+version=$(sed -n 's/^parallaxVersionName=//p' android/gradle.properties)
+git tag -a "android-v$version" -m "Parallax $version"
+git push origin "refs/tags/android-v$version"
+```
+
+3. Check the workflow run. It tests and lints the release variant, builds an unsigned APK, then verifies the manifest, aligns and signs the APK in a separate job. The release includes the signed APK, corresponding source archive and SHA256SUMS. Download all three files into a clean directory and run `sha256sum -c SHA256SUMS`. Rerunning a job can complete a draft. A published release is left unchanged.
+
+The `alpha-release` GitHub environment allows `android-v*` tags. Its encrypted secrets are `ALPHA_KEYSTORE_BASE64` (PKCS12 with alias `parallax-alpha`) and `ALPHA_KEYSTORE_PASSWORD` (the same password for store and key). Retain a private backup outside the checkout. Future updates require the same signing identity. The SHA-256 fingerprint is pinned in [the signing script](tools/sign-android-release.sh).
+
+The release package is `dev.parallax.app`. Current debug builds install separately as `dev.parallax.app.debug`. The original local prototype used the release package with a different certificate. Preserve wanted links before removing that prototype, as Android deletes local data on uninstall.
 
 ## License
 

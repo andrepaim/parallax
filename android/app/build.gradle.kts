@@ -10,9 +10,12 @@ android {
         applicationId = "dev.parallax.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-alpha.1"
+        versionCode = providers.gradleProperty("parallaxVersionCode").get().toInt()
+        versionName = providers.gradleProperty("parallaxVersionName").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    buildTypes {
+        debug { applicationIdSuffix = ".debug" }
     }
     buildFeatures { compose = true }
     compileOptions {

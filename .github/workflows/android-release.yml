@@ -1,0 +1,104 @@
+name: Android release
+run-name: Release ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ['android-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test, lint and build release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tag, main ancestry, version code and release notes
+        run: tools/check-android-release.sh "$GITHUB_REF_NAME"
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Run release checks and assemble unsigned APK
+        working-directory: android
+        run: ./gradlew --no-daemon --max-workers=2 :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-android-release
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    name: Verify, sign and publish alpha
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: alpha-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-android-release
+          path: unsigned
+      - name: Verify package and version, sign and verify certificate
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ALPHA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ALPHA_KEYSTORE_PASSWORD }}
+        run: tools/sign-android-release.sh "$GITHUB_REF_NAME" unsigned/app-release-unsigned.apk dist
+      - name: Package corresponding source and checksums
+        run: |
+          set -euo pipefail
+          base="parallax-${GITHUB_REF_NAME#android-v}"
+          git archive --format=tar.gz --prefix="$base/" -o "dist/$base-source.tar.gz" HEAD
+          (cd dist && sha256sum "$base.apk" "$base-source.tar.gz" > SHA256SUMS)
+      - name: Publish verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#android-v}"
+          notes="docs/releases/$version.md"
+          assets=("dist/parallax-$version.apk" "dist/parallax-$version-source.tar.gz" dist/SHA256SUMS)
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" != true ]]; then
+              echo "This tag already has a published release. No changes made."
+              exit 0
+            fi
+            gh release upload "$tag" --clobber "${assets[@]}"
+          else
+            gh release create "$tag" --verify-tag --draft --prerelease \
+              --title "Parallax $version" --notes-file "$notes" "${assets[@]}"
+          fi
+          gh release edit "$tag" --draft=false --prerelease --title "Parallax $version" --notes-file "$notes"
+          gh release view "$tag" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
