@@ -9,15 +9,19 @@ Share an article and tap a highlighted sentence to see how other publishers desc
 1. Download the signed APK from [GitHub Releases](https://github.com/andrepaim/parallax/releases) or open the `android/` directory in Android Studio and run the app. Tap **Explore** for a fictional story that works offline. Compare the $2 million prediction with the council's spending limit.
 2. Share a public news link as plain text, or paste it. Choose **Read article**. The app contacts the publisher directly. If extraction fails, you can paste a headline and an excerpt you have permission to use. Pasted text is marked as unverified.
 3. Choose **Connect** to authorize ChatGPT through your browser. Return to Parallax after approval. If you left before approving, choose **Reopen browser** to resume or **Cancel sign-in** to start again. Once connected, choose **Compare sources** and confirm. This uses your subscription allowance. Keep reading while the app searches, downloads reports and compares them. **Cancel** stops the current operation.
-4. Open **Overview** for claim navigation, source links and coverage notes. Select an underlined claim in **Article** for passages in context. Use **Add source URLs** to supply other coverage manually. This skips discovery, fetches the supplied links and rechecks them alongside existing matches. **Compare again** starts a fresh search.
+4. Open **Overview** for claim navigation, source links and coverage notes. Select a marked claim in **Article** for passages in context. Use **Add source URLs** to supply other coverage manually. This skips discovery, fetches the supplied links and rechecks them alongside existing matches. **Compare again** starts a fresh search.
 5. **Ask** returns passages from the saved reporting or says when the available text cannot answer. The example uses a small offline keyword matcher. For live stories ChatGPT selects sentences. Neither path generates new quotes.
+
+6. Tap an underlined name or concept in **Article** to see mentions and jump between them. **Overview** lists the names and shows **What am I missing?** with additional passages from other reports. Local detection uses English and Portuguese patterns. A comparison can refine the names and aliases. Both can miss or misidentify people.
+7. Hold a sentence to choose **Explain this passage**. Choose English or Portuguese and optionally **Simpler wording**. The AI explanation is a reading aid and can be wrong. The example has offline explanations.
+8. If the body is restricted, use **Open original** to sign in at the publisher or **Find accessible coverage** to look for other reports. Enter the headline if needed. Parallax cannot use your publisher login. It displays only passages from accessible matches and makes no claims about what the unavailable body says or omits.
 
 ## What leaves your device
 
 - Reading sends requests to the linked publisher and redirects. Use public news URLs only. The reader upgrades HTTP to HTTPS, rejects local addresses, removes common tracking fields and limits each HTML response to 2 MiB. Subscription markers, some scripts and publisher blocks can prevent extraction.
 - Connecting uses browser authorization, a temporary loopback callback and an Android Keystore protected session. Parallax uses its own storage. Choose **Account → Disconnect** to clear the connection. Account access, models and availability depend on the subscription provider. This alpha adapts the subscription integration used by DistillPod and Libretto. Verify provider requirements before distributing it.
-- Comparing sends a bounded search query with event details and a URL without query parameters or its hostname. The phone retrieves candidate pages. A separate request sends titles, publisher names, dates and article excerpts to OpenAI. Asking sends the question and excerpts. The app requests no response storage. No app-operated server or embedded API key is required.
-- The latest 30 stories and their extracted passages live in the app's private SQLite database. Device backup is disabled. Disconnecting leaves the reading history intact. Use **Remove** on the home screen to delete a saved copy. Rereading an updated URL preserves the version tied to a saved comparison. Remove it first to replace it. Questions and answers are transient.
+- Comparing sends a bounded search query with event details and the public URL without query parameters or its hostname. Pasted copies use only the hostname as the URL reference. The phone retrieves candidate pages. A separate request sends titles, publisher names, dates and article excerpts to OpenAI. For a restricted original, only the headline, publisher, date and public description are used to match accessible reporting. Asking sends the question and excerpts. Confirming an explanation sends the selected sentence and at most one neighboring sentence on each side. Tapping names is local. The app requests no response storage. No app-operated server or embedded API key is required.
+- The latest 30 stories and their extracted passages live in the app's private SQLite database. Device backup is disabled. Disconnecting leaves the reading history intact. Use **Remove** on the home screen to delete a saved copy. Rereading an updated URL preserves the version tied to a saved comparison. Remove it first to replace it. Questions, answers and explanations are transient.
 
 ## Coverage and limits
 
@@ -72,7 +76,7 @@ Edit reader/edition.json, then export the validated example before regenerating.
 
 ### Live walk
 
-With Playwright Core and Chromium installed, run `node tests/walk.cjs http://localhost:PORT/` against the URL printed by the host launch. An optional second argument names a screenshot directory. The script checks all three claims and the return to routes on four viewport sizes.
+With Playwright Core and Chromium installed, run `node tests/walk.cjs http://localhost:PORT/` against the URL printed by the host launch. An optional second argument names a screenshot directory. The script checks all three claims, explanations, entity context, additional coverage, the subscription example and the return to routes on four viewport sizes.
 
 ## Android prereleases
 

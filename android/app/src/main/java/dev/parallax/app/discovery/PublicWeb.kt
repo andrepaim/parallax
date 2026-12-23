@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 internal object PublicWeb {
+    class AccessBlocked : IOException("The publisher requires access or blocked this article.")
+
     private const val MAX_BYTES = 2 * 1024 * 1024
     private val tracking = setOf("fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "_ga", "_gl")
     private val client = OkHttpClient.Builder()
@@ -71,7 +73,7 @@ internal object PublicWeb {
             repeat(6) { redirect ->
                 operation.ensureActive()
                 val request = Request.Builder().url(url)
-                    .header("User-Agent", "Parallax/0.1 (article reader)")
+                    .header("User-Agent", "Parallax/0.2 (article reader)")
                     .header("Accept", "text/html,application/xhtml+xml")
                     .header("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
                     .header("DNT", "1").header("Sec-GPC", "1").build()
@@ -85,12 +87,7 @@ internal object PublicWeb {
                         if (url.isHttps && !target.isHttps) throw IOException("The article redirected to an insecure connection.")
                         url = cleanUrl(target.toString())
                     } else {
-                        if (!response.isSuccessful) throw IOException(when (response.code) {
-                            401, 402, 403 -> "The publisher requires access or blocked this article."
-                            404, 410 -> "The article is no longer available."
-                            429 -> "The publisher is temporarily limiting requests."
-                            else -> "The publisher returned HTTP ${response.code}."
-                        })
+                        checkStatus(response.code)
                         val body = response.body ?: throw IOException("The article response was empty.")
                         val type = body.contentType()
                         if (type?.subtype !in setOf("html", "xhtml+xml")) throw IOException("This URL is not an HTML article.")
@@ -111,6 +108,16 @@ internal object PublicWeb {
                 }
             }
             throw IOException("The article redirected too many times.")
+        }
+    }
+
+    fun checkStatus(code: Int) {
+        when (code) {
+            in 200..299 -> return
+            401, 402, 403 -> throw AccessBlocked()
+            404, 410 -> throw IOException("The article is no longer available.")
+            429 -> throw IOException("The publisher is temporarily limiting requests.")
+            else -> throw IOException("The publisher returned HTTP $code.")
         }
     }
 

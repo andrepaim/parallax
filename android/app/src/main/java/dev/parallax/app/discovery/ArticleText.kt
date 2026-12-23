@@ -8,20 +8,42 @@ import java.util.Locale
 
 internal object ArticleText {
     private val spaces = Regex("\\s+")
-    private val blocked = Regex("subscribe to (continue|keep) reading|subscription (is )?required|sign in to (continue|keep) reading|assine para (continuar|ler)|exclusivo para assinantes", RegexOption.IGNORE_CASE)
+    private val blocked = Regex(
+        """\b((subscribe( now)?|sign in|log in) to ((continue|keep) reading|read (the (full|rest of the)|this) (article|story))""" +
+            """|(?<!no )subscription (is )?required|(only (available )?to |exclusive(ly)? (for|to) )subscribers""" +
+            """|subscribers only|subscriber-only (article|story)|assine para (continuar|ler)|exclusivo para assinantes)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val accessTitle = Regex("""^(access denied|forbidden|sign in|log in|subscribe|assine|entrar|faça login|acesso negado)(\s*[|\-–—].*)?$""", RegexOption.IGNORE_CASE)
 
-    fun extract(url: String, html: String): Article {
+    fun restricted(url: String, title: String = "", date: String = "", description: String? = null): Article {
+        val headline = title.trim().takeUnless { accessTitle.matches(it) || blocked.containsMatchIn(it) }.orEmpty()
+        return Article(
+            PublicWeb.cleanUrl(url).toString(), headline.take(500), PublicWeb.publisher(url),
+            date.take(40), emptyList(), restricted = true,
+            description = description?.trim()?.takeIf { it.isNotEmpty() && !blocked.containsMatchIn(it) }?.take(500)
+        )
+    }
+
+    fun extract(url: String, html: String, originalUrl: String = url): Article {
         val document = Jsoup.parse(html, url)
-        val paid = document.select("script[type=application/ld+json]").any {
-            Regex("\"isAccessibleForFree\"\\s*:\\s*(false|\"false\")", RegexOption.IGNORE_CASE).containsMatchIn(it.data())
-        }
-        if (paid || blocked.containsMatchIn(document.body().text()))
-            throw IOException("This article requires a subscription or sign-in. Open it at the publisher.")
+        val paid = document.selectFirst("[itemprop=isAccessibleForFree][content=false]") != null ||
+            document.select("script[type=application/ld+json]").any {
+                Regex("\"isAccessibleForFree\"\\s*:\\s*(false|\"false\")", RegexOption.IGNORE_CASE).containsMatchIn(it.data())
+            }
+        document.select("script, style, noscript, iframe, svg, [hidden], [aria-hidden=true], [style*=display:none], [style*=display: none]").remove()
         val title = document.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
             ?: document.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() } ?: document.title()
         val date = document.selectFirst("meta[property=article:published_time], meta[name=date], meta[itemprop=datePublished]")?.attr("content")
             ?: document.selectFirst("time[datetime]")?.attr("datetime") ?: ""
-        document.select("script, style, noscript, nav, header, footer, aside, form, iframe, button, svg, [hidden], [aria-hidden=true], [role=navigation], [style*=display:none], [style*=display: none]").remove()
+        document.select("nav, footer, [role=navigation]").remove()
+        if (paid || accessTitle.matches(title.trim()) || blocked.containsMatchIn(document.body().text()) || blocked.containsMatchIn(title)) {
+            val description = document.selectFirst("meta[property=og:description]")?.attr("content")?.takeIf { it.isNotBlank() }
+                ?: document.selectFirst("meta[name=description]")?.attr("content")
+            // An access redirect may point to a shared sign-in page rather than this article.
+            return restricted(originalUrl, title, date, description)
+        }
+        document.select("header, aside, form, button").remove()
         val containers = document.select("[itemprop=articleBody], article, main, [role=main], .article-body, .story-body, .content-text")
         val candidates = containers.ifEmpty { listOf(document.body()) }
         val paragraphs = candidates.map { container ->
@@ -60,6 +82,7 @@ internal object ArticleText {
     }
 
     fun reprint(first: Article, second: Article): Boolean {
+        if (first.restricted || second.restricted) return false
         fun shingles(article: Article): Set<String> = article.sentences.joinToString(" ").lowercase()
             .split(Regex("[^\\p{L}\\p{N}]+" )).filter { it.isNotEmpty() }.windowed(5).map { it.joinToString(" ") }.toSet()
         val a = shingles(first)

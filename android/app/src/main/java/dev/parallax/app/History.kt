@@ -15,8 +15,16 @@ internal fun decodeStory(json: String): Story = codec.fromJson(json, Story::clas
 internal fun storyForRead(article: Article, saved: List<Story>): Story {
     val previous = saved.firstOrNull { it.seed.url == article.url } ?: return Story(article)
     if (previous.seed == article) return previous
-    if (previous.claims.isEmpty()) return Story(article)
+    if (!previous.hasComparison) return Story(article)
     return previous.copy(notes = (listOf("This article changed. Showing your saved comparison. Open the original for updates, or remove this copy from history and read it again.") + previous.notes).distinct())
+}
+
+internal fun comparisonForSave(previous: Story, result: Story): Story {
+    val lostClaims = previous.claims.isNotEmpty() && result.claims.isEmpty()
+    if (lostClaims || (previous.hasComparison && !result.hasComparison)) {
+        return previous.copy(notes = listOf("Kept the last comparison.") + result.notes)
+    }
+    return result
 }
 
 internal class History(context: Context) : SQLiteOpenHelper(context, "reader.db", null, 1) {
@@ -55,12 +63,14 @@ internal fun edition(text: String): Story {
     val statements = json.getJSONArray("claims")
     val outlets = json.getJSONArray("outlets")
     val rows = List(statements.length()) { statements.getJSONObject(it) }
+    val extra = json.getJSONObject("additional")
+    val publisher = extra.getInt("source")
     val sources = List(outlets.length()) { j ->
         val name = outlets.getString(j)
         Article("", name, name, "", rows.map { row ->
             val passages = row.getJSONArray("passages")
             if (passages.isNull(j)) "" else passages.getString(j)
-        })
+        } + if (j == publisher) listOf(extra.getString("text")) else emptyList())
     }
     val claims = rows.mapIndexed { i, row ->
         Claim(i, sources.mapIndexed { j, article ->
@@ -69,5 +79,7 @@ internal fun edition(text: String): Story {
     }
     val seed = Article("", json.getString("title"), json.getString("publisher"), "", rows.map { it.getString("text") })
     return Story(seed, sources, claims, json.getString("summary"),
-        listOf("The Metro Ledger cites the Harbor Post. Both reports share a source."), demo = true)
+        listOf("The Metro Ledger cites the Harbor Post. Both reports share a source."), demo = true,
+        additions = listOf(Detail(publisher, rows.size)),
+        entities = listOf(EntityHint(json.getString("agency"), emptyList(), "Organization")))
 }

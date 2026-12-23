@@ -3,14 +3,19 @@
   "title":"City approves free Saturday bus rides",
   "summary":"The council authorized free rides on local routes. Its resolution sets a spending limit and a ridership target. The original story presents both as predictions.",
   "outlets":["Metro Ledger","Bay Daily","Council resolution"],
+  "agency":"Harbor Transit",
+  "additional":{"source":1,"text":"Harbor Transit will publish monthly passenger counts during the trial."},
   "claims":[
-    {"text":"Starting July 1, all city buses will be free on Saturdays for six months.",
+    {"explanation":"The article promises six months of free Saturday rides. Other reports limit the offer to local routes.",
+     "text":"Starting July 1, all Harbor Transit city buses will be free on Saturdays for six months.",
      "passages":["All city routes will go fare-free on Saturdays from July through December.","Riders on local routes can board for free on Saturdays. Express buses are excluded.","Saturday fares are waived on local routes only from July 1 to December 31."],
      "relations":["AGREES","DISAGREES","DISAGREES"]},
-    {"text":"The pilot will cost the city $2 million.",
+    {"explanation":"The article predicts a cost. The resolution sets a spending ceiling, so the final bill could be lower.",
+     "text":"The pilot will cost the city $2 million.",
      "passages":["The six-month trial will cost $2 million, according to the Harbor Post.","The council capped spending at $2 million. The final cost depends on ridership.","The department may spend up to $2 million to reimburse operators for lost fares."],
      "relations":["AGREES","QUALIFIES","QUALIFIES"]},
-    {"text":"Officials expect Saturday ridership to rise 20%.",
+    {"explanation":"The article predicts more riders. The resolution describes a goal, which the city might miss.",
+     "text":"Officials expect Saturday ridership to rise 20%.",
      "passages":["City officials predict a 20% lift in Saturday passenger numbers, the Harbor Post reports.",null,"A 20% increase in Saturday boardings over last year is the pilot’s target."],
      "relations":["AGREES","NOT_FOUND","QUALIFIES"]}
   ]

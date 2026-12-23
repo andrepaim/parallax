@@ -1,6 +1,8 @@
 package dev.parallax.app.discovery
 
 import dev.parallax.app.Article
+import dev.parallax.app.Detail
+import dev.parallax.app.EntityHint
 import dev.parallax.app.Relation
 import org.junit.Assert.*
 import org.junit.Test
@@ -117,10 +119,96 @@ class DiscoveryTest {
         assertNull(story.claims.single().evidence[1].sentenceIndex)
     }
 
+    @Test fun extraDetailsUseOnlyDistinctReviewedSentencesFromAcceptedReports() {
+        val report = source.copy(sentences = listOf(
+            seed.sentences[0].uppercase(), "The highway will close overnight.", "The highway will close overnight!",
+            "x".repeat(10_000), "Not reviewed."
+        ))
+        val response = """{
+            "matches":[
+                {"sourceIndex":0,"exactEvent":false,"independent":true},
+                {"sourceIndex":1,"exactEvent":true,"independent":true,"seedSentence":0,"sourceSentence":0}
+            ],
+            "claims":[],
+            "additions":[
+                {"sourceIndex":0,"sentenceIndex":1}, {"sourceIndex":5,"sentenceIndex":1},
+                {"sourceIndex":1,"sentenceIndex":0}, {"sourceIndex":1,"sentenceIndex":1,"text":"Invented."},
+                {"sourceIndex":1,"sentenceIndex":1}, {"sourceIndex":1,"sentenceIndex":2},
+                {"sourceIndex":1,"sentenceIndex":4}, {"sourceIndex":1,"sentenceIndex":-1},
+                {"sourceIndex":1,"sentenceIndex":0.5}, {"sourceIndex":"1","sentenceIndex":3}, null
+            ]
+        }"""
+        val story = Discovery.groundedStory(seed, listOf(source, report), response)
+        assertEquals(listOf(Detail(0, 1)), story.additions)
+        assertEquals(listOf(report), story.sources)
+        assertTrue(story.claims.isEmpty())
+    }
+
+    @Test fun entityHintsAreExactNamesAndAliasesInReviewedSeedSentencesOnly() {
+        val original = seed.copy(sentences = listOf(
+            "São Paulo Transit (SPT) approved a new bridge.", "The works begin next year.", "x".repeat(10_000), "Unreviewed."
+        ))
+        val response = validResponse.dropLast(1) + """,
+            "entities":[
+                {"name":"São Paulo Transit","kind":"Organization","aliases":["SPT","SPT","São P","Invented",99],"context":"Invented"},
+                {"name":"São Paulo Transit","kind":"Organization"},
+                {"name":"São Paulo","kind":"Place"},
+                {"name":"SPT","kind":"Unknown"},
+                {"name":"Unreviewed","kind":"Concept"},
+                {"name":"The council","kind":"Organization"},
+                {"name":"Transit (SP","kind":"Concept"},
+                {"name":"Paulo","kind":null}
+            ],
+            "additions":"Invented"
+        }"""
+        val story = Discovery.groundedStory(original, listOf(source), response)
+        assertEquals(1, story.claims.size)
+        assertTrue(story.additions.isNullOrEmpty())
+        assertEquals(listOf(
+            EntityHint("São Paulo Transit", listOf("SPT"), "Organization"),
+            EntityHint("São Paulo", emptyList(), "Place")
+        ), story.entities)
+    }
+
+    @Test fun restrictedOverviewUsesOnlyMatchingIndependentPassagesAndIgnoresClaimsAndExtras() {
+        val restricted = seed.copy(restricted = true, sentences = emptyList())
+        val response = """{
+            "matches":[
+                {"sourceIndex":0,"exactEvent":false,"independent":true},
+                {"sourceIndex":1,"exactEvent":true,"independent":false},
+                {"sourceIndex":2,"exactEvent":true,"independent":true,"sourceSentence":1}
+            ],
+            "claims":[{"seedSentence":99}],
+            "entities":[{"name":"Council","kind":"Organization"}],
+            "additions":[{"sourceIndex":2,"sentenceIndex":1}]
+        }"""
+        val report = source.copy(publisher = "match.example")
+        val story = Discovery.groundedStory(restricted, listOf(source, source, report), response)
+        assertEquals(listOf(report), story.sources)
+        assertEquals(listOf(Detail(0, 1)), story.overviewEvidence)
+        assertTrue(story.claims.isEmpty())
+        assertTrue(story.entities.isNullOrEmpty())
+        assertTrue(story.additions.isNullOrEmpty())
+        assertTrue(story.notes.any { "unavailable" in it })
+    }
+
+    @Test(expected = IOException::class)
+    fun restrictedOverviewRejectsUnreviewedPassages() {
+        Discovery.groundedStory(seed.copy(restricted = true, sentences = emptyList()), listOf(source),
+            """{"matches":[{"sourceIndex":0,"exactEvent":true,"independent":true,"sourceSentence":999}]}""")
+    }
+
     private fun expectInvalid(response: String) {
         try { Discovery.groundedStory(seed, listOf(source), response); fail("Invalid model evidence accepted") }
         catch (_: IOException) { }
     }
 
     private val validResponse = """{"matches":[{"sourceIndex":0,"exactEvent":true,"independent":true,"seedSentence":0,"sourceSentence":0}],"claims":[{"seedSentence":1,"evidence":[{"sourceIndex":0,"sentenceIndex":1,"relation":"AGREES"}]}]}"""
+
+    @Test fun pastedArticleUsesOnlyThePublicHostAsAReference() {
+        val query = Discovery.query(seed.copy(url = "https://seed.example/private-path?session=hidden", pasted = true))
+        assertTrue(query.contains("seed.example"))
+        assertFalse(query.contains("private-path"))
+        assertFalse(query.contains("hidden"))
+    }
 }

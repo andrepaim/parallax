@@ -10,8 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
+import dev.parallax.app.companion.Entity
+import dev.parallax.app.companion.entityIndex
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +26,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,8 +46,8 @@ private val DarkPaper = Color(0xFF1D2023)
 private val DarkInk = Color(0xFFF1EFE8)
 private val DarkBlue = Color(0xFFB4C8FF)
 
-private data class Palette(val paper: Color, val ink: Color, val detail: Color, val blue: Color, val wash: Color, val line: Color, val warm: Color)
-private val LocalPalette = staticCompositionLocalOf { Palette(Paper, Ink, Detail, Blue, Wash, Line, Warm) }
+internal data class Palette(val paper: Color, val ink: Color, val detail: Color, val blue: Color, val wash: Color, val line: Color, val warm: Color)
+internal val LocalPalette = staticCompositionLocalOf { Palette(Paper, Ink, Detail, Blue, Wash, Line, Warm) }
 
 @Composable
 fun Parallax(state: State, act: (Action) -> Unit) {
@@ -77,12 +78,12 @@ fun Parallax(state: State, act: (Action) -> Unit) {
     }
 }
 
-@Composable private fun Rule(strong: Boolean = false) { HorizontalDivider(thickness = if (strong) 2.dp else 1.dp, color = if (strong) LocalPalette.current.ink else LocalPalette.current.line) }
-@Composable private fun Eyebrow(text: String, modifier: Modifier = Modifier) { Text(text.uppercase(), modifier, color = LocalPalette.current.detail, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.sp, lineHeight = 15.sp) }
-@Composable private fun Headline(text: String, modifier: Modifier = Modifier, size: Int = 34) { Text(text, modifier, color = LocalPalette.current.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = (size * 1.12f).sp, letterSpacing = (-0.8).sp) }
-@Composable private fun Body(text: String, modifier: Modifier = Modifier, color: Color = LocalPalette.current.detail) { Text(text, modifier, color = color, fontSize = 14.sp, lineHeight = 21.sp) }
-@Composable private fun Link(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) { TextButton(onClick = onClick, modifier = modifier.defaultMinSize(minHeight = 48.dp), contentPadding = PaddingValues(horizontal = 0.dp)) { Text(text, color = LocalPalette.current.blue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) } }
-@Composable private fun Primary(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) { Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(6.dp), colors = ButtonDefaults.buttonColors(containerColor = LocalPalette.current.blue, contentColor = LocalPalette.current.paper)) { Text(text, fontWeight = FontWeight.SemiBold) } }
+@Composable internal fun Rule(strong: Boolean = false) { HorizontalDivider(thickness = if (strong) 2.dp else 1.dp, color = if (strong) LocalPalette.current.ink else LocalPalette.current.line) }
+@Composable internal fun Eyebrow(text: String, modifier: Modifier = Modifier) { Text(text.uppercase(), modifier, color = LocalPalette.current.detail, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.sp, lineHeight = 15.sp) }
+@Composable internal fun Headline(text: String, modifier: Modifier = Modifier, size: Int = 34) { Text(text, modifier, color = LocalPalette.current.ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = (size * 1.12f).sp, letterSpacing = (-0.8).sp) }
+@Composable internal fun Body(text: String, modifier: Modifier = Modifier, color: Color = LocalPalette.current.detail) { Text(text, modifier, color = color, fontSize = 14.sp, lineHeight = 21.sp) }
+@Composable internal fun Link(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) { TextButton(onClick = onClick, modifier = modifier.defaultMinSize(minHeight = 48.dp), contentPadding = PaddingValues(horizontal = 0.dp)) { Text(text, color = LocalPalette.current.blue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) } }
+@Composable internal fun Primary(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) { Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(6.dp), colors = ButtonDefaults.buttonColors(containerColor = LocalPalette.current.blue, contentColor = LocalPalette.current.paper)) { Text(text, fontWeight = FontWeight.SemiBold) } }
 @Composable private fun Field(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, url: Boolean = false) { OutlinedTextField(value = value, onValueChange = onValue, label = { Text(label) }, modifier = modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = if (url) KeyboardType.Uri else KeyboardType.Text), shape = RoundedCornerShape(6.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalPalette.current.blue, unfocusedBorderColor = LocalPalette.current.line)) }
 
 @Composable private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit) {
@@ -123,9 +124,9 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         state.history.forEach { story ->
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clickable { act(Action.Open(story)) }.padding(vertical = 4.dp)) {
-                    Eyebrow(story.seed.publisher.ifBlank { "Article" } + if (story.seed.pasted) " · Pasted copy" else "")
+                    Eyebrow(story.seed.publisher.ifBlank { "Article" } + if (story.seed.pasted) " · Pasted copy" else if (story.seed.restricted) " · Restricted" else "")
                     Spacer(Modifier.height(5.dp))
-                    Text(story.seed.title, color = p.ink, fontFamily = FontFamily.Serif, fontSize = 19.sp, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(story.seed.title.ifBlank { "Restricted article" }, color = p.ink, fontFamily = FontFamily.Serif, fontSize = 19.sp, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(onClick = { removing = story }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentPadding = PaddingValues(4.dp)) { Text("Remove", color = p.detail, fontSize = 12.sp) }
             }
@@ -167,7 +168,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                 if (state.connected) {
                     Body("You can now compare sources and ask questions about an article.")
                 } else if (phase == SignInPhase.READY) {
-                    Body("Connect ChatGPT to compare sources and ask questions. When you choose to compare or ask, article text, source URLs or excerpts, and your questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
+                    Body("Connect ChatGPT to compare reports, explain passages and ask questions. When you confirm a request, relevant headlines, article excerpts or questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
                 }
                 if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (state.accountMessage.isNotBlank()) {
@@ -206,14 +207,22 @@ fun Parallax(state: State, act: (Action) -> Unit) {
     LaunchedEffect(story.claims) {
         if (story.claims.none { it.sentenceIndex == selected }) selected = story.claims.firstOrNull()?.sentenceIndex ?: -1
     }
-    val positions = remember(story.claims) {
-        story.claims.associate { it.sentenceIndex to BringIntoViewRequester() }
+    val restricted = story.seed.restricted
+    val needsHeadline = restricted && story.seed.title.isBlank()
+    var headline by remember(story.seed) { mutableStateOf("") }
+    var explaining by remember(story) { mutableStateOf<Int?>(null) }
+    var inspecting by remember(story) { mutableStateOf<Entity?>(null) }
+    val entities by produceState(emptyList<Entity>(), story) {
+        value = withContext(Dispatchers.Default) { entityIndex(story) }
+    }
+    val positions = remember(story.seed) {
+        story.seed.sentences.indices.map { BringIntoViewRequester() }
     }
     var pendingJump by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(tab, pendingJump) {
         if (tab == 0) pendingJump?.let { index ->
             withFrameNanos { }
-            positions[index]?.bringIntoView()
+            positions[index].bringIntoView()
             pendingJump = null
         }
     }
@@ -223,7 +232,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
     var extra by remember { mutableStateOf("") }
     var question by remember(story.seed.url) { mutableStateOf("") }
     val scroll = remember(story.seed.url, tab) { ScrollState(0) }
-    val scope = rememberCoroutineScope()
+    val ready = state.progress.isEmpty() && (!needsHeadline || headline.isNotBlank())
     BackHandler { act(Action.Home) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -257,16 +266,29 @@ fun Parallax(state: State, act: (Action) -> Unit) {
             when (tab) {
                 0 -> {
                     Eyebrow(listOf(story.seed.publisher, story.seed.publishedAt.substringBefore("T")).filter { it.isNotBlank() }.joinToString(" · "))
-                    Spacer(Modifier.height(10.dp)); Headline(story.seed.title, size = 30)
+                    Spacer(Modifier.height(10.dp)); Headline(story.seed.title.ifBlank { "Restricted article" }, size = 30)
                     if (!story.demo && story.seed.url.isNotBlank()) Link("Open original ↗", { act(Action.Browse(story.seed.url)) }) else Spacer(Modifier.height(18.dp))
+                    if (restricted) {
+                        Eyebrow("Original body unavailable")
+                        Body("This publisher may require a subscription or sign-in. Open the original to read there, or find other reporting on this event.")
+                        story.seed.description?.let { Spacer(Modifier.height(8.dp)); Body(it) }
+                        if (needsHeadline) {
+                            Spacer(Modifier.height(12.dp))
+                            Field(headline, { headline = it.take(300) }, "Enter the public headline")
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
                     if (!story.demo) {
                         if (!state.connected) Link("Connect ChatGPT", openAccount)
-                        Primary(if (story.claims.isEmpty()) "Compare sources" else "Compare again", { if (!state.connected) openAccount() else { extra = ""; disclosure = true } }, Modifier.fillMaxWidth(), state.progress.isEmpty())
-                        Link("Add source URLs", { if (state.connected) adding = true else openAccount() })
+                        Primary(if (restricted) "Find accessible coverage" else if (story.claims.isEmpty()) "Compare sources" else "Compare again", { if (!state.connected) openAccount() else { extra = ""; disclosure = true } }, Modifier.fillMaxWidth(), ready)
+                        if (ready) Link("Add source URLs", { if (state.connected) adding = true else openAccount() })
                     }
-                    if (!story.demo && story.claims.isNotEmpty()) {
-                        if (story.notes.firstOrNull()?.startsWith("This article changed") == true ||
-                            story.notes.firstOrNull()?.startsWith("Kept the last") == true) Body(story.notes.first())
+                    if (story.hasComparison && (story.notes.firstOrNull()?.startsWith("This article changed") == true ||
+                            story.notes.firstOrNull()?.startsWith("Kept the last") == true)) Body(story.notes.first())
+                    if (restricted && story.hasComparison) {
+                        AdditionalCoverage(story, act)
+                        Link("Review sources and limits →", { tab = 1 })
+                    } else if (!story.demo && story.hasComparison) {
                         Body(story.summary)
                         Link("Review claims and source access →", { tab = 1 })
                     } else if (story.notes.isNotEmpty()) {
@@ -275,32 +297,57 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                         story.notes.forEach { Body(it); Spacer(Modifier.height(6.dp)) }
                     }
                     Rule(); Spacer(Modifier.height(18.dp))
-                    if (story.claims.isNotEmpty()) { Eyebrow("Tap a highlighted claim to compare"); Spacer(Modifier.height(10.dp)) }
+                    if (!restricted) {
+                        Body(if (entities.isEmpty()) "Hold a sentence to explain it." else "Tap an underlined name for context. Hold any sentence to explain it.")
+                        if (story.claims.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Eyebrow("Tap a marked claim to compare")
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
                     story.seed.sentences.forEachIndexed { index, sentence ->
                         val claim = story.claims.firstOrNull { it.sentenceIndex == index }
-                        if (claim == null) Text(sentence, color = p.ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 29.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
-                        else {
-                            val active = selected == index
-                            val bringIntoView = positions.getValue(index)
-                            Text(sentence + if (active) "  ↓" else "", color = if (active) p.blue else p.ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 27.sp, textDecoration = if (active) TextDecoration.None else TextDecoration.Underline, modifier = Modifier.fillMaxWidth().background(if (active) p.wash else Color.Transparent, RoundedCornerShape(6.dp)).bringIntoViewRequester(bringIntoView).clickable { selected = index; scope.launch { yield(); bringIntoView.bringIntoView() } }.semantics { this.selected = active; contentDescription = "$sentence. ${if (active) "Selected" else "Compare this claim"}" }.padding(horizontal = 8.dp, vertical = 9.dp))
-                            if (active) {
-                                Spacer(Modifier.height(16.dp)); Rule(true); Spacer(Modifier.height(14.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("How other sources put it", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                    Text(if (claim.evidence.size == 1) "1 source" else "${claim.evidence.size} sources", color = p.detail, fontSize = 11.sp)
-                                }
-                                if (claim.evidence.isEmpty()) { Spacer(Modifier.height(14.dp)); Body("No matching evidence was found in the reviewed text for this claim.") }
-                                claim.evidence.forEach { EvidenceRow(it, story, act) }
-                                Spacer(Modifier.height(20.dp))
+                        val active = claim != null && selected == index
+                        Row(Modifier.fillMaxWidth().bringIntoViewRequester(positions[index]).height(IntrinsicSize.Min)) {
+                            Box(Modifier.width(3.dp).fillMaxHeight().background(when {
+                                active -> p.blue
+                                claim != null -> p.line
+                                else -> Color.Transparent
+                            }))
+                            Passage(sentence, index, entities, active, Modifier.weight(1f),
+                                compare = if (claim == null) null else ({ selected = index; pendingJump = index }),
+                                inspect = { inspecting = it }, explain = { explaining = index })
+                        }
+                        if (active && claim != null) {
+                            Spacer(Modifier.height(16.dp)); Rule(true); Spacer(Modifier.height(14.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("How other sources put it", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(if (claim.evidence.size == 1) "1 source" else "${claim.evidence.size} sources", color = p.detail, fontSize = 11.sp)
                             }
+                            if (claim.evidence.isEmpty()) { Spacer(Modifier.height(14.dp)); Body("No matching evidence was found in the reviewed text for this claim.") }
+                            claim.evidence.forEach { EvidenceRow(it, story, act) }
+                            Spacer(Modifier.height(20.dp))
                         }
                     }
-
                 }
                 1 -> {
                     Eyebrow("The story at a glance"); Spacer(Modifier.height(10.dp)); Headline("Overview", size = 30); Spacer(Modifier.height(18.dp)); Rule()
                     Spacer(Modifier.height(18.dp))
-                    if (story.summary.isBlank()) Body("Compare sources to see an overview of this story.") else Text(story.summary, color = p.ink, fontFamily = FontFamily.Serif, fontSize = 19.sp, lineHeight = 29.sp)
+                    if (story.hasComparison) AdditionalCoverage(story, act)
+                    if (entities.isNotEmpty()) {
+                        Spacer(Modifier.height(22.dp))
+                        Eyebrow("Names and concepts")
+                        entities.forEach { item ->
+                            Link("${item.name} · ${item.mentions.size}", { inspecting = item })
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (story.summary.isNotBlank()) {
+                        Text(story.summary, color = p.ink, fontFamily = FontFamily.Serif, fontSize = 19.sp, lineHeight = 29.sp)
+                    } else if (!story.hasComparison) {
+                        Body(if (restricted) "Use the Article tab to find accessible coverage."
+                            else "Compare sources to see an overview of this story.")
+                    }
                     if (!story.demo && story.claims.isNotEmpty()) {
                         Spacer(Modifier.height(20.dp))
                         Eyebrow("Jump to a claim")
@@ -321,14 +368,15 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                     }
                     if (story.notes.isNotEmpty()) { Spacer(Modifier.height(24.dp)); Eyebrow("What to keep in mind"); story.notes.forEach { Spacer(Modifier.height(12.dp)); Body("•  $it", color = p.ink) } }
                     if (story.sources.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Eyebrow("Sources considered"); Spacer(Modifier.height(10.dp)); Rule(); story.sources.forEach { source -> SourceRow(source, story.demo, act) } }
-                    if (story.claims.isEmpty() && !story.demo) { Spacer(Modifier.height(20.dp)); Primary("Compare sources", { if (!state.connected) openAccount() else { extra = ""; disclosure = true } }, Modifier.fillMaxWidth()) }
+                    if (!restricted && story.claims.isEmpty() && !story.demo) { Spacer(Modifier.height(20.dp)); Primary("Compare sources", { if (!state.connected) openAccount() else { extra = ""; disclosure = true } }, Modifier.fillMaxWidth()) }
                 }
                 else -> {
                     Eyebrow("Ask about the reporting"); Spacer(Modifier.height(10.dp)); Headline("Follow your curiosity.", size = 30); Spacer(Modifier.height(14.dp))
+                    if (restricted) Body("Only accessible reports are available for questions. The original body was unavailable.")
                     Body(if (story.demo) "Ask about this fictional example. Answers use offline keyword matching and point back to the example text." else "Ask a question about this story and its sources. Answers point back to the reporting.")
                     if (!story.demo && !state.connected) Link("Connect ChatGPT", openAccount)
                     Spacer(Modifier.height(20.dp)); Field(question, { question = it.take(2000) }, "Your question")
-                    Spacer(Modifier.height(12.dp)); Primary("Ask Parallax", { if (story.demo) { act(Action.Ask(question)); question = "" } else if (!state.connected) openAccount() else askDisclosure = true }, Modifier.fillMaxWidth(), question.isNotBlank() && state.progress.isEmpty())
+                    Spacer(Modifier.height(12.dp)); Primary("Ask Parallax", { if (story.demo) { act(Action.Ask(question)); question = "" } else if (!state.connected) openAccount() else askDisclosure = true }, Modifier.fillMaxWidth(), question.isNotBlank() && state.progress.isEmpty() && (!restricted || story.sources.isNotEmpty()))
                     state.answer?.let { answer ->
                         Spacer(Modifier.height(28.dp)); Rule(true); Spacer(Modifier.height(16.dp)); Eyebrow("Your question"); Spacer(Modifier.height(6.dp))
                         Text(answer.question, color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 23.sp)
@@ -345,7 +393,35 @@ fun Parallax(state: State, act: (Action) -> Unit) {
             Spacer(Modifier.height(42.dp))
         }
     }
-    if (disclosure) AlertDialog(onDismissRequest = { disclosure = false }, title = { Text("Compare this story?", fontFamily = FontFamily.Serif) }, text = { Body("The article and any source URLs you add will be sent to ChatGPT to find and compare related reporting. This requires a connection and may count toward your usage allowance. Results may be incomplete. Check the original sources for context.") }, confirmButton = { TextButton(onClick = { disclosure = false; act(Action.Compare(extra.lines().map { it.trim() }.filter { it.isNotEmpty() })) }) { Text("Compare sources") } }, dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Not now") } })
+    inspecting?.let { entity ->
+        EntitySheet(story, entity, act, { inspecting = null }) { index ->
+            selected = index
+            pendingJump = index
+            tab = 0
+        }
+    }
+    explaining?.let { index ->
+        ExplainSheet(state, index, act, {
+            if (state.progress == "Explaining this passage…") act(Action.Cancel)
+            explaining = null
+        }, openAccount)
+    }
+    if (disclosure) AlertDialog(
+        onDismissRequest = { disclosure = false },
+        title = { Text(if (restricted) "Find other reports?" else "Compare this story?", fontFamily = FontFamily.Serif) },
+        text = {
+            Body(if (restricted) "ChatGPT will receive the headline, publisher, public date and description when available, and excerpts from accessible reports to match this event. This may count toward your usage allowance. The original body is unavailable."
+                else "ChatGPT will receive event details and article excerpts. Automatic search also sends the public article URL without query parameters, or just the host for a pasted copy. This may count toward your usage allowance. Results may be incomplete. Check the original sources for context.")
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                disclosure = false
+                val urls = extra.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                act(Action.Compare(urls, headline.takeIf { needsHeadline }))
+            }) { Text(if (restricted) "Find reports" else "Compare sources") }
+        },
+        dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Not now") } }
+    )
     if (askDisclosure) AlertDialog(onDismissRequest = { askDisclosure = false }, title = { Text("Send your question?", fontFamily = FontFamily.Serif) }, text = { Body("Your question and relevant source excerpts will be sent to ChatGPT to prepare an answer. This requires a connection and may count toward your usage allowance. Check the cited reporting for context.") }, confirmButton = { TextButton(onClick = { askDisclosure = false; act(Action.Ask(question)); question = "" }) { Text("Send question") } }, dismissButton = { TextButton(onClick = { askDisclosure = false }) { Text("Not now") } })
     if (adding) AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add sources", fontFamily = FontFamily.Serif) }, text = { Column { Body("Add article URLs, one per line, then run the comparison again."); Spacer(Modifier.height(12.dp)); OutlinedTextField(value = extra, onValueChange = { extra = it }, label = { Text("Source URLs") }, minLines = 3, modifier = Modifier.fillMaxWidth()) } }, confirmButton = { TextButton(enabled = extra.isNotBlank(), onClick = { adding = false; disclosure = true }) { Text("Continue") } }, dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
 }

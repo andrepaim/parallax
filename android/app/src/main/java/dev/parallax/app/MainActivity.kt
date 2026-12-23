@@ -16,6 +16,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.parallax.app.account.Account
+import dev.parallax.app.companion.Explainer
 import dev.parallax.app.discovery.Discovery
 import dev.parallax.app.discovery.ArticleText
 import dev.parallax.app.ui.Parallax
@@ -83,6 +84,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val history = History(app)
     private val storage = Mutex()
     private val discovery = Discovery(account::search, account::complete)
+    private val explainer = Explainer(account::complete)
     private val questions = Questions(account::complete)
     private var work: Job? = null
 
@@ -113,7 +115,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private fun open(story: Story?) {
         work?.cancel()
-        state.update { it.copy(story = story, progress = "", error = "", answer = null) }
+        state.update { it.copy(story = story, progress = "", error = "", answer = null, explanation = null) }
     }
 
     private fun runTask(progress: String, task: suspend () -> Unit) {
@@ -173,19 +175,33 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             is Action.Compare -> {
                 if (story == null || story.demo) return
                 if (!current.connected) return fail("Connect ChatGPT to compare this story.")
-                runTask("Preparing comparison…") {
+                val seed = if (story.seed.restricted && story.seed.title.isBlank()) {
+                    val title = action.headline.orEmpty().trim().take(300)
+                    if (title.isEmpty()) return fail("Enter the headline to find coverage.")
+                    story.seed.copy(title = title)
+                } else story.seed
+                runTask(if (seed.restricted) "Finding accessible coverage…" else "Preparing comparison…") {
                     val urls = if (action.extraUrls.isEmpty()) emptyList() else
                         (action.extraUrls + story.sources.map { it.url }).distinct()
                     val compared = withContext(Dispatchers.Default) {
-                        discovery.compare(story.seed, urls) { message ->
+                        discovery.compare(seed, urls) { message ->
                             if (isActive) state.update { it.copy(progress = message) }
                         }
                     }
-                    val result = if (compared.claims.isEmpty() && story.claims.isNotEmpty()) {
-                        story.copy(notes = listOf("Kept the last comparison.") + compared.notes)
-                    } else compared
-                    state.update { it.copy(story = result, answer = null) }
+                    val result = comparisonForSave(story, compared)
+                    state.update { it.copy(story = result, answer = null, explanation = null) }
                     updateHistory { save(result) }
+                }
+            }
+            is Action.Explain -> {
+                if (story == null || action.index !in story.seed.sentences.indices || story.seed.restricted) return
+                if (!story.demo && !current.connected) return fail("Connect ChatGPT to explain this passage.")
+                runTask("Explaining this passage…") {
+                    state.update { it.copy(explanation = null) }
+                    val text = withContext(Dispatchers.Default) {
+                        explainer.explain(story, action.index, action.portuguese, action.simple)
+                    }
+                    state.update { it.copy(explanation = Explanation(action, text)) }
                 }
             }
             is Action.Ask -> {

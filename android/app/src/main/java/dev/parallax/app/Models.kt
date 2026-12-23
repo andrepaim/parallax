@@ -2,13 +2,21 @@ package dev.parallax.app
 
 import dev.parallax.app.account.SignInPhase
 
-data class Article(val url: String, val title: String, val publisher: String, val publishedAt: String, val sentences: List<String>, val pasted: Boolean = false)
+data class Article(val url: String, val title: String, val publisher: String, val publishedAt: String, val sentences: List<String>, val pasted: Boolean = false,
+    val restricted: Boolean = false, val description: String? = null)
 enum class Relation { AGREES, QUALIFIES, DISAGREES, NOT_FOUND, UNCLEAR }
 data class Evidence(val articleIndex: Int, val sentenceIndex: Int?, val relation: Relation)
 data class Claim(val sentenceIndex: Int, val evidence: List<Evidence>)
-data class Story(val seed: Article, val sources: List<Article> = emptyList(), val claims: List<Claim> = emptyList(), val summary: String = "", val notes: List<String> = emptyList(), val demo: Boolean = false)
+data class Detail(val articleIndex: Int, val sentenceIndex: Int)
+data class EntityHint(val name: String, val aliases: List<String>, val kind: String)
+data class Story(val seed: Article, val sources: List<Article> = emptyList(), val claims: List<Claim> = emptyList(), val summary: String = "", val notes: List<String> = emptyList(), val demo: Boolean = false,
+    val additions: List<Detail>? = null, val overviewEvidence: List<Detail>? = null,
+    val entities: List<EntityHint>? = null) {
+    val hasComparison get() = claims.isNotEmpty() || !overviewEvidence.isNullOrEmpty() || !additions.isNullOrEmpty()
+}
+data class Explanation(val request: Action.Explain, val text: String)
 data class Answer(val question: String, val text: String, val evidence: List<Evidence>)
-data class State(val connected: Boolean = false, val accountMessage: String = "", val signInPhase: SignInPhase = SignInPhase.READY, val url: String = "", val story: Story? = null, val history: List<Story> = emptyList(), val progress: String = "", val error: String = "", val answer: Answer? = null)
+data class State(val connected: Boolean = false, val accountMessage: String = "", val signInPhase: SignInPhase = SignInPhase.READY, val url: String = "", val story: Story? = null, val history: List<Story> = emptyList(), val progress: String = "", val error: String = "", val answer: Answer? = null, val explanation: Explanation? = null)
 sealed interface Action {
     data class Url(val value: String) : Action
     data object Read : Action
@@ -21,7 +29,8 @@ sealed interface Action {
     data object Cancel : Action
     data class Open(val story: Story) : Action
     data class Delete(val story: Story) : Action
-    data class Compare(val extraUrls: List<String> = emptyList()) : Action
+    data class Compare(val extraUrls: List<String> = emptyList(), val headline: String? = null) : Action
+    data class Explain(val index: Int, val portuguese: Boolean, val simple: Boolean) : Action
     data class Ask(val question: String) : Action
     data class Browse(val url: String) : Action
 }

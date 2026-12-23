@@ -44,11 +44,50 @@ class ArticleTextTest {
         ArticleText.pasted("https://example.com/story", "Title", "Too short.")
     }
 
-    @Test fun refusesStructuredPaywallEvenWhenBodyTextIsPresent() {
-        try {
-            ArticleText.extract("https://example.com/a", "<h1>Paid article</h1><script type='application/ld+json'>{\"isAccessibleForFree\":false}</script><article>$paragraphs</article>")
-            fail("Extracted paywalled article")
-        } catch (_: IOException) { }
+    @Test fun keepsOnlyPublicMetadataWhenStructuredPaywallIncludesBodyText() {
+        val article = ArticleText.extract("https://example.com/a?utm_source=mail", """
+            <meta property="og:title" content="Bridge approved">
+            <meta property="og:description" content="Council approves repairs on Tuesday.">
+            <meta name="date" content="2026-12-22">
+            <script type="application/ld+json">{"isAccessibleForFree":false,"articleBody":"Private"}</script>
+            <article>$paragraphs</article>
+        """)
+        assertTrue(article.restricted)
+        assertEquals("https://example.com/a", article.url)
+        assertEquals("Bridge approved", article.title)
+        assertEquals("Council approves repairs on Tuesday.", article.description)
+        assertEquals("2026-12-22", article.publishedAt)
+        assertTrue(article.sentences.isEmpty())
+    }
+
+    @Test fun explicitGatesInBothLanguagesNeverExposeTeaserOrUseGateAsTitle() {
+        for (message in listOf("Subscribe to continue reading", "Sign in to read the full article", "Assine para continuar lendo", "Exclusivo para assinantes")) {
+            val article = ArticleText.extract("https://example.com/a", "<h1>$message</h1><article>$paragraphs</article>")
+            assertTrue(message, article.restricted)
+            assertTrue(article.title.isEmpty())
+            assertTrue(article.sentences.isEmpty())
+            assertNull(article.description)
+        }
+    }
+
+    @Test fun genericSubscriptionAndSignInBannersDoNotBlockReadableStories() {
+        val article = ArticleText.extract("https://example.com/a", """
+            <header>Sign in or subscribe today</header>
+            <h1>Vote</h1><article>$paragraphs</article>
+            <aside>Subscribe to our newsletter. No subscription required.</aside>
+            <div hidden>Subscribe to continue reading</div>
+        """)
+        assertFalse(article.restricted)
+        assertEquals(4, article.sentences.size)
+    }
+
+    @Test fun gateReachedAfterRedirectKeepsOriginalArticleLinkAndRequestsAHeadline() {
+        val article = ArticleText.extract("https://accounts.example/login?next=secret",
+            "<title>Sign in</title><main>Subscribers only</main>", originalUrl = "https://paper.example/bridge")
+        assertTrue(article.restricted)
+        assertTrue(article.title.isEmpty())
+        assertEquals("https://paper.example/bridge", article.url)
+        assertEquals("paper.example", article.publisher)
     }
 
     @Test fun refusesJavaScriptShellInsteadOfInventingArticleText() {
@@ -60,5 +99,17 @@ class ArticleTextTest {
         val first = ArticleText.extract("https://first.example/a", "<h1>Bridge approved</h1><article>$paragraphs</article>")
         val second = ArticleText.extract("https://second.example/a", "<h1>Council vote</h1><article>$paragraphs</article>")
         assertTrue(ArticleText.reprint(first, second))
+    }
+
+    @Test fun redirectedLoginPageCannotBecomeArticleEvidence() {
+        val url = "https://example.org/coverage"
+        for (content in listOf("", paragraphs)) {
+            val article = ArticleText.extract("https://account.example.org/login",
+                "<title>Sign in</title><main>$content</main>", url)
+            assertTrue(article.restricted)
+            assertEquals(url, article.url)
+            assertTrue(article.title.isEmpty())
+            assertTrue(article.sentences.isEmpty())
+        }
     }
 }

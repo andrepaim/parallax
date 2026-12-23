@@ -448,6 +448,26 @@
       "watch": true
     },
     {
+      "file": "journal/2026-12-23-context-desktop.png",
+      "target": "/srv/docs/journal/2026-12-23-context-desktop.png",
+      "watch": true
+    },
+    {
+      "file": "journal/2026-12-23-context-laptop.png",
+      "target": "/srv/docs/journal/2026-12-23-context-laptop.png",
+      "watch": true
+    },
+    {
+      "file": "journal/2026-12-23-context-phone.png",
+      "target": "/srv/docs/journal/2026-12-23-context-phone.png",
+      "watch": true
+    },
+    {
+      "file": "journal/2026-12-23-context-tablet.png",
+      "target": "/srv/docs/journal/2026-12-23-context-tablet.png",
+      "watch": true
+    },
+    {
       "file": "journal/2026-12-23-desktop.png",
       "target": "/srv/docs/journal/2026-12-23-desktop.png",
       "watch": true

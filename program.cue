@@ -9,10 +9,13 @@ edition: _edition & {
 	publisher: string
 	title:     string
 	summary:   string
+	agency: string
+	additional: {source: 1, text: string}
 	outlets:   [string, string, string]
 	claims:    [#Claim, #Claim, #Claim]
 }
 #Claim: {
+	explanation: string
 	text:      string
 	passages:  [string, string | null, string]
 	relations: [#Tag, #Tag, #Tag]
@@ -37,7 +40,7 @@ code: pronto.#App & {
 			title:  "Reader"
 			route:  "/"
 			states: ["populated"]
-			paths: compare: {states: ["populated", "populated"], accepts: ["accept-compare"]}
+			paths: compare: {states: ["populated", "populated"], accepts: ["accept-compare", "accept-context"]}
 		}
 		handlers: {}
 		flows:    {}
@@ -46,10 +49,17 @@ code: pronto.#App & {
 	meta: {
 		name:        "parallax"
 		description: "Compare each claim with the passages it came from."
-		ir: sha256: "d8d0fb3db5577cf934268512645da72ef513e830a36a8631aff4ced4c79348ab"
+		ir: sha256: "0421ac586143138d9642443d774678e6b085c858b0279418af6d0e601c248a0d"
 		targets:   ["pages"]
 		decisions: {"decision-escape-hatches": {}}
-		tests: "test-compare": {
+		tests: "test-context": {
+            of: "reader"
+            says: "The reader walk checks contextual help and attribution"
+            given: {claim: "cost"}
+            when: "Open the explanation, agency, additional detail and restricted example"
+            then: "output.explanation.contains('spending ceiling') && output.agency.contains('Harbor Transit') && output.additional.contains('monthly passenger counts') && output.restricted.contains('Bay Daily')"
+        }
+        tests: "test-compare": {
             of: "reader"
             says: "Claim selection changes the visible passages in tests/walk.cjs"
             given: {claim: "routes"}

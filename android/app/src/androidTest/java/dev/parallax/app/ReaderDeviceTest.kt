@@ -43,4 +43,48 @@ class ReaderDeviceTest {
             .fetchSemanticsNodes().isNotEmpty() }
         text("https://example.org/story").assertDoesNotExist()
     }
+
+    @Test fun longPressExplainsTheSelectedSentenceInBothLanguagesOffline() {
+        tap("Explore →")
+        text("The pilot will cost").performScrollTo().performTouchInput { longClick() }
+        ui.onNodeWithText("English").performClick()
+        ui.onNodeWithText("Explain").performClick()
+        text("The pilot is a trial").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Português").performClick()
+        ui.onNodeWithText("Simpler wording").performClick()
+        ui.onNodeWithText("Explain").performClick()
+        text("2 milhões de dólares no teste").performScrollTo().assertIsDisplayed()
+        tap("Done")
+        text("Explain this passage").assertDoesNotExist()
+    }
+
+    @Test fun inlineNameAndAdditionalDetailsStaySeparateFromClaimSelection() {
+        tap("Explore →")
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Tap an underlined", substring = true)
+            .fetchSemanticsNodes().isNotEmpty() }
+        tap("The pilot will cost")
+        text("may spend up to").assertExists()
+        val passage = text("Starting July").performScrollTo()
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        passage.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.first()
+        val center = layout.getBoundingBox(layout.layoutInput.text.text.indexOf("Harbor") + 3).center
+        passage.performTouchInput { click(center) }
+        text("Go to sentence 1").assertExists()
+        text("monthly passenger counts").performScrollTo().assertIsDisplayed()
+        tap("Done")
+        text("may spend up to").assertExists()
+        text("Express buses are excluded").assertDoesNotExist()
+        passage.performScrollTo().performTouchInput { click(layout.getBoundingBox(3).center) }
+        text("Express buses are excluded").performScrollTo().assertIsDisplayed()
+        tap("The pilot will cost")
+        text("may spend up to").assertExists()
+        passage.performScrollTo().performTouchInput { click(center) }
+        tap("Go to sentence 1")
+        text("may spend up to").assertDoesNotExist()
+        text("Express buses are excluded").performScrollTo().assertIsDisplayed()
+        text("Overview").performClick()
+        text("What am I missing?").assertExists()
+        text("monthly passenger counts").performScrollTo().assertIsDisplayed()
+    }
 }

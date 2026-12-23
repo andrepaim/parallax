@@ -8,7 +8,25 @@ a{color:#2448a4}figure{margin:0}figcaption{font-size:.9em;color:#505d6e}img{max-
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}li{margin-bottom:.6rem}
 @media(max-width:550px){.pair{grid-template-columns:1fr}}
 </style></head><body>
-<header><h1>Parallax</h1><p>Read a story and compare the wording of its claims with other reporting on the same event. <a href="#first-reader">First reader</a> · <a href="brief.html">Product brief</a></p></header>
+<header><h1>Parallax</h1><p>Read a story and compare the wording of its claims with other reporting on the same event. <a href="#reader-context">Latest reader changes</a> · <a href="brief.html">Product brief</a></p></header>
+<article id="reader-context">
+<h2>Reading with context · 23 December 2026</h2>
+<p>In the Android reader, an underlined name opens its mentions and other reports. Holding a sentence brings up English and Portuguese explanations. The overview quotes additional details from the reviewed coverage. A restricted original has a different path that uses public metadata and quotes accessible reporting only.</p>
+<div class="pair">
+<figure><img src="journal/2026-12-23-phone.png" alt="Earlier bus story comparison"><figcaption>Before · The three claims and their evidence.</figcaption></figure>
+<figure><img src="journal/2026-12-23-context-phone.png" alt="Cost comparison with the explanation, transit agency, additional coverage and subscription example expanded"><figcaption>After · The Pronto example with its four reading aids open.</figcaption></figure>
+</div>
+<p>Also checked at <a href="journal/2026-12-23-context-tablet.png">tablet</a>, <a href="journal/2026-12-23-context-laptop.png">laptop</a> and <a href="journal/2026-12-23-context-desktop.png">desktop</a> widths. The existing reader design guided both surfaces. The browser demonstrates one fictional edition. Android handles live articles, user consent and history.</p>
+<h3>Verification</h3>
+<ul>
+<li>Sayt doctor passed. The initial CUE export rejected indentation. Corrected the template and exported the shared edition. Generate, lint, build and test each exited 0, including the repeat after simplification. Docker was unavailable in WSL. The container tier did not run. The host substitute integrate@host, launch@host and the four-width Chromium walk each exited 0. The walk changed claims with the explanation open and checked the additional detail and restricted attribution. Full-page captures were retaken from the top to keep the sticky header clear of the content.</li>
+<li>Android debug, instrumentation and release builds, release JVM tests and release lint passed. The first JVM run revealed a test assuming only one name, and a later regression case caught a Portuguese concept merging with a company name. After fixes, 110 tests passed with no skips. Lint reported 15 warnings and no errors. All ten Android UI checks passed on API 35. After QA refinements, all ten passed again on API 36.</li>
+<li>Live signed-in checks on the development build used public articles. A G1 Pix comparison showed four sources, extra excerpts and a Portuguese explanation. A Folha subscription page kept its original link and returned accessible passages from Metrópoles, SBT and Exame. These spot checks do not measure recall, independence or accuracy across publishers.</li>
+</ul>
+<h3>Review</h3>
+<p>Product review asked for a distinct Bay Daily detail, separate states and checks against stale explanations. Architecture review caught a history overwrite on access changes. Engineering review found a retry that could discard saved claims, a login page misclassified as an article and incomplete search disclosure. Tests cover the history and login cases. QA identified a stale empty-state prompt after a restricted search and a weak check for entity taps. The prompt now disappears when reporting is present, and the test starts on a different claim to distinguish inspecting a name from jumping to a passage. Pasted copies send only the hostname as their URL reference.</p>
+<p>Codex led the local Pronto change workflow with native implementation and review agents using the session’s inherited model. Pronto’s suggested Astra and Terra variants were not separately selected. The existing editorial design, Pronto compiler, Playwright and Android emulator provided the design and verification tools.</p>
+</article>
 <article id="first-reader">
 <h2>One article, several accounts</h2>
 <time datetime="2026-12-23">23 December 2026</time>

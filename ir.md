@@ -32,7 +32,7 @@ Open a story, select a claim, and check the source passages beside it. A selecti
 
  
 
-The first comparison concerns routes. A tap changes the selected claim and reveals its corresponding passages. The number of outlets stays fixed even when one has no relevant excerpt.
+The first comparison concerns routes. A tap changes the selected claim and reveals its corresponding passages. The number of outlets stays fixed even when one has no relevant excerpt. Under the selected claim, expand its explanation, inspect the transit agency and check a separate Bay Daily report on monthly passenger counts. A restricted-link example shows what remains when the original cannot be read.
 
  <a id="reader-populated"></a><!-- data-kind="state" data-of="reader" -->
 
@@ -40,15 +40,23 @@ The first comparison concerns routes. A tap changes the selected claim and revea
 
 The spending ceiling qualifies the headline amount.
 
+
+
+With cost selected, Explain this passage opens a note about the spending ceiling below the selection. Switching to ridership replaces that explanation with a note about the target. The restricted example has its own disclosure with a body unavailable label and a Bay Daily excerpt only.
+
  <!-- data-kind="paths" data-of="reader" -->
 
 ```json
-{"compare":{"states":["populated","populated"],"accepts":["accept-compare"]}}
+{"compare":{"states":["populated","populated"],"accepts":["accept-compare","accept-context"]}}
 ```
 
  <a id="test-compare"></a><!-- data-kind="test" -->
 
 The reader walk in tests/walk.cjs selects cost, ridership and routes. Check for the spending ceiling, missing estimate, ridership target and restored express exception. Every selection must leave a single pressed button and three visible outlets.
+
+ <a id="test-context"></a><!-- data-kind="test" -->
+
+The reader walk opens the cost explanation, agency note, additional detail and restricted example. After selecting ridership, the cost explanation must disappear. Check the spending limit, organization, Bay Daily attribution and accessible report separately.
 
  
 
@@ -56,7 +64,7 @@ The reader walk in tests/walk.cjs selects cost, ridership and routes. Check for 
 
 
 
-Share a public link, read the preview and choose whether to connect. Compare only after disclosure. A blocked publisher yields a visible failure or limited coverage and a way to add URLs. Reopen the saved article after restart, inspect passages, ask a question or remove the article. [Device checks](<android/acceptance.md>)
+Share a public link, read the preview and choose whether to connect. Compare only after disclosure. Tap an underlined name for local context or hold any sentence for a plain-language explanation. A second action confirms sending nearby text. Overview shows possible additional details in other reports with exact passages. If a publisher requires a subscription, open the original or confirm a search using public metadata and a headline. Missing headline or coverage leads to manual input. Only accessible reports supply excerpts and the unavailable original gets no claims or omissions. Reopen the saved article after restart, inspect passages, ask a question or remove the article. [Device checks](<android/acceptance.md>)
 
  
 

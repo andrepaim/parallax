@@ -8,7 +8,7 @@
 <p>Open a story, select a claim, and check the source passages beside it. A selection is transient and cannot change the evidence. The fictional edition is shared between the Pronto reference reader and Android.</p>
 <section id="reader" data-kind="screen" data-route="/">
 <h2>Reader</h2>
-<p>The first comparison concerns routes. A tap changes the selected claim and reveals its corresponding passages. The number of outlets stays fixed even when one has no relevant excerpt.</p>
+<p>The first comparison concerns routes. A tap changes the selected claim and reveals its corresponding passages. The number of outlets stays fixed even when one has no relevant excerpt. Under the selected claim, expand its explanation, inspect the transit agency and check a separate Bay Daily report on monthly passenger counts. A restricted-link example shows what remains when the original cannot be read.</p>
 <figure id="reader-populated" data-kind="state" data-of="reader" data-state="populated">
 <svg viewBox="0 0 320 136" width="320" height="136" role="img" aria-label="A claim selected in an article above three source passages">
 <rect x="1" y="1" width="318" height="134" stroke="currentColor" fill="none"/>
@@ -18,11 +18,12 @@
 <text x="12" y="82" font-size="12" fill="currentColor">Metro Ledger · $2 million</text>
 <text x="12" y="102" font-size="12" fill="currentColor">Bay Daily · capped spending</text>
 <text x="12" y="122" font-size="12" fill="currentColor">Council resolution · up to $2 million</text>
-</svg><figcaption>The spending ceiling qualifies the headline amount.</figcaption></figure>
-<script type="application/json" data-kind="paths" data-of="reader">{"compare":{"states":["populated","populated"],"accepts":["accept-compare"]}}</script>
+</svg><figcaption>The spending ceiling qualifies the headline amount.</figcaption></figure><p>With cost selected, Explain this passage opens a note about the spending ceiling below the selection. Switching to ridership replaces that explanation with a note about the target. The restricted example has its own disclosure with a body unavailable label and a Bay Daily excerpt only.</p>
+<script type="application/json" data-kind="paths" data-of="reader">{"compare":{"states":["populated","populated"],"accepts":["accept-compare","accept-context"]}}</script>
 </section>
 <p id="test-compare" data-kind="test" data-accepts="accept-compare">The reader walk in tests/walk.cjs selects cost, ridership and routes. Check for the spending ceiling, missing estimate, ridership target and restored express exception. Every selection must leave a single pressed button and three visible outlets.</p>
-<h2>Native journeys</h2><p>Share a public link, read the preview and choose whether to connect. Compare only after disclosure. A blocked publisher yields a visible failure or limited coverage and a way to add URLs. Reopen the saved article after restart, inspect passages, ask a question or remove the article. <a href="android/acceptance.md">Device checks</a></p>
+<p id="test-context" data-kind="test" data-accepts="accept-context">The reader walk opens the cost explanation, agency note, additional detail and restricted example. After selecting ridership, the cost explanation must disappear. Check the spending limit, organization, Bay Daily attribution and accessible report separately.</p>
+<h2>Native journeys</h2><p>Share a public link, read the preview and choose whether to connect. Compare only after disclosure. Tap an underlined name for local context or hold any sentence for a plain-language explanation. A second action confirms sending nearby text. Overview shows possible additional details in other reports with exact passages. If a publisher requires a subscription, open the original or confirm a search using public metadata and a headline. Missing headline or coverage leads to manual input. Only accessible reports supply excerpts and the unavailable original gets no claims or omissions. Reopen the saved article after restart, inspect passages, ask a question or remove the article. <a href="android/acceptance.md">Device checks</a></p>
 <h2>Android boundary</h2><p>Android alone handles shares, the account, remote fetches and on-device history. Reading is distinct from sending content. Explicit comparison passes the seed to subscription search, filters candidate sources, asks for sentence indices and rejects invented references. Ask uses the stored passages. A cancelled operation cannot replace another story. Failure leaves the article available for another attempt. Credentials stay in this app. Neither the reader nor the app needs a Parallax server.</p>
 <p id="decision-escape-hatches" data-kind="decision">The portable comparison has no hatches. The native adapter isolates external effects and owns device history, outside the browser replay boundary.</p>
 <script type="module" src=".pronto/ir/cards.js"></script></body></html>

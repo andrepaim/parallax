@@ -27,10 +27,11 @@ if !_deriving {
 
 _irAccepts: {
 	"test-compare": ["accept-compare"]
+	"test-context": ["accept-context"]
 }
 
 if !_deriving {
 	code: meta: tests: [string]~(Id,_): accepts: _irAccepts[Id]
 }
 
-code: meta: ladder: [".pronto/ir/neighbourhood-app.svg",".pronto/ir/neighbourhood-reader.svg","journal/2026-12-23-claim.png","journal/2026-12-23-desktop.png","journal/2026-12-23-home.png","journal/2026-12-23-phone.png"]
+code: meta: ladder: [".pronto/ir/neighbourhood-app.svg",".pronto/ir/neighbourhood-reader.svg","journal/2026-12-23-claim.png","journal/2026-12-23-context-desktop.png","journal/2026-12-23-context-laptop.png","journal/2026-12-23-context-phone.png","journal/2026-12-23-context-tablet.png","journal/2026-12-23-desktop.png","journal/2026-12-23-home.png","journal/2026-12-23-phone.png"]

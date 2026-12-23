@@ -51,4 +51,40 @@ class ComparisonDeviceTest {
         text("Close").performClick()
         assertTrue(actions.isEmpty())
     }
+
+    @Test fun restrictedSearchRequiresConsentAndNeverComparesTheUnavailableBody() {
+        val actions = mutableListOf<Action>()
+        val seed = Article("https://example.org/news", "", "example.org", "", emptyList(), restricted = true)
+        val story = androidx.compose.runtime.mutableStateOf(Story(seed))
+        ui.setContent { Parallax(State(connected = true, story = story.value)) { actions.add(it) } }
+        text("Find accessible coverage").assertIsNotEnabled()
+        ui.onNode(hasSetTextAction()).performTextInput("City votes on fares")
+        tap("Find accessible coverage")
+        text("original body is unavailable").assertExists()
+        assertTrue(actions.isEmpty())
+        text("Find reports").performClick()
+        assertEquals(Action.Compare(headline = "City votes on fares"), actions.single())
+        val source = Article("https://news.example/b", "Bus fares", "Bay Daily", "", listOf("Fares are waived."))
+        ui.runOnIdle { story.value = Story(seed.copy(title = "City votes on fares"),
+            listOf(source), overviewEvidence = listOf(Detail(0, 0))) }
+        text("Fares are waived").performScrollTo().assertIsDisplayed()
+        text("Compare sources").assertDoesNotExist()
+        text("Overview").performClick()
+        text("What am I missing?").assertDoesNotExist()
+        text("Fares are waived").assertExists()
+        text("Use the Article tab").assertDoesNotExist()
+        ui.runOnIdle { story.value = Story(seed, overviewEvidence = emptyList()) }
+        text("Use the Article tab").assertExists()
+        text("Fares are waived").assertDoesNotExist()
+    }
+
+    @Test fun explainingARealStoryRequiresExplicitConfirmation() {
+        val actions = render()
+        text("The pilot will cost").performScrollTo().performTouchInput { longClick() }
+        text("one sentence on either side").assertExists()
+        assertTrue(actions.isEmpty())
+        ui.onNodeWithText("English").performClick()
+        tap("Send and explain")
+        assertEquals(Action.Explain(1, false, false), actions.single())
+    }
 }

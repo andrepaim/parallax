@@ -35,4 +35,35 @@ class ReaderTest {
         val article = demo.copy(seed = demo.seed.copy(url = "https://news.example"), demo = false)
         assertEquals(article, decodeStory(encodeStory(article)))
     }
+
+    @Test fun legacyHistoryPreservesPassagesWithoutNewAnnotations() {
+        val old = """{"seed":{"url":"https://example.org/a","title":"Old","publisher":"Example","publishedAt":"","sentences":["Saved article."],"pasted":false},"sources":[],"claims":[],"summary":"","notes":[],"demo":false}"""
+        val loaded = decodeStory(old)
+        assertFalse(loaded.seed.restricted)
+        assertFalse(loaded.hasComparison)
+        assertNull(loaded.entities)
+        assertEquals("Saved article.", loaded.seed.sentences.single())
+    }
+
+    @Test fun savedRestrictedCoverageSurvivesAChangeOfAccess() {
+        val seed = demo.seed.copy(url = "https://example.org/news", restricted = true, sentences = emptyList())
+        val saved = Story(seed, demo.sources, overviewEvidence = listOf(Detail(1, 0)))
+        val reopened = decodeStory(encodeStory(storyForRead(seed.copy(restricted = false,
+            sentences = listOf("Now available.")), listOf(saved))))
+        assertEquals(saved.overviewEvidence, reopened.overviewEvidence)
+        assertEquals(saved.sources, reopened.sources)
+        assertTrue(reopened.seed.restricted)
+        assertTrue(reopened.notes.first().contains("changed"))
+    }
+
+    @Test fun additionsAloneCannotReplaceAnExistingClaimComparison() {
+        val previous = demo.copy(demo = false)
+        val retry = previous.copy(claims = emptyList(), sources = previous.sources.reversed(), additions = listOf(Detail(0, 0)))
+        val saved = decodeStory(encodeStory(comparisonForSave(previous, retry)))
+        assertEquals(previous.claims, saved.claims)
+        assertEquals(previous.sources, saved.sources)
+        assertEquals(previous.additions, saved.additions)
+        assertTrue(saved.notes.first().startsWith("Kept"))
+        assertEquals(retry, comparisonForSave(Story(previous.seed), retry))
+    }
 }

@@ -425,6 +425,26 @@
         },
         {
           "action": "rebuild",
+          "path": "../journal/2026-12-23-context-desktop.png",
+          "target": "/srv/docs/journal/2026-12-23-context-desktop.png"
+        },
+        {
+          "action": "rebuild",
+          "path": "../journal/2026-12-23-context-laptop.png",
+          "target": "/srv/docs/journal/2026-12-23-context-laptop.png"
+        },
+        {
+          "action": "rebuild",
+          "path": "../journal/2026-12-23-context-phone.png",
+          "target": "/srv/docs/journal/2026-12-23-context-phone.png"
+        },
+        {
+          "action": "rebuild",
+          "path": "../journal/2026-12-23-context-tablet.png",
+          "target": "/srv/docs/journal/2026-12-23-context-tablet.png"
+        },
+        {
+          "action": "rebuild",
           "path": "../journal/2026-12-23-desktop.png",
           "target": "/srv/docs/journal/2026-12-23-desktop.png"
         },

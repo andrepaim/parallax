@@ -2,6 +2,7 @@ package dev.parallax.app.discovery
 
 import dev.parallax.app.*
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
@@ -39,5 +40,62 @@ class PipelineTest {
         val result = service.compare(seed, listOf(news)) {}
         assertTrue(result.claims.isEmpty())
         assertTrue(result.notes.any { "Blocked" in it })
+    }
+
+    @Test fun accessResponsesRecoverWithoutReadingBodyOrSearchingWithoutAHeadline() = runBlocking {
+        for (status in listOf(401, 402, 403, 404, 410, 429, 500)) {
+            val service = Discovery({ error("Unexpected search") }, { _, _ -> error("Unexpected comparison") }, {
+                PublicWeb.checkStatus(status)
+                it to html
+            })
+            if (status in 401..403) {
+                val article = service.read(seed.url)
+                assertTrue(article.restricted)
+                assertTrue(article.title.isEmpty())
+                assertTrue(article.sentences.isEmpty())
+                assertEquals(seed.url, article.url)
+                try { service.compare(article, emptyList()) {}; fail("Missing headline accepted") }
+                catch (error: IOException) { assertTrue("headline" in error.message.orEmpty()) }
+            } else {
+                try { service.read(seed.url); fail("Recovered HTTP $status") }
+                catch (error: IOException) { assertFalse(error is PublicWeb.AccessBlocked) }
+            }
+        }
+    }
+
+    @Test fun restrictedSearchAndComparisonNeverSendOriginalPathQueryBodyOrBlockedCandidates() = runBlocking {
+        val restricted = seed.copy(url = "https://paper.example/private-path?key=private-key#private-anchor",
+            restricted = true, description = "Repair vote at city hall.", sentences = listOf("private-body"))
+        val service = Discovery({ query ->
+            assertTrue(query.length <= 500)
+            assertTrue(seed.title in query)
+            assertTrue(seed.publisher in query)
+            assertTrue("Repair vote" in query)
+            assertFalse("private-" in query)
+            listOf("https://blocked.example/report", news)
+        }, { instructions, payload ->
+            assertTrue("unavailable" in instructions)
+            assertFalse("private-" in payload)
+            assertFalse("blocked.example" in payload)
+            val original = JSONObject(payload).getJSONObject("seed")
+            assertFalse(original.has("sentences"))
+            assertEquals(restricted.description, original.getString("description"))
+            """{"matches":[{"sourceIndex":0,"exactEvent":true,"independent":true,"sourceSentence":0}]}"""
+        }, { it to if ("blocked" in it) "<h1>private-title</h1>Subscribe to continue reading" else html })
+        val story = decodeStory(encodeStory(service.compare(restricted, emptyList()) {}))
+        assertTrue(story.seed.sentences.isEmpty())
+        assertEquals(news, story.sources.single().url)
+        assertEquals(listOf(Detail(0, 0)), story.overviewEvidence)
+        assertTrue(story.notes.any { "blocked.example" in it })
+    }
+
+    @Test fun restrictedSeedWithoutAccessibleCandidatesReportsLimitsAndSkipsModel() = runBlocking {
+        val service = Discovery({ error("Unexpected search") }, { _, _ -> error("No passages") },
+            { throw PublicWeb.AccessBlocked() })
+        val story = service.compare(seed.copy(restricted = true, sentences = emptyList()), listOf(news)) {}
+        assertFalse(story.hasComparison)
+        assertTrue(story.sources.isEmpty())
+        assertTrue(story.notes.any { "No accessible" in it })
+        assertTrue(story.notes.any { "unavailable" in it })
     }
 }

@@ -27,17 +27,38 @@ async function walk() {
         assert.equal(await panel.locator("article").count(), 3);
         const text = await panel.innerText();
         assert.ok(text.includes(phrase), name + " " + id);
+        if (id === "cost") {
+          for (const [section, expected] of [
+            ["explain", ["spending ceiling"]],
+            ["entity", ["Organization", "bus operator", "Harbor Transit"]],
+            ["additional", ["Bay Daily", "monthly passenger counts"]],
+            ["restricted", ["Original body unavailable", "Bay Daily", "Express buses are excluded"]]
+          ]) {
+            const card = page.locator("#" + section);
+            await card.locator("summary").click();
+            await card.locator("p:visible").first().waitFor({timeout: 3000});
+            const content = await card.innerText();
+            for (const word of expected) assert.ok(content.includes(word), section + " " + word);
+            if (section === "restricted") assert.doesNotMatch(content, /Harbor Post|Agrees|What am I missing|will cost/);
+          }
+        }
         if (id === "target") {
+          const explanation = page.locator("#explain");
+          if (!await explanation.evaluate(node => node.open)) await explanation.locator("summary").click();
+          assert.match(await explanation.innerText(), /goal/);
+          assert.doesNotMatch(await explanation.innerText(), /spending ceiling/);
           assert.ok(text.includes("pilot’s target"));
           assert.ok(!text.includes("spend up to"));
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         if (process.argv[3] && id === "cost") {
+          await page.evaluate(() => window.scrollTo({top: 0, behavior: "instant"}));
+          await page.waitForFunction(() => window.scrollY === 0);
           await page.screenshot({path: path.join(process.argv[3], name + ".png"), fullPage: true});
         }
       }
       assert.deepEqual(errors, []);
-      console.log("accept-compare", name, "passed");
+      console.log("accept-compare accept-context", name, "passed");
       await page.close();
     }
   } finally {
