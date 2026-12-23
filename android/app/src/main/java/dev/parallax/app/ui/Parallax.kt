@@ -303,7 +303,7 @@ private fun AccountSheet(state: State, act: (Action) -> Unit, close: () -> Unit)
         if (state.connected) {
             Body("You can compare sources and ask questions about an article.")
         } else if (phase == SignInPhase.READY) {
-            Body("Connect ChatGPT to compare reports, explain passages and ask questions. When you confirm a request, relevant headlines, article excerpts or questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
+            Body("Connect ChatGPT to compare reports, research documents and publishers, explain passages and ask questions. When you confirm a request, relevant headlines, dates, publisher domains, excerpts or questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
         }
         if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.accountMessage.isNotBlank()) {

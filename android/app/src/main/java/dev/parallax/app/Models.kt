@@ -27,6 +27,7 @@ data class EntityHint(val name: String, val aliases: List<String>, val kind: Str
 data class Story(val seed: Article, val sources: List<Article> = emptyList(), val claims: List<Claim> = emptyList(), val summary: String = "", val notes: List<String> = emptyList(), val demo: Boolean = false,
     val additions: List<Detail>? = null, val overviewEvidence: List<Detail>? = null,
     val entities: List<EntityHint>? = null, val perspectives: Perspectives? = null,
+    val documents: DocumentResearch? = null, val profiles: List<PublisherProfile>? = null,
     val savedAt: Long? = null, val checkedAt: Long? = null, val followed: Boolean = false, val unread: Boolean = false) {
     val hasComparison get() = perspectives != null || claims.isNotEmpty() || !overviewEvidence.isNullOrEmpty() || !additions.isNullOrEmpty()
 }
@@ -42,6 +43,8 @@ data class State(
     val history: List<Story> = emptyList(),
     val previousVersions: List<Story> = emptyList(),
     val checkMessage: String = "",
+    val documentMessage: String = "",
+    val documentTarget: Int? = null,
     val progress: String = "",
     val error: String = "",
     val answer: Answer? = null,
@@ -62,6 +65,8 @@ sealed interface Action {
     data object CancelSignIn : Action
     data object Demo : Action
     data object AnalyzePerspectives : Action
+    data class FindDocuments(val claimIndex: Int? = null) : Action
+    data class ResearchPublisher(val publisher: String) : Action
     data object ToggleFollow : Action
     data object MarkReviewed : Action
     data class CheckDevelopments(val compare: Boolean) : Action

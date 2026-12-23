@@ -21,7 +21,7 @@ private fun Story.hasNewText(previous: Story): Boolean {
 }
 
 internal fun Story.recordComparison(result: Story, now: Long): StoryUpdate {
-    val accepted = comparisonForSave(this, result)
+    val accepted = comparisonForSave(this, result).reuseResearch(this)
     val changed = accepted.hasNewText(this)
     // A partial repeat or a shuffled result must not discard earlier sources or detach Perspectives.
     if (!changed && (accepted.sources.size < sources.size || (perspectives != null && accepted.perspectives == null))) {
@@ -42,7 +42,7 @@ internal fun recordRead(previous: Story?, article: Article, now: Long): StoryUpd
     if (article.sameText(previous.seed)) return StoryUpdate(previous.copy(seed = article))
     if (previous.hasComparison && !article.pasted) return StoryUpdate(storyForRead(article, listOf(previous)))
     return StoryUpdate(Story(article, savedAt = now, followed = previous.followed,
-        unread = previous.unread || previous.followed), archive = true)
+        unread = previous.unread || previous.followed).reuseResearch(previous), archive = true)
 }
 
 internal suspend fun checkDevelopments(
@@ -94,6 +94,6 @@ internal suspend fun checkDevelopments(
         }
     }
     val time = now()
-    return StoryUpdate(updated.copy(savedAt = time, checkedAt = time, followed = previous.followed,
+    return StoryUpdate(updated.reuseResearch(previous).copy(savedAt = time, checkedAt = time, followed = previous.followed,
         unread = previous.followed || previous.unread), archive = true, message)
 }

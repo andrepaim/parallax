@@ -17,7 +17,7 @@ class VersionHistoryDeviceTest {
     private val name = "history-migration-test.db"
     private val url = "https://example.org/pilot"
     private val story get() = edition(context.assets.open("edition.json").bufferedReader().use { it.readText() })
-        .let { it.copy(demo = false, seed = it.seed.copy(url = url)) }
+        .let { it.copy(demo = false, seed = it.seed.copy(url = url), documents = null, profiles = null) }
 
     @Test fun upgradesExistingComparisonsKeepsFiveOlderVersionsAndDeletesAllCopies() {
         val original = story

@@ -2,6 +2,7 @@ package dev.parallax.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -56,14 +57,15 @@ private enum class ReaderTab(val label: String) {
 private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES }
 
 @Composable
-private fun ReaderBar(publisher: String, showSize: Boolean, home: () -> Unit, open: (ReaderMenu) -> Unit) {
+private fun ReaderBar(publisher: String, showSize: Boolean, home: () -> Unit, profile: () -> Unit, open: (ReaderMenu) -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = home) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to home", tint = p.ink)
         }
-        Text(publisher, Modifier.weight(1f), color = p.ink, fontFamily = Inter,
+        Text(publisher, Modifier.weight(1f).clickable(onClickLabel = "Publisher profile", onClick = profile)
+            .padding(vertical = 14.dp), color = p.ink, fontFamily = Inter,
             fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (showSize) {
             IconButton(onClick = { open(ReaderMenu.SIZE) }) {
@@ -123,6 +125,14 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     var origin by rememberSaveable { mutableStateOf<ReaderTab?>(null) }
     var selected by rememberSaveable(seed) { mutableIntStateOf(-1) }
     var marked by rememberSaveable(seed) { mutableIntStateOf(-1) }
+    var research by rememberSaveable(seed) { mutableStateOf<ResearchView?>(null) }
+    var researchClaim by rememberSaveable { mutableStateOf<Int?>(null) }
+    var researchOutlet by rememberSaveable { mutableStateOf<String?>(null) }
+    fun explore(view: ResearchView, claim: Int? = null, outlet: String? = null) {
+        researchClaim = claim
+        researchOutlet = outlet
+        research = view
+    }
     var evolutionOpen by rememberSaveable { mutableStateOf(false) }
     var archived by rememberSaveable(state.previousVersions) { mutableIntStateOf(-1) }
     var perspectives by rememberSaveable(seed, story.sources) { mutableStateOf(false) }
@@ -179,6 +189,10 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         if (story.claims.any { it.sentenceIndex == index }) selected = index
         pendingJump = index
     }
+    research?.let {
+        ResearchReader(state, it, researchClaim, researchOutlet, act, openAccount) { research = null }
+        return
+    }
     if (evolutionOpen) {
         val old = state.previousVersions.getOrNull(archived)
         if (old != null) {
@@ -210,7 +224,8 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         if (previous != null) navigate(previous) else act(Action.Home)
     }
     Column(Modifier.fillMaxSize().background(p.reading), horizontalAlignment = Alignment.CenterHorizontally) {
-        ReaderBar(publisher, tab == ReaderTab.ARTICLE && !seed.restricted, { act(Action.Home) }, { menu = it })
+        ReaderBar(publisher, tab == ReaderTab.ARTICLE && !seed.restricted, { act(Action.Home) },
+            { explore(ResearchView.PROFILES, outlet = seed.publisher) }, { menu = it })
         ReaderTabs(tab, ::navigate)
         ReaderProgress(state.progress, act)
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll)
@@ -231,13 +246,15 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
             when (tab) {
                 ReaderTab.ARTICLE -> ArticleBody(story, entities, targets, marked, large, act,
                     compare = ::compare, inspect = { inspecting = it }, explain = { explaining = it },
-                    choosePassage = { menu = ReaderMenu.PASSAGES }, coverage = { navigate(ReaderTab.COMPARE) })
+                    choosePassage = { menu = ReaderMenu.PASSAGES }, coverage = { navigate(ReaderTab.COMPARE) },
+                    evidence = { explore(ResearchView.QUALITY, it) })
                 ReaderTab.COMPARE -> drafts.SaveableStateProvider(tab) {
                     ActionRow("Story evolution", { evolutionOpen = true }, when {
                         story.unread -> "Unread changes · Review the latest version"
                         story.followed -> "Following · Check for developments"
                         else -> "Timeline, changes and revisions"
                     })
+                    ResearchLinks(story) { explore(it, selected.takeIf { index -> index >= 0 }) }
                     Comparison(state, selected, act = { action ->
                         if (action is Action.Compare) pendingJump = selected
                         act(action)
@@ -245,7 +262,8 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                         reviewSources = { navigate(ReaderTab.OVERVIEW) }, openMatrix = { matrix = true },
                         openPerspectives = { perspectives = true })
                 }
-                ReaderTab.OVERVIEW -> Overview(story, entities, act, ::compare, { inspecting = it }) {
+                ReaderTab.OVERVIEW -> Overview(story, entities, act, ::compare, { inspecting = it },
+                    { explore(ResearchView.PROFILES, outlet = it) }, { explore(ResearchView.GAPS) }) {
                     navigate(ReaderTab.COMPARE)
                 }
                 ReaderTab.ASK -> drafts.SaveableStateProvider(tab) {
@@ -307,7 +325,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
 private fun ArticleBody(
     story: Story, entities: List<Entity>, targets: List<PassageTarget>, marked: Int, large: Boolean,
     act: (Action) -> Unit, compare: (Int) -> Unit, inspect: (Entity) -> Unit, explain: (Int) -> Unit,
-    choosePassage: () -> Unit, coverage: () -> Unit
+    choosePassage: () -> Unit, coverage: () -> Unit, evidence: (Int) -> Unit
 ) {
     val seed = story.seed
     val p = LocalPalette.current
@@ -349,12 +367,18 @@ private fun ArticleBody(
         Spacer(Modifier.height(20.dp))
     }
     val claims = remember(story.claims) { story.claims.mapTo(mutableSetOf()) { it.sentenceIndex } }
+    val labels by produceState(emptyMap<Int, String>(), story) {
+        value = if (claims.isEmpty()) emptyMap() else withContext(Dispatchers.Default) { story.evidenceLabels() }
+    }
     seed.sentences.forEachIndexed { index, sentence ->
         val target = targets[index]
         Passage(sentence, index, entities, marked == index, large,
             Modifier.bringIntoViewRequester(target.position).focusRequester(target.focus),
             compare = if (index in claims) ({ compare(index) }) else null,
             inspect = inspect, explain = { explain(index) })
+        if (index in claims) {
+            Link(labels[index]?.let { "Evidence · $it" } ?: "Review evidence", { evidence(index) })
+        }
     }
     Rule()
     Spacer(Modifier.height(18.dp))
@@ -370,7 +394,7 @@ private fun ArticleBody(
 @Composable
 private fun Overview(
     story: Story, entities: List<Entity>, act: (Action) -> Unit, compare: (Int) -> Unit,
-    inspect: (Entity) -> Unit, goToCompare: () -> Unit
+    inspect: (Entity) -> Unit, profile: (String?) -> Unit, gaps: () -> Unit, goToCompare: () -> Unit
 ) {
     val restricted = story.seed.restricted
     val p = LocalPalette.current
@@ -413,6 +437,9 @@ private fun Overview(
             }
         }
     }
+    Spacer(Modifier.height(18.dp))
+    ActionRow("Publisher profiles", { profile(null) }, "Ownership, funding and editorial policies")
+    if (story.claims.isNotEmpty()) ActionRow("Evidence gaps", gaps, "Open questions and evidence to look for")
     if (story.notes.isNotEmpty() || restricted) {
         Spacer(Modifier.height(22.dp))
         SectionTitle("What to keep in mind")
@@ -432,9 +459,10 @@ private fun Overview(
             val publisher = source.publisher.ifBlank { "Source" }
             val detail = source.title.takeIf { it.isNotBlank() && it != publisher } ?: "Excerpt available"
             if (story.demo || source.url.isNotBlank()) {
-                ActionRow(publisher, {
+                ActionRow(publisher, { profile(source.publisher) }, detail)
+                Link(if (story.demo) "Read sample report" else "Open original", {
                     if (story.demo) sample = source else act(Action.Browse(source.url))
-                }, detail, external = !story.demo)
+                })
             } else {
                 Body(publisher, Modifier.padding(vertical = 12.dp))
                 Rule()
@@ -454,7 +482,8 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     var sample by remember(story) { mutableStateOf<Article?>(null) }
     var inspecting by remember(story) { mutableStateOf<DatedPassage?>(null) }
     val busy = state.progress.isNotEmpty()
-    val sources = story.sources.take(8).filter { source -> source.sentences.any { it.isNotBlank() } }
+    val allSources = remember(story) { story.questionSources() }
+    val sources = allSources.filter { source -> !source.restricted && source.sentences.any { it.isNotBlank() } }
     fun send(prompt: String) {
         act(Action.Ask(prompt, acrossTime))
         if (question == prompt) question = ""
@@ -506,6 +535,9 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
             Body("Available sources include " + available.joinToString { it.publisher.ifBlank { it.title } } + ".")
         }
     }
+    if (!acrossTime && !story.documents?.records.isNullOrEmpty()) {
+        Eyebrow("Includes saved primary sources", Modifier.padding(top = 8.dp))
+    }
     if (!story.demo && !state.connected) Link("Connect ChatGPT", openAccount)
     Spacer(Modifier.height(16.dp))
     Field(question, { question = it.take(2000) }, "Your question")
@@ -545,9 +577,9 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
                 Rule()
             }
             answer.evidence.forEach { ref ->
-                val source = if (ref.articleIndex == -1) seed else story.sources.getOrNull(ref.articleIndex) ?: return@forEach
+                val source = if (ref.articleIndex == -1) seed else allSources.getOrNull(ref.articleIndex) ?: return@forEach
                 val text = ref.sentenceIndex?.let { source.sentences.getOrNull(it) } ?: return@forEach
-                QuoteRow(source, "“$text”", open = open(source))
+                QuoteRow(source, "“$text”", story.recordFor(source)?.let { "Primary source" }, open(source))
             }
         }
     }
@@ -559,6 +591,7 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     pending?.let { prompt ->
         val model = state.catalog.resolve(state.settings.preferredModel) ?: "the model in Settings"
         val scope = if (acrossTime) "excerpts, publishers and dates from ${state.versions().size} saved versions"
+            else if (!story.documents?.records.isNullOrEmpty()) "saved reporting and primary source excerpts"
             else "saved source excerpts"
         AlertDialog(
             onDismissRequest = { pending = null },

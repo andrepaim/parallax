@@ -46,7 +46,7 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.7.0-alpha.1.md) for recent changes.
+Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.8.0-alpha.1.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
@@ -133,6 +133,18 @@ The matrix and connection checks work locally on saved reporting. A new comparis
 
 The app checks that references point to saved passages and that highlighted words occur there. ChatGPT can misinterpret a phrase, confuse speakers or miss a name. A blank result says little about the full article. The app gives no political leaning or truth score. If your set of reports changes, analyze the new comparison to get fresh evidence.
 
+## Trace claims and publishers
+
+Open the fictional sample to try these tools offline. In **Compare → Primary sources**, tap the council’s spending limit and check how it qualifies the $2 million claim. On the **Source map**, tap the line between The Harbor Post and Metro Ledger to inspect both the citation and the ownership disclosures.
+
+- **Primary sources** searches for legislation, decisions, official records, research, filings, statements and interviews. Tap a match for the original claim, surrounding passage and evidence of origin. **Ask → Current story** includes saved records. Up to eight records and eight unverified links are retained per copy. PDFs and other unreadable results can appear as leads only.
+- In **Article**, tap an evidence label, or choose **Compare → Evidence quality**. Inspect direct quotations, anonymous sourcing, secondary reporting, distinct firsthand accounts and missing support. Repeated claims can trace back to the same source.
+- **Overview → Publisher profiles** researches a publisher domain. Tap an owner, parent, funding source, related outlet, country, language or policy to read the saved passage. Unsubstantiated details stay unknown. Research again to refresh the profile for this copy.
+- **Compare → Source map** connects publishers by citations, matching owner disclosures, agency credits and shared wording. Choose a node or line, or use the text list below the diagram. Matching wording alone cannot establish copying.
+- **Overview → Evidence gaps** suggests follow-up questions about figures, sourcing and missing perspectives. **Find more evidence** searches for the selected claim.
+
+Document and publisher searches use your selected model after confirmation. Evidence labels, gaps and map links are computed locally. The English and Portuguese checks may miss records or misread a passage. Verify the issuer, date and context of each match.
+
 ## ChatGPT companion
 
 Choose **Account → Connect ChatGPT** and finish sign-in in your browser. If you leave before approving, use **Reopen browser** or **Cancel sign-in**. Parallax has no embedded API key or app-operated server. Live requests use your account's available models and subscription allowance.
@@ -147,13 +159,13 @@ The offline sample needs no account. AI explanations, entity matches and compari
 
 ## Your data
 
-Parallax does not operate its own server. A private SQLite database on your device holds your followed stories and 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons and Perspectives. Unfollowing returns a story to recent articles. Removing a story deletes every retained version. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
+Parallax does not operate its own server. A private SQLite database on your device holds your followed stories and 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons, Perspectives, primary sources, unverified links and publisher findings. Unfollowing returns a story to recent articles. Removing a story deletes every retained version. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
 
 | Service | When Parallax connects |
 | --- | --- |
 | GitHub | When you choose **Check for updates**, Parallax requests the public release list. Version comparison happens on your device. No articles or account tokens are sent. |
-| News publishers | To retrieve a public article or candidate coverage; the reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
-| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Checking developments can repeat search, comparison and Perspectives requests. Asking across time sends the question, bounded excerpts, publisher names and dates from up to six versions. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
+| Publishers and public sites | To retrieve an article, candidate coverage, public record or profile source. The reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
+| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Checking developments can repeat search, comparison and Perspectives requests. Primary source research sends the headline, date and up to 12 original sentences or one selected claim, then titles, domains, dates and excerpts of up to 6,000 characters per candidate from up to eight pages. Publisher research sends a domain and similar metadata with up to 4,000 characters per page from up to six pages. Current-story questions can include matched document excerpts. Asking across time sends the question, bounded excerpts, publisher names and dates from up to six versions. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
 
 Pasted copies use only their hostname as the URL reference. Restricted originals share only available metadata for discovery, not the missing body. The app requests no response storage. Refreshing the model list sends no article text. Sign-in uses browser authorization, a temporary loopback callback and Android Keystore-protected session storage. **Account → Disconnect** clears the connection and preserves reading history. Provider access and availability depend on your account; verify applicable provider requirements before distributing the integration.
 
@@ -186,7 +198,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.7.0-alpha.1.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.8.0-alpha.1.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>

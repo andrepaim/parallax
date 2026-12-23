@@ -21,9 +21,15 @@ import dev.parallax.app.*
 /** Read-only. All indices, including those in Perspectives, belong to this copy. */
 @Composable
 internal fun ArchivedStory(story: Story, act: (Action) -> Unit, close: () -> Unit) {
+    var documents by rememberSaveable { mutableStateOf(false) }
     var matrix by rememberSaveable { mutableStateOf(false) }
     var perspectives by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
+    if (documents) {
+        BackHandler { documents = false }
+        DocumentsPage(dev.parallax.app.State(story = story), null, act, {}, { documents = false }, archived = true)
+        return
+    }
     if (matrix) {
         BackHandler { matrix = false }
         CoverageMatrix(story, act) { matrix = false }
@@ -53,6 +59,7 @@ internal fun ArchivedStory(story: Story, act: (Action) -> Unit, close: () -> Uni
                         Headline(story.seed.title.ifBlank { story.seed.publisher }, Modifier.padding(vertical = 12.dp), 26)
                         if (story.seed.pasted) Body("Pasted copy · Text unverified")
                         if (story.seed.restricted) Body("The original text was unavailable.")
+                        if (story.documents != null) ActionRow("Saved primary sources", { documents = true })
                         if (story.perspectives != null) ActionRow("Saved perspectives", { perspectives = true })
                         if (remember(story) { story.coverageRows().isNotEmpty() }) {
                             ActionRow("Coverage matrix", { matrix = true })

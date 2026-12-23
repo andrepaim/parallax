@@ -120,7 +120,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private fun open(story: Story?, versions: List<Story> = emptyList()) {
         work?.cancel()
-        state.update { it.copy(story = story, previousVersions = versions, checkMessage = "",
+        state.update { it.copy(story = story, previousVersions = versions, checkMessage = "", documentMessage = "",
             progress = "", error = "", answer = null, explanation = null, lookup = null, background = null) }
         if (story != null && !story.demo) {
             viewModelScope.launch {
@@ -144,7 +144,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 update.archive -> it.versions().takeLast(PREVIOUS_LIMIT)
                 else -> it.previousVersions
             }
-            it.copy(story = result, previousVersions = older, checkMessage = update.message,
+            it.copy(story = result, previousVersions = older, checkMessage = update.message, documentMessage = "",
                 url = if (opening) "" else it.url, answer = null, explanation = null, lookup = null, background = null)
         }
         updateHistory(if (opening) result.seed.url else null) { save(result, archive = update.archive) }
@@ -252,6 +252,45 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     saveUpdate(story.recordComparison(compared, System.currentTimeMillis()))
+                }
+            }
+            is Action.FindDocuments -> {
+                if (story == null || story.demo || story.seed.restricted) return
+                if (!current.connected) return fail("Connect ChatGPT to find primary sources.")
+                val target = action.claimIndex
+                if (target != null && story.seed.sentences.getOrNull(target).isNullOrBlank()) return
+                runTask("Looking for primary sources…") {
+                    state.update { it.copy(documentMessage = "", documentTarget = target) }
+                    val found = withContext(Dispatchers.IO) {
+                        findDocuments(story, target, account::search, discovery::read, account::complete)
+                    }
+                    if (state.value.story !== story) return@runTask
+                    val message = when {
+                        found.records.isNotEmpty() -> "Search complete. Check the matched passages below."
+                        found.leads.isNotEmpty() -> "Only unverified links were found. Earlier matches are unchanged."
+                        else -> "No matching records were found. Earlier results are unchanged."
+                    }
+                    if (found.records.isEmpty() && found.leads.isEmpty()) {
+                        state.update { it.copy(documentMessage = message) }
+                        return@runTask
+                    }
+                    val result = story.addDocuments(found)
+                    state.update { it.copy(story = result, answer = null, documentMessage = message) }
+                    updateHistory { save(result) }
+                }
+            }
+            is Action.ResearchPublisher -> {
+                if (story == null || story.demo || action.publisher !in story.researchPublishers()) return
+                if (!current.connected) return fail("Connect ChatGPT to research this publisher.")
+                runTask("Checking publisher sources…") {
+                    val profile = withContext(Dispatchers.IO) {
+                        researchPublisher(action.publisher, account::search, discovery::read, account::complete)
+                    }
+                    if (state.value.story !== story || profile.publisher != action.publisher) return@runTask
+                    val result = story.copy(profiles = listOf(profile) +
+                        story.profiles.orEmpty().filterNot { it.publisher == profile.publisher })
+                    state.update { it.copy(story = result) }
+                    updateHistory { save(result) }
                 }
             }
             Action.AnalyzePerspectives -> {
