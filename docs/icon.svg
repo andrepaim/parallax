@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <title>Parallax</title>
+  <path fill="#2346A3" d="M0 0H108V108H0Z"/>
+  <path fill="none" stroke="#FFFEF9" stroke-width="5" d="M26 41H61V76H26Z M47 30H82V65H47Z"/>
+  <path fill="#FFFEF9" d="M47 41H61V65H47Z"/>
+</svg>
