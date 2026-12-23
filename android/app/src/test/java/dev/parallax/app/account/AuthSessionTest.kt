@@ -68,4 +68,39 @@ class AuthSessionTest {
         assertThrows(ReauthorizationRequired::class.java) { auth.withAccessToken { it } }
         assertNull(changed)
     }
+
+    @Test fun verificationOutageRetriesOnlyTheKeysAndPreservesTheOriginalExpiry() {
+        val key = RSAKeyGenerator(2048).keyID("fixture").generate()
+        val identity = SignedJWT(JWSHeader.Builder(JWSAlgorithm.RS256).keyID("fixture").build(),
+            JWTClaimsSet.Builder().issuer("https://auth.openai.com").subject("reader").audience("issued")
+                .claim("nonce", "nonce").expirationTime(Date(System.currentTimeMillis() + 60_000)).build())
+        identity.sign(RSASSASigner(key))
+        MockWebServer().use { server ->
+            val tokens = JSONObject().put("access_token", "access").put("refresh_token", "refresh")
+                .put("id_token", identity.serialize()).put("scope", "chatgpt.tokens.use.direct").put("expires_in", 3600)
+            server.enqueue(MockResponse().setBody(tokens.toString()))
+            server.enqueue(MockResponse().setResponseCode(503))
+            server.enqueue(MockResponse().setBody(JWKSet(key.toPublicJWK()).toString()))
+            var saved: String? = null
+            var now = 1000L
+            val session = AuthSession({ saved }, { saved = it }, server.url("/"), clock = { now })
+            val attempt = OAuthAttempt("state", "nonce", "verifier", "http://127.0.0.1:1455/auth/callback")
+            val error = assertThrows(AccountServerError::class.java) {
+                session.exchange(attempt, attempt.redirectUri + "?state=state&code=test&client_id=issued")
+            }
+            assertTrue(session.awaitingVerification())
+            assertNull(saved)
+            val problem = signInProblem(error, finishing = true, retry = true, verifying = true)
+            val ui = Account.connectionFor(AccountState.SignedOut(problem, canRetry = true))
+            assertEquals(SignInPhase.RETRY, ui.phase)
+            assertTrue(ui.message.contains("verification is pending"))
+            now += 5000
+            session.retryConnection()
+            assertFalse(session.canRetryConnection())
+            assertEquals(3601000L, JSONObject(saved!!).getLong("expires_at"))
+            assertEquals("access", session.accessToken())
+            assertEquals(3, server.requestCount)
+            assertEquals(listOf("POST", "GET", "GET"), List(3) { server.takeRequest().method })
+        }
+    }
 }

@@ -46,7 +46,7 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.8.0-alpha.1.md) for recent changes.
+Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.8.1-alpha.1.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
@@ -147,7 +147,7 @@ Document and publisher searches use your selected model after confirmation. Evid
 
 ## ChatGPT companion
 
-Choose **Account → Connect ChatGPT** and finish sign-in in your browser. If you leave before approving, use **Reopen browser** or **Cancel sign-in**. Parallax has no embedded API key or app-operated server. Live requests use your account's available models and subscription allowance.
+Choose **Account → Connect ChatGPT** and finish sign-in in your browser. If you leave before approving, use **Reopen browser** or **Cancel sign-in**. After approval, return to Parallax and look for **Connected** in Settings. If you see **Retry connection**, you can resume from the same approval. If the app lost the reply after submitting a one-time code, choose **Connect ChatGPT** for a fresh approval. Parallax has no embedded API key or app-operated server. Live requests use your account's available models and subscription allowance.
 
 - **Ask** finds passages in saved reporting that address your question, or says the available text cannot answer. The app displays the corresponding source text instead of generated quotations.
 - **Explain a passage** helps with terms or difficult sentences. Hold a sentence or use the reading menu; choose English or Portuguese and optionally simpler wording.
@@ -198,7 +198,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.8.0-alpha.1.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.8.1-alpha.1.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>

@@ -59,7 +59,7 @@ fun classifyAiResponse(code: Int) {
         else -> throw AiServiceUnavailable(code)
     }
 }
-class SubscriptionProvider(private val baseUrl: HttpUrl = "https://api.openai.com/v1/".toHttpUrl(), private val client: OkHttpClient = OkHttpClient.Builder().retryOnConnectionFailure(false).callTimeout(180, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).build()) {
+class SubscriptionProvider(private val baseUrl: HttpUrl = "https://api.openai.com/v1/".toHttpUrl(), private val client: OkHttpClient = accountHttpClient().newBuilder().callTimeout(180, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).build()) {
     fun models(token: String, onCall: (okhttp3.Call) -> Unit = {}): List<String> {
         val request = Request.Builder().url(baseUrl.resolve("models")!!).header("Authorization", "Bearer $token").build()
         executeAiRequest(client, request, onCall).use { response ->
@@ -96,7 +96,7 @@ class SubscriptionProvider(private val baseUrl: HttpUrl = "https://api.openai.co
                 .put("include", JSONArray().put("web_search_call.action.sources"))
         }
         val request = Request.Builder().url(baseUrl.resolve("responses")!!).header("Authorization", "Bearer $token")
-            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+            .post(body.toString().toRequestBody("application/json".toMediaType()).oneShot()).build()
         executeAiRequest(client, request, onCall).use { response ->
             classifyAiResponse(response.code)
             val stream = ResponseStream(web)

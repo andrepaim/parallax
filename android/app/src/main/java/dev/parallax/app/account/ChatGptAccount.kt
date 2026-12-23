@@ -10,6 +10,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 
@@ -22,6 +23,7 @@ class ChatGptAccount internal constructor(
     private val foreground: Flow<Boolean>,
     /** Where the browser is opened from: the main thread in the app. */
     private val main: CoroutineContext = Dispatchers.Main,
+    http: OkHttpClient = accountHttpClient(),
 ) : AccountController {
     private val mutable = MutableStateFlow<AccountState>(AccountState.Checking)
     override val state: StateFlow<AccountState> = mutable.asStateFlow()
@@ -32,7 +34,7 @@ class ChatGptAccount internal constructor(
     @Volatile private var models: List<String> = emptyList()
 
     /** Shared with the gateway, so that refreshes are serialized and a revoked connection shows here. */
-    val session = AuthSession(vault::read, vault::write, authBase, onCredentialsChanged = { connected ->
+    val session = AuthSession(vault::read, vault::write, authBase, http, onCredentialsChanged = { connected ->
         if (!connected && !signingOut) {
             lost = true; models = emptyList()
             mutable.value = AccountState.NeedsReconnecting()
@@ -170,17 +172,26 @@ class ChatGptAccount internal constructor(
     }
 
     override fun retrySignIn() {
-        if (signingIn) return
+        if (!canRetry()) return
         val epoch = generation.get()
         step(AccountState.SigningIn.Step.FINISHING)
         operation = scope.launch(Dispatchers.IO) {
             val attempt = pendingAttempt
-            val callback = pendingCallback
-            if (attempt == null || callback == null) { mutable.value = resting(AiProblem.SignInDeclined); return@launch }
+            if (attempt == null || !session.canRetryConnection() ||
+                System.currentTimeMillis() - pendingCreatedAt !in 0L..600_000L) {
+                current(epoch) {
+                    session.clearPendingConnection()
+                    runCatching { pendingVault.write(null) }
+                    pendingAttempt = null
+                    pendingCallback = null
+                    mutable.value = resting(AiProblem.SignInDeclined)
+                }
+                return@launch
+            }
             try {
                 val job = currentCoroutineContext().job
-                markExchanging(epoch)
-                if (session.canRetryConnection()) session.retryConnection { job.isActive } else session.exchange(attempt, callback) { job.isActive }
+                // Only AuthSession knows whether delivery was safe. Never fall back to reposting the callback.
+                session.retryConnection { job.isActive }
                 currentCoroutineContext().ensureActive()
                 connected(attempt)
             } catch (error: Exception) { if (currentCoroutineContext().isActive) fail(error) }
@@ -252,7 +263,9 @@ class ChatGptAccount internal constructor(
     private fun connected(attempt: OAuthAttempt) {
         // Cancel took the tokens back first: nothing to connect.
         if (!session.settle(attempt)) return
-        pendingVault.write(null); pendingAttempt = null; pendingCallback = null
+        // A failure to remove an already marked "exchanging" entry must not hide a verified account.
+        runCatching { pendingVault.write(null) }
+        pendingAttempt = null; pendingCallback = null
         lost = false; models = emptyList()
         mutable.value = AccountState.SignedIn()
         refreshModels()
@@ -263,11 +276,9 @@ class ChatGptAccount internal constructor(
         browserUrl = null
         val retry = session.canRetryConnection()
         if (!retry) { runCatching { pendingVault.write(null) }; pendingAttempt = null; pendingCallback = null }
-        val problem = when {
-            error is NoBrowser -> AiProblem.NoBrowser
-            retry -> aiProblemOf(error)
-            else -> aiProblemOf(error, signingIn = true)
-        }
+        val finishing = mutable.value == AccountState.SigningIn(AccountState.SigningIn.Step.FINISHING)
+        val problem = if (error is NoBrowser) AiProblem.NoBrowser
+            else signInProblem(error, finishing, retry, session.awaitingVerification())
         mutable.value = resting(problem, canRetry = retry)
     }
 
@@ -303,11 +314,23 @@ class ChatGptAccount internal constructor(
     }
 
     /** Keeps [attempt] (and its [callback]) in the pending vault, while [epoch] is still the attempt under way. */
-    private fun savePending(attempt: OAuthAttempt, callback: String?, epoch: Long) = current(epoch) {
+    private fun updatePending(epoch: Long, write: () -> Unit) = current(epoch) {
+        try {
+            write()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            throw SignInStorageFailure(error)
+        }
+    }
+
+    private fun savePending(attempt: OAuthAttempt, callback: String?, epoch: Long) = updatePending(epoch) {
         pendingVault.write(JSONObject().put("state", attempt.state).put("nonce", attempt.nonce).put("verifier", attempt.verifier)
             .put("redirectUri", attempt.redirectUri).put("clientId", attempt.clientId ?: "").put("callback", callback ?: "").put("createdAt", pendingCreatedAt).put("phase", if (callback == null) "listening" else "received").toString())
     }
-    private fun markExchanging(epoch: Long) = current(epoch) { pendingVault.read()?.let { pendingVault.write(JSONObject(it).put("phase", "exchanging").toString()) } }
+    private fun markExchanging(epoch: Long) = updatePending(epoch) {
+        val saved = checkNotNull(pendingVault.read())
+        pendingVault.write(JSONObject(saved).put("phase", "exchanging").toString())
+    }
     private fun random(): String = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
     /** The browser could not be opened (no app on the phone opens web pages). */

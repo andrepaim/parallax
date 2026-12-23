@@ -15,6 +15,12 @@ sealed interface AiProblem {
     /** The sign-in did not happen: declined on OpenAI's page, cancelled in the app, or left until it expired. Start again. */
     data object SignInDeclined : AiProblem
     data object NoBrowser : AiProblem
+    data object BrowserReturnFailed : AiProblem
+    data object SignInStorage : AiProblem
+    data class SignInConnection(val step: Step, val cause: Cause) : AiProblem {
+        enum class Step { BEFORE_SEND, RESPONSE_LOST, VERIFICATION }
+        enum class Cause { DNS, TLS, TIMEOUT, UNREACHABLE, SERVICE, INTERRUPTED }
+    }
     /** The saved connection is gone or can no longer be used (revoked, expired, unreadable on this phone). Sign in again. */
     data object NeedsReconnecting : AiProblem
     /** The plan's allowance, or the cap the person set for Libretto, is used up for now ("Manage usage"). */
@@ -56,3 +62,29 @@ fun aiProblemOf(error: Throwable, signingIn: Boolean = false): AiProblem = when 
     is IOException -> AiProblem.NoNetwork
     else -> AiProblem.Failed
 }
+
+// Only bounded categories reach the UI. Exception text may include a callback or other secrets.
+internal fun signInProblem(error: Exception, finishing: Boolean, retry: Boolean, verifying: Boolean): AiProblem {
+    if (error is SignInStorageFailure) return AiProblem.SignInStorage
+    if (!finishing) {
+        if (error is IOException && error !is SocketTimeoutException) return AiProblem.BrowserReturnFailed
+        return aiProblemOf(error, signingIn = true)
+    }
+    if (error !is IOException && !(error is AccountServerError && verifying)) return aiProblemOf(error)
+    val step = when {
+        verifying -> AiProblem.SignInConnection.Step.VERIFICATION
+        retry -> AiProblem.SignInConnection.Step.BEFORE_SEND
+        else -> AiProblem.SignInConnection.Step.RESPONSE_LOST
+    }
+    val cause = when (error) {
+        is java.net.UnknownHostException -> AiProblem.SignInConnection.Cause.DNS
+        is javax.net.ssl.SSLException -> AiProblem.SignInConnection.Cause.TLS
+        is java.io.InterruptedIOException -> AiProblem.SignInConnection.Cause.TIMEOUT
+        is java.net.ConnectException, is java.net.NoRouteToHostException -> AiProblem.SignInConnection.Cause.UNREACHABLE
+        is AccountServerError -> AiProblem.SignInConnection.Cause.SERVICE
+        else -> AiProblem.SignInConnection.Cause.INTERRUPTED
+    }
+    return AiProblem.SignInConnection(step, cause)
+}
+
+internal class SignInStorageFailure(cause: Exception) : IllegalStateException("Account storage unavailable", cause)

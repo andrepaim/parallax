@@ -188,6 +188,26 @@ class Account(context: Context, private val preferredModel: () -> String) {
         }
 
         private fun describe(problem: AiProblem): String = when (problem) {
+            AiProblem.BrowserReturnFailed -> "Parallax couldn’t receive the browser response on this device. Start sign-in again."
+            AiProblem.SignInStorage -> "Android couldn’t save sign-in securely. Unlock your device, check free space and reconnect."
+            is AiProblem.SignInConnection -> {
+                val reason = when (problem.cause) {
+                    AiProblem.SignInConnection.Cause.DNS -> "This network couldn’t find the sign-in server."
+                    AiProblem.SignInConnection.Cause.TLS -> "The secure connection failed. Check the device clock and network."
+                    AiProblem.SignInConnection.Cause.TIMEOUT -> "The sign-in connection timed out."
+                    AiProblem.SignInConnection.Cause.UNREACHABLE -> "The sign-in server couldn’t be reached."
+                    AiProblem.SignInConnection.Cause.SERVICE -> "The verification service is temporarily unavailable."
+                    AiProblem.SignInConnection.Cause.INTERRUPTED -> "The sign-in connection was interrupted."
+                }
+                when (problem.step) {
+                    AiProblem.SignInConnection.Step.BEFORE_SEND ->
+                        "Browser approval received. $reason Try another network and tap Retry connection."
+                    AiProblem.SignInConnection.Step.VERIFICATION ->
+                        "Account verification is pending. $reason Tap Retry connection to finish without reopening the browser."
+                    AiProblem.SignInConnection.Step.RESPONSE_LOST ->
+                        "Browser approval received. $reason Parallax couldn’t confirm the exchange. Tap Connect ChatGPT for a new approval."
+                }
+            }
             AiProblem.NoBrowser -> "No browser could open the sign-in page. Enable a web browser and try again."
             AiProblem.SignInDeclined -> "Sign-in ended. Connect again to start a fresh attempt."
             AiProblem.NeedsReconnecting -> "Reconnect your ChatGPT account."
