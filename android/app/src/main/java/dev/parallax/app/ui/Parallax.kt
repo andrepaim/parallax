@@ -37,6 +37,7 @@ import dev.parallax.app.Action
 import dev.parallax.app.R
 import dev.parallax.app.State
 import dev.parallax.app.Story
+import dev.parallax.app.formatSavedAt
 import dev.parallax.app.account.SignInPhase
 
 @Composable
@@ -123,6 +124,14 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 SampleStory { act(Action.Demo) }
                 Spacer(Modifier.height(12.dp))
             }
+            val following = state.history.filter { it.followed }
+            if (following.isNotEmpty()) {
+                SectionTitle("Following", Modifier.padding(top = 14.dp, bottom = 6.dp))
+                Body("Open Story evolution to check for developments.")
+                following.forEach { story ->
+                    HistoryRow(story, { act(Action.Open(story)) }, { removing = story.seed.url })
+                }
+            }
             FlowRow(
                 Modifier.fillMaxWidth().padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -130,9 +139,9 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 SectionTitle("Recent articles")
                 Text("On this device", style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.detail)
             }
-            if (state.history.isEmpty()) Body("Articles you open will appear here.")
-            else {
-                state.history.forEach { story ->
+            if (following.size == state.history.size) Body("Articles you open will appear here.")
+            if (state.history.isNotEmpty()) {
+                state.history.filterNot { it.followed }.forEach { story ->
                     HistoryRow(story, { act(Action.Open(story)) }, { removing = story.seed.url })
                 }
                 Spacer(Modifier.height(12.dp))
@@ -145,7 +154,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
         ParallaxSheet("On this device", "Remove from history?", { removing = null }) {
             Snippet(story.seed.title.ifBlank { story.seed.publisher })
             Spacer(Modifier.height(12.dp))
-            Body("This removes the saved article and its comparisons from this device.")
+            Body("This removes the article, all saved versions and comparisons from this device.")
             Spacer(Modifier.height(16.dp))
             Primary("Remove", { removing = null; act(Action.Delete(story)) }, Modifier.fillMaxWidth())
             Link("Cancel", { removing = null }, Modifier.fillMaxWidth())
@@ -213,6 +222,11 @@ private fun HistoryRow(story: Story, open: () -> Unit, options: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label, style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.detail)
                 Snippet(title)
+                if (story.followed) {
+                    if (story.unread) Text("Unread changes", color = LocalPalette.current.blue,
+                        style = MaterialTheme.typography.labelLarge)
+                    Eyebrow(formatSavedAt(story.checkedAt)?.let { "Checked $it" } ?: "Not checked yet")
+                }
             }
         }
         IconButton(onClick = options, modifier = Modifier.size(48.dp)) {

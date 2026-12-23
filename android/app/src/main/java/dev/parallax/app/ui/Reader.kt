@@ -121,8 +121,10 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     val p = LocalPalette.current
     var tab by rememberSaveable { mutableStateOf(ReaderTab.ARTICLE) }
     var origin by rememberSaveable { mutableStateOf<ReaderTab?>(null) }
-    var selected by rememberSaveable { mutableIntStateOf(-1) }
-    var marked by rememberSaveable { mutableIntStateOf(-1) }
+    var selected by rememberSaveable(seed) { mutableIntStateOf(-1) }
+    var marked by rememberSaveable(seed) { mutableIntStateOf(-1) }
+    var evolutionOpen by rememberSaveable { mutableStateOf(false) }
+    var archived by rememberSaveable(state.previousVersions) { mutableIntStateOf(-1) }
     var perspectives by rememberSaveable(seed, story.sources) { mutableStateOf(false) }
     var matrix by rememberSaveable(story) { mutableStateOf(false) }
     val large = state.settings.largeText
@@ -177,6 +179,22 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         if (story.claims.any { it.sentenceIndex == index }) selected = index
         pendingJump = index
     }
+    if (evolutionOpen) {
+        val old = state.previousVersions.getOrNull(archived)
+        if (old != null) {
+            BackHandler { archived = -1 }
+            ArchivedStory(old, act) { archived = -1 }
+        } else {
+            BackHandler { evolutionOpen = false }
+            drafts.SaveableStateProvider("evolution") {
+                EvolutionPage(state, { action ->
+                    if (action is Action.ViewVersion) archived = state.previousVersions.indexOf(action.story)
+                    else act(action)
+                }, openAccount) { evolutionOpen = false }
+            }
+        }
+        return
+    }
     if (perspectives && story.perspectiveArticles().size >= 2) {
         BackHandler { perspectives = false }
         PerspectivesPage(state, act, openAccount) { perspectives = false }
@@ -198,6 +216,9 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll)
             .padding(horizontal = 22.dp, vertical = 22.dp)) {
             ReaderError(state.error)
+            if (tab == ReaderTab.ARTICLE && story.unread) {
+                ActionRow("Unread changes", { evolutionOpen = true }, "Review in Story evolution")
+            }
             val metadata = listOfNotNull(
                 seed.publishedAt.substringBefore("T").takeIf { tab == ReaderTab.ARTICLE && it.isNotBlank() },
                 "Fictional example".takeIf { story.demo && tab != ReaderTab.COMPARE },
@@ -212,6 +233,11 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                     compare = ::compare, inspect = { inspecting = it }, explain = { explaining = it },
                     choosePassage = { menu = ReaderMenu.PASSAGES }, coverage = { navigate(ReaderTab.COMPARE) })
                 ReaderTab.COMPARE -> drafts.SaveableStateProvider(tab) {
+                    ActionRow("Story evolution", { evolutionOpen = true }, when {
+                        story.unread -> "Unread changes · Review the latest version"
+                        story.followed -> "Following · Check for developments"
+                        else -> "Timeline, changes and revisions"
+                    })
                     Comparison(state, selected, act = { action ->
                         if (action is Action.Compare) pendingJump = selected
                         act(action)
@@ -241,6 +267,12 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         ReaderMenu.OPTIONS -> ParallaxSheet("Reading options", publisher, close) {
             if (seed.url.isNotBlank() && !story.demo) {
                 ActionRow("Open original", { close(); act(Action.Browse(seed.url)) }, external = true)
+            }
+            ActionRow("Story evolution", { close(); evolutionOpen = true },
+                if (story.unread) "Unread changes" else "Timeline, changes and revisions")
+            if (!story.demo && state.progress.isBlank()) {
+                ActionRow(if (story.followed) "Unfollow story" else "Follow story",
+                    { close(); act(Action.ToggleFollow) }, "Manual checks only")
             }
             ActionRow("Account", { close(); openAccount() })
             ActionRow("Settings", { close(); openSettings() })
@@ -417,29 +449,53 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     val seed = story.seed
     val focus = LocalFocusManager.current
     var question by rememberSaveable { mutableStateOf("") }
-    var disclose by rememberSaveable { mutableStateOf(false) }
+    var acrossTime by rememberSaveable { mutableStateOf(false) }
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var sample by remember(story) { mutableStateOf<Article?>(null) }
+    var inspecting by remember(story) { mutableStateOf<DatedPassage?>(null) }
     val busy = state.progress.isNotEmpty()
     val sources = story.sources.take(8).filter { source -> source.sentences.any { it.isNotBlank() } }
+    fun send(prompt: String) {
+        act(Action.Ask(prompt, acrossTime))
+        if (question == prompt) question = ""
+    }
+    fun ask(prompt: String) {
+        if (busy) return
+        focus.clearFocus()
+        when {
+            story.demo -> send(prompt)
+            !state.connected -> openAccount()
+            else -> pending = prompt
+        }
+    }
+    fun open(source: Article): (() -> Unit)? = when {
+        story.demo -> ({ sample = source })
+        source.url.isNotBlank() -> ({ act(Action.Browse(source.url)) })
+        else -> null
+    }
     Headline("Ask about the story", size = 32)
+    Spacer(Modifier.height(12.dp))
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Choice("Current story", !acrossTime, { acrossTime = false }, !busy)
+        Choice("Saved versions", acrossTime, { acrossTime = true }, !busy)
+    }
     Spacer(Modifier.height(15.dp))
     when {
+        acrossTime -> {
+            if (state.previousVersions.isEmpty()) {
+                Body("Only one version is saved. Open Story evolution in Compare to check for developments.")
+                Link("Go to Compare", goToCompare)
+                return
+            }
+            Body("Ask about excerpts from ${state.versions().size} saved versions, including the current one. " +
+                if (story.demo) "Try the sample questions offline." else "Only accessible text can be included.")
+        }
         seed.restricted && sources.isEmpty() -> {
             Body("The original article is unavailable. Find accessible reports before asking a question.")
             Link("Go to Compare", goToCompare)
             return
         }
-        story.demo -> {
-            Body("Choose a sample question or ask your own. This example matches keywords in the saved passages offline.")
-            Spacer(Modifier.height(16.dp))
-            story.claims.indices.forEach { index ->
-                val prompt = story.claimLabel(index)
-                ActionRow(prompt, {
-                    focus.clearFocus()
-                    if (!busy) act(Action.Ask(prompt))
-                })
-            }
-        }
+        story.demo -> Body("Try a sample question or ask your own. This example matches keywords offline.")
         sources.isEmpty() -> {
             Body("Only ${seed.publisher.ifBlank { "the original article" }} is available. Compare sources to include other reporting.")
             Link("Go to Compare", goToCompare)
@@ -454,57 +510,70 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     Spacer(Modifier.height(16.dp))
     Field(question, { question = it.take(2000) }, "Your question")
     Spacer(Modifier.height(12.dp))
-    Primary("Ask Parallax", {
-        focus.clearFocus()
-        when {
-            story.demo -> { act(Action.Ask(question)); question = "" }
-            !state.connected -> openAccount()
-            else -> disclose = true
-        }
-    }, Modifier.fillMaxWidth(), question.isNotBlank() && !busy)
+    Primary("Ask Parallax", { ask(question) }, Modifier.fillMaxWidth(), question.isNotBlank() && !busy)
+    val prompts = when {
+        acrossTime -> timePrompts(story.demo)
+        story.demo -> story.claims.indices.map { story.claimLabel(it) }
+        else -> emptyList()
+    }
+    if (prompts.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        prompts.forEach { prompt -> ActionRow(prompt, { ask(prompt) }) }
+    }
     // Reveal a new reply once. Reopening the tab should retain its saved position.
     val reply = remember { BringIntoViewRequester() }
     var shown by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(state.answer) {
-        val answer = state.answer
+    val answer = state.answer?.takeIf { it.acrossTime == acrossTime }
+    LaunchedEffect(answer) {
         if (answer != null && answer.question != shown) {
             withFrameNanos { }
             reply.bringIntoView()
         }
         shown = answer?.question
     }
-    state.answer?.let { answer ->
+    if (answer != null) {
         Column(Modifier.bringIntoViewRequester(reply)) {
             Spacer(Modifier.height(22.dp))
             SectionTitle(answer.question, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             Spacer(Modifier.height(10.dp))
             if (answer.evidence.isEmpty()) Body(answer.text)
             else Eyebrow("The saved reporting")
+            answer.dated.forEach { citation ->
+                val published = citation.published?.let { "Published $it" } ?: "Publication date unknown"
+                val saved = formatSavedAt(citation.story.savedAt)?.let { "Saved $it" } ?: "Save date unknown"
+                PassageRow(citation.passage, "$published · Version ${citation.version} · $saved") { inspecting = citation }
+                Rule()
+            }
             answer.evidence.forEach { ref ->
                 val source = if (ref.articleIndex == -1) seed else story.sources.getOrNull(ref.articleIndex) ?: return@forEach
                 val text = ref.sentenceIndex?.let { source.sentences.getOrNull(it) } ?: return@forEach
-                val open: (() -> Unit)? = when {
-                    story.demo -> ({ sample = source })
-                    source.url.isNotBlank() -> ({ act(Action.Browse(source.url)) })
-                    else -> null
-                }
-                QuoteRow(source, "“$text”", open = open)
+                QuoteRow(source, "“$text”", open = open(source))
             }
         }
     }
     sample?.let { SourceSheet(it) { sample = null } }
-    if (disclose) AlertDialog(
-        onDismissRequest = { disclose = false },
-        title = { Text("Send your question?", fontFamily = Newsreader) },
-        text = {
-            Body("Your question and saved source excerpts will be sent to ChatGPT to select relevant passages. This may count toward your usage allowance. Check the cited reporting for context.",
-                Modifier.verticalScroll(rememberScrollState()))
-        },
-        confirmButton = {
-            TextButton(onClick = { disclose = false; act(Action.Ask(question)); question = "" }) { Text("Send question") }
-        },
-        dismissButton = { TextButton(onClick = { disclose = false }) { Text("Not now") } }
-    )
+    inspecting?.let { citation ->
+        val saved = formatSavedAt(citation.story.savedAt) ?: "Save date unknown"
+        SavedReport(citation.passage, "Version ${citation.version} · $saved", act) { inspecting = null }
+    }
+    pending?.let { prompt ->
+        val model = state.catalog.resolve(state.settings.preferredModel) ?: "the model in Settings"
+        val scope = if (acrossTime) "excerpts, publishers and dates from ${state.versions().size} saved versions"
+            else "saved source excerpts"
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Send your question?", fontFamily = Newsreader) },
+            text = {
+                Body("“$prompt”\n\nYour question and $scope will be sent to ChatGPT ($model) to select relevant passages. " +
+                    "This may count toward your usage allowance. Check the cited reporting for context.",
+                    Modifier.verticalScroll(rememberScrollState()))
+            },
+            confirmButton = {
+                TextButton(onClick = { pending = null; send(prompt) }, enabled = !busy && state.connected) { Text("Send question") }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Not now") } }
+        )
+    }
 }
 
 // The offline edition's illustration, in the original 344 × 119 viewport.

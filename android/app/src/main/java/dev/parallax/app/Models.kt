@@ -26,12 +26,13 @@ data class Detail(
 data class EntityHint(val name: String, val aliases: List<String>, val kind: String)
 data class Story(val seed: Article, val sources: List<Article> = emptyList(), val claims: List<Claim> = emptyList(), val summary: String = "", val notes: List<String> = emptyList(), val demo: Boolean = false,
     val additions: List<Detail>? = null, val overviewEvidence: List<Detail>? = null,
-    val entities: List<EntityHint>? = null, val perspectives: Perspectives? = null) {
+    val entities: List<EntityHint>? = null, val perspectives: Perspectives? = null,
+    val savedAt: Long? = null, val checkedAt: Long? = null, val followed: Boolean = false, val unread: Boolean = false) {
     val hasComparison get() = perspectives != null || claims.isNotEmpty() || !overviewEvidence.isNullOrEmpty() || !additions.isNullOrEmpty()
 }
 data class Background(val entity: Entity, val answer: WebAnswer)
 data class Explanation(val request: Action.Explain, val text: String)
-data class Answer(val question: String, val text: String, val evidence: List<Evidence>)
+data class Answer(val question: String, val text: String, val evidence: List<Evidence>, val dated: List<DatedPassage> = emptyList(), val acrossTime: Boolean = false)
 data class State(
     val connected: Boolean = false,
     val accountMessage: String = "",
@@ -39,6 +40,8 @@ data class State(
     val url: String = "",
     val story: Story? = null,
     val history: List<Story> = emptyList(),
+    val previousVersions: List<Story> = emptyList(),
+    val checkMessage: String = "",
     val progress: String = "",
     val error: String = "",
     val answer: Answer? = null,
@@ -59,6 +62,10 @@ sealed interface Action {
     data object CancelSignIn : Action
     data object Demo : Action
     data object AnalyzePerspectives : Action
+    data object ToggleFollow : Action
+    data object MarkReviewed : Action
+    data class CheckDevelopments(val compare: Boolean) : Action
+    data class ViewVersion(val story: Story) : Action
     data object Home : Action
     data object Cancel : Action
     data class Open(val story: Story) : Action
@@ -66,6 +73,9 @@ sealed interface Action {
     data class Compare(val extraUrls: List<String> = emptyList(), val headline: String? = null) : Action
     data class Lookup(val entity: Entity) : Action
     data class Explain(val index: Int, val portuguese: Boolean, val simple: Boolean) : Action
-    data class Ask(val question: String) : Action
+    data class Ask(val question: String, val acrossTime: Boolean = false) : Action
     data class Browse(val url: String) : Action
 }
+
+// Oldest first. Previous versions are loaded only for the current reader, never nested in a Story.
+internal fun State.versions(): List<Story> = previousVersions + listOfNotNull(story)

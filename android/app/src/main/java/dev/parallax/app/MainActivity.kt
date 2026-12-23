@@ -98,12 +98,19 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun fail(message: String) = state.update { it.copy(error = message) }
 
-    private fun updateHistory(change: History.() -> Unit) {
+    private fun updateHistory(loadVersionsFor: String? = null, change: History.() -> Unit) {
         viewModelScope.launch {
             storage.withLock {
                 try {
-                    val saved = withContext(Dispatchers.IO) { history.change(); history.all() }
-                    state.update { it.copy(history = saved) }
+                    val (saved, versions) = withContext(Dispatchers.IO) {
+                        history.change()
+                        history.all() to loadVersionsFor?.let { history.previous(it) }
+                    }
+                    state.update {
+                        if (versions != null && it.story?.seed?.url == loadVersionsFor)
+                            it.copy(history = saved, previousVersions = versions)
+                        else it.copy(history = saved)
+                    }
                 } catch (_: android.database.SQLException) {
                     fail("Could not update local history. Check the space on this device.")
                 }
@@ -111,9 +118,36 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun open(story: Story?) {
+    private fun open(story: Story?, versions: List<Story> = emptyList()) {
         work?.cancel()
-        state.update { it.copy(story = story, progress = "", error = "", answer = null, explanation = null, lookup = null, background = null) }
+        state.update { it.copy(story = story, previousVersions = versions, checkMessage = "",
+            progress = "", error = "", answer = null, explanation = null, lookup = null, background = null) }
+        if (story != null && !story.demo) {
+            viewModelScope.launch {
+                storage.withLock {
+                    try {
+                        val old = withContext(Dispatchers.IO) { history.previous(story.seed.url) }
+                        state.update { if (it.story?.seed?.url == story.seed.url) it.copy(previousVersions = old) else it }
+                    } catch (_: android.database.SQLException) {
+                        if (state.value.story == story) fail("Could not open previous versions on this device.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveUpdate(update: StoryUpdate, opening: Boolean = false) {
+        val result = update.story
+        state.update {
+            val older = when {
+                opening -> emptyList()
+                update.archive -> it.versions().takeLast(PREVIOUS_LIMIT)
+                else -> it.previousVersions
+            }
+            it.copy(story = result, previousVersions = older, checkMessage = update.message,
+                url = if (opening) "" else it.url, answer = null, explanation = null, lookup = null, background = null)
+        }
+        updateHistory(if (opening) result.seed.url else null) { save(result, archive = update.archive) }
     }
 
     private fun runTask(progress: String, lookup: Action.Lookup? = null, task: suspend () -> Unit) {
@@ -164,7 +198,32 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 state.update { it.copy(background = null) }
                 account.disconnect()
             }
-            Action.Demo -> open(edition(getApplication<Application>().assets.open("edition.json").bufferedReader().use { it.readText() }))
+            Action.Demo -> {
+                val sample = edition(getApplication<Application>().assets.open("edition.json").bufferedReader().use { it.readText() })
+                val versions = sampleVersions(sample)
+                open(versions.last(), versions.dropLast(1))
+            }
+            is Action.ViewVersion -> error("Historical copies are read-only in the reader")
+            Action.ToggleFollow, Action.MarkReviewed -> {
+                if (story == null || story.demo || current.progress.isNotEmpty()) return
+                val result = if (action == Action.MarkReviewed) story.copy(unread = false)
+                    else story.copy(followed = !story.followed, unread = false)
+                state.update { it.copy(story = result) }
+                updateHistory { save(result) }
+            }
+            is Action.CheckDevelopments -> {
+                if (story == null || story.demo || (!action.compare && story.seed.pasted)) return
+                if (action.compare && !current.connected) return fail("Connect ChatGPT to check other reports.")
+                runTask("Checking for developments…") {
+                    state.update { it.copy(checkMessage = "") }
+                    val updated = withContext(Dispatchers.IO) {
+                        checkDevelopments(story, action.compare, discovery, account::complete, progress = { message ->
+                            if (isActive) state.update { it.copy(progress = message) }
+                        })
+                    }
+                    if (state.value.story === story) saveUpdate(updated)
+                }
+            }
             is Action.Delete -> updateHistory { remove(action.story.seed.url) }
             is Action.Paste, Action.Read -> runTask("Reading article…") {
                 val input = current.url.trim()
@@ -172,9 +231,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     if (action is Action.Paste) ArticleText.pasted(input, action.headline, action.body)
                     else discovery.read(input)
                 }
-                val loaded = storyForRead(article, state.value.history)
-                state.update { it.copy(story = loaded, answer = null, url = "", explanation = null, background = null) }
-                updateHistory { save(loaded) }
+                // A quick share after launch can race the initial history load.
+                val previous = storage.withLock { state.value.history.firstOrNull { it.seed.url == article.url } }
+                saveUpdate(recordRead(previous, article, System.currentTimeMillis()), opening = true)
             }
             is Action.Compare -> {
                 if (story == null || story.demo) return
@@ -192,9 +251,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                             if (isActive) state.update { it.copy(progress = message) }
                         }
                     }
-                    val result = comparisonForSave(story, compared)
-                    state.update { it.copy(story = result, answer = null, explanation = null, lookup = null, background = null) }
-                    updateHistory { save(result) }
+                    saveUpdate(story.recordComparison(compared, System.currentTimeMillis()))
                 }
             }
             Action.AnalyzePerspectives -> {
@@ -233,7 +290,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 if (story == null) return
                 if (!story.demo && !current.connected) return fail("Connect ChatGPT before asking a question.")
                 runTask("Checking the passages…") {
-                    val result = withContext(Dispatchers.Default) { questions.ask(story, action.question) }
+                    val result = withContext(Dispatchers.Default) {
+                        if (action.acrossTime) askAcrossTime(current.versions(), action.question, account::complete)
+                        else questions.ask(story, action.question)
+                    }
                     state.update { it.copy(answer = result) }
                 }
             }

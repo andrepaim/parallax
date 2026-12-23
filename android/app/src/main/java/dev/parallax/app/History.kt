@@ -16,7 +16,7 @@ internal fun storyForRead(article: Article, saved: List<Story>): Story {
     val previous = saved.firstOrNull { it.seed.url == article.url } ?: return Story(article)
     if (previous.seed == article) return previous
     if (!previous.hasComparison) return Story(article)
-    return previous.copy(notes = (listOf("This article changed. Showing your saved comparison. Open the original for updates, or remove this copy from history and read it again.") + previous.notes).distinct())
+    return previous.copy(notes = (listOf("This article changed. Showing your saved comparison. Open Story evolution to check for developments.") + previous.notes).distinct())
 }
 
 internal fun comparisonForSave(previous: Story, result: Story): Story {
@@ -30,34 +30,64 @@ internal fun comparisonForSave(previous: Story, result: Story): Story {
     else result
 }
 
-internal class History(context: Context) : SQLiteOpenHelper(context, "reader.db", null, 1) {
+internal const val PREVIOUS_LIMIT = 5
+
+internal class History(context: Context, name: String = "reader.db") : SQLiteOpenHelper(context, name, null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE story(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, body TEXT NOT NULL)")
+        onUpgrade(db, 1, 2)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Unknown reader version")
-
-    fun all(): List<Story> = readableDatabase.rawQuery("SELECT body FROM story ORDER BY id DESC", null).use {
-        buildList { while (it.moveToNext()) add(decodeStory(it.getString(0))) }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        check(oldVersion == 1 && newVersion == 2)
+        db.execSQL("ALTER TABLE story ADD COLUMN followed INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE snapshot(id INTEGER PRIMARY KEY, url TEXT NOT NULL, body TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX snapshot_url ON snapshot(url, id)")
     }
 
-    fun save(story: Story) {
-        check(!story.demo)
+    private fun stories(query: String, vararg args: String): List<Story> =
+        readableDatabase.rawQuery(query, args).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(decodeStory(cursor.getString(0))) }
+        }
+
+    fun all() = stories("SELECT body FROM story ORDER BY id DESC")
+
+    fun previous(url: String) = stories("SELECT body FROM snapshot WHERE url=? ORDER BY id", url)
+
+    private fun transaction(change: SQLiteDatabase.() -> Unit) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            db.replaceOrThrow("story", null, ContentValues().apply {
-                put("url", story.seed.url)
-                put("body", encodeStory(story))
-            })
-            db.execSQL("DELETE FROM story WHERE id NOT IN (SELECT id FROM story ORDER BY id DESC LIMIT 30)")
+            db.change()
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
     }
 
-    fun remove(url: String) { writableDatabase.delete("story", "url=?", arrayOf(url)) }
+    fun save(story: Story, archive: Boolean = false) = transaction {
+        check(!story.demo)
+        val url = story.seed.url
+        if (archive) {
+            // Copy the immutable previous row before replacing it. Never nest histories in JSON.
+            execSQL("INSERT INTO snapshot(url, body) SELECT url, body FROM story WHERE url=?", arrayOf(url))
+            execSQL("DELETE FROM snapshot WHERE url=? AND id NOT IN " +
+                "(SELECT id FROM snapshot WHERE url=? ORDER BY id DESC LIMIT $PREVIOUS_LIMIT)", arrayOf(url, url))
+        }
+        replaceOrThrow("story", null, ContentValues().apply {
+            put("url", url)
+            put("body", encodeStory(story))
+            put("followed", story.followed)
+        })
+        execSQL("DELETE FROM story WHERE followed=0 AND id NOT IN " +
+            "(SELECT id FROM story WHERE followed=0 ORDER BY id DESC LIMIT 30)")
+        execSQL("DELETE FROM snapshot WHERE url NOT IN (SELECT url FROM story)")
+    }
+
+    fun remove(url: String) = transaction {
+        delete("snapshot", "url=?", arrayOf(url))
+        delete("story", "url=?", arrayOf(url))
+    }
 }
 
 /** Read the same edition that Pronto compiles for the reference reader. Null means no passage. */

@@ -46,7 +46,7 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.6.0-alpha.1.md) for recent changes.
+Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.7.0-alpha.1.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
@@ -65,6 +65,8 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 5. In **Ask**, enter “Is $2 million the cost or the spending limit?” The sample matches keywords in the saved passages.
 6. In **Article**, hold the sentence about the 20% increase and choose **Simpler wording**. Tap **Done**, then **Harbor Transit** to see where the agency appears.
 7. Open **Overview** and check **What else was reported?** for Bay Daily’s detail about monthly passenger counts.
+8. Open **Compare → Story evolution**. Look for the ridership correction in Timeline, then the revised cost in What changed. In Revisions, open version 2 and read its original wording.
+9. Choose **Ask → Saved versions → Who reported the spending limit first?** Check the publication date against the date Parallax first saved that report.
 
 <details>
 <summary>More screenshots · Home, offline background and Settings</summary>
@@ -88,6 +90,21 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 - **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
 - **Read around restrictions.** If an article is unavailable, open it at its publisher or choose **Find accessible coverage** in Compare. Parallax cannot use your publisher login and does not infer what the unavailable article says.
 - **Adjust the page.** Tap **Aa** to change text size. Open Settings from Home or **Reading options** to save text size and explanation defaults. The reading history and comparisons stay on your phone.
+
+### Follow a developing story
+
+Choose **Follow story** from the reading menu, or **Follow** in **Compare → Story evolution**. Followed articles appear under **Following** on Home. Checks run only when you request them. Opening a saved story works offline.
+
+**Check for developments** offers two ways to refresh a story.
+
+- **Check original only** requests the article from its publisher. If the text changes, Parallax saves a new copy. The prior comparison and Perspectives remain available under **Revisions**. This option needs no ChatGPT account.
+- **Check with ChatGPT** searches for developments, revisits previous sources and compares accessible reports. If the reporting has changed and the previous version had Perspectives, the check includes a request to refresh that analysis. Pasted text stays as supplied. The app skips fetching its original page.
+
+**Timeline** separates publisher dates from when Parallax first saw a report in retained history. **What changed** highlights up to 12 examples between the two most recent copies, including changes to figures, new disagreements, perspectives and explicit correction notices. Tap an example to read the saved passage. **Mark as read** clears the unread indicator on followed stories.
+
+**Revisions** shows changed headlines and passages added or missing at the same address. Extraction and publisher access can vary. An absent report does not prove deletion. Open an earlier version to inspect its saved text, comparison and Perspectives offline.
+
+In **Ask → Saved versions**, compare dated excerpts across the retained history. A report’s publication date can predate a later edit. An earliest date among the cited reports cannot establish who first broke the news.
 
 ### What a comparison tells you
 
@@ -130,13 +147,13 @@ The offline sample needs no account. AI explanations, entity matches and compari
 
 ## Your data
 
-Parallax does not operate its own server. The latest 30 saved stories, extracted passages, comparisons and Perspectives findings live in a private SQLite database on your device. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
+Parallax does not operate its own server. A private SQLite database on your device holds your followed stories and 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons and Perspectives. Unfollowing returns a story to recent articles. Removing a story deletes every retained version. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
 
 | Service | When Parallax connects |
 | --- | --- |
 | GitHub | When you choose **Check for updates**, Parallax requests the public release list. Version comparison happens on your device. No articles or account tokens are sent. |
 | News publishers | To retrieve a public article or candidate coverage; the reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
-| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
+| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Checking developments can repeat search, comparison and Perspectives requests. Asking across time sends the question, bounded excerpts, publisher names and dates from up to six versions. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
 
 Pasted copies use only their hostname as the URL reference. Restricted originals share only available metadata for discovery, not the missing body. The app requests no response storage. Refreshing the model list sends no article text. Sign-in uses browser authorization, a temporary loopback callback and Android Keystore-protected session storage. **Account → Disconnect** clears the connection and preserves reading history. Provider access and availability depend on your account; verify applicable provider requirements before distributing the integration.
 
@@ -169,7 +186,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.6.0-alpha.1.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.7.0-alpha.1.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>

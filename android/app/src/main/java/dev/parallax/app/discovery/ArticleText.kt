@@ -2,6 +2,7 @@ package dev.parallax.app.discovery
 
 import dev.parallax.app.Article
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import java.io.IOException
 import java.text.BreakIterator
 import java.util.Locale
@@ -25,6 +26,18 @@ internal object ArticleText {
         )
     }
 
+    // A generic <time> may describe an event, a related story or a later modification.
+    private fun publicationTime(document: Document): String {
+        for (selector in listOf("meta[property=article:published_time]", "meta[itemprop=datePublished]",
+            "meta[name=pubdate]", "meta[name=publishdate]", "meta[name=date]", "time[itemprop=datePublished][datetime]",
+            "time[pubdate][datetime]")) {
+            val element = document.selectFirst(selector) ?: continue
+            val value = element.attr(if (element.tagName() == "time") "datetime" else "content").trim()
+            if (value.isNotEmpty()) return value
+        }
+        return ""
+    }
+
     fun extract(url: String, html: String, originalUrl: String = url): Article {
         val document = Jsoup.parse(html, url)
         val paid = document.selectFirst("[itemprop=isAccessibleForFree][content=false]") != null ||
@@ -34,8 +47,7 @@ internal object ArticleText {
         document.select("script, style, noscript, iframe, svg, [hidden], [aria-hidden=true], [style*=display:none], [style*=display: none]").remove()
         val title = document.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
             ?: document.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() } ?: document.title()
-        val date = document.selectFirst("meta[property=article:published_time], meta[name=date], meta[itemprop=datePublished]")?.attr("content")
-            ?: document.selectFirst("time[datetime]")?.attr("datetime") ?: ""
+        val date = publicationTime(document)
         document.select("nav, footer, [role=navigation]").remove()
         if (paid || accessTitle.matches(title.trim()) || blocked.containsMatchIn(document.body().text()) || blocked.containsMatchIn(title)) {
             val description = document.selectFirst("meta[property=og:description]")?.attr("content")?.takeIf { it.isNotBlank() }
@@ -44,7 +56,7 @@ internal object ArticleText {
             return restricted(originalUrl, title, date, description)
         }
         document.select("header, aside, form, button").remove()
-        val containers = document.select("[itemprop=articleBody], article, main, [role=main], .article-body, .story-body, .content-text")
+        val containers = document.select("[itemprop=articleBody], article, main, [role=main], .article-body, .story-body, .content-text, .mc-article-body, .c-news__body, .materia-conteudo")
         val candidates = containers.ifEmpty { listOf(document.body()) }
         val paragraphs = candidates.map { container ->
             container.select("p").filterNot { p -> p.selectFirst("a")?.text() == p.text() }.map { it.text().replace(spaces, " ").trim() }
