@@ -2,7 +2,7 @@
   <img src="docs/icon.svg" width="96" height="96" alt="Two overlapping squares in Parallax blue">
   <h1>Parallax</h1>
   <p><strong>Read beyond the headline.</strong></p>
-  <p>Read a news article, compare how others cover the same event, and follow the evidence.</p>
+  <p>An open-source Android news reader with a ChatGPT-powered reading companion.</p>
   <p>
     <a href="https://github.com/andrepaim/parallax/actions/workflows/android-release.yml"><img src="https://github.com/andrepaim/parallax/actions/workflows/android-release.yml/badge.svg" alt="Android release workflow"></a>
     <img src="https://img.shields.io/badge/Android-10%2B-2346A3" alt="Android 10 or later">
@@ -11,12 +11,38 @@
   <p><a href="https://github.com/andrepaim/parallax/releases"><strong>Download&nbsp;APK</strong></a> · <a href="#install">Install</a> · <a href="#try-an-example">Try&nbsp;an&nbsp;example</a> · <a href="#build-from-source">Build</a></p>
 </div>
 
-Parallax is an open-source Android news reader that helps you explore what different publishers say about the same event. Import an article, select a claim, and compare passages from other sources. Open the original reporting, look up unfamiliar names, or ask a question about the saved text. Parallax has no backend of its own.
+Open a news article in Parallax. Tap a claim to compare how other publishers cover it, then ask a question and read the original passages from each source.
+
+**Is $2 million the cost or the spending limit?** In the [offline sample](#try-an-example), the article predicts what free bus rides will cost. The council resolution says the city may spend *up to* that amount.
 
 <p align="center">
-  <a href="journal/2026-12-23-home.png"><img src="journal/2026-12-23-home.png" width="46%" alt="Parallax home with a news URL field and an offline interactive example"></a>&emsp;<a href="journal/2026-12-23-claim.png"><img src="journal/2026-12-23-claim.png" width="46%" alt="An example cost claim alongside passages from three other sources"></a>
+  <a href="docs/screenshots/article.png"><img src="docs/screenshots/article.png" width="32%" alt="Article with the $2 million claim highlighted and Harbor Transit underlined"></a>
+  <a href="docs/screenshots/compare.png"><img src="docs/screenshots/compare.png" width="32%" alt="Compare shows how three sources describe the cost, including the council’s spending limit"></a>
+  <a href="docs/screenshots/ask.png"><img src="docs/screenshots/ask.png" width="32%" alt="Ask shows the original passages that distinguish the predicted cost from the spending limit"></a>
 </p>
-<p align="center"><sub>Home and a claim comparison · Android prototype screenshots from 23 December 2026 · The current alpha opens evidence in the separate Compare tab.</sub></p>
+
+<details>
+<summary>Watch the 16-second walkthrough · Article → Compare → Ask</summary>
+
+<p align="center">
+  <img src="docs/walkthrough.webp" width="360" alt="A reader taps the $2 million claim, compares three reports and asks if the figure is a spending limit. The council resolution says up to $2 million.">
+</p>
+
+</details>
+
+## Your AI reading companion
+
+Connect ChatGPT to **explain a passage** in English or Portuguese, **look up a name** with linked web sources, or **find details** other publishers reported. Your reading history stays on your phone. Parallax has no backend of its own.
+
+<p align="center">
+  <a href="docs/screenshots/explain.png"><img src="docs/screenshots/explain.png" width="32%" alt="Simpler wording explains a 20% rise as 20 more Saturday rides for every 100 today"></a>
+  <a href="docs/screenshots/context.png"><img src="docs/screenshots/context.png" width="32%" alt="Illustrative background on the James Webb Space Telescope with numbered NASA and ESA sources"></a>
+  <a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" width="32%" alt="Overview highlights Bay Daily’s extra detail about monthly passenger counts"></a>
+</p>
+
+The bus story is fictional and works offline. The middle screen shows a prepared example of a web lookup for a [NASA article](https://www.nasa.gov/news-release/president-biden-reveals-first-image-from-nasas-webb-telescope/), with sources from [NASA](https://science.nasa.gov/mission/webb/) and [ESA](https://www.esa.int/missions/about-us/directorates/science/webb/webb).
+
+[How live requests work](#chatgpt-companion) · [What data is shared](#your-data)
 
 ## Install
 
@@ -30,15 +56,21 @@ Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/
 
 Tap **Explore a sample story** on Home. This fictional story about free Saturday bus rides works offline, without a ChatGPT account.
 
-1. Read the article and select the claim that the pilot will cost $2 million.
-2. Open **Compare** to see how three other sources describe it. The council resolution sets a spending ceiling rather than predicting an exact cost.
-3. Open **Overview** for other claims or **Ask** to find passages in the saved evidence.
-4. Tap an underlined name or hold a sentence to explore its context and explanation.
+1. Tap “The pilot will cost the city $2 million.” **Compare** opens with passages from three other sources. Look for “up to” in the council resolution.
+2. In **Ask**, enter “Is $2 million the cost or the spending limit?” The sample matches keywords in the saved passages.
+3. In **Article**, hold the sentence about the 20% increase and choose **Simpler wording**. Tap **Done**, then **Harbor Transit** to see where the agency appears.
+4. Open **Overview** and check **What else was reported?** for Bay Daily’s detail about monthly passenger counts.
+
+<details>
+<summary>More screenshots · Home, offline background and Settings</summary>
 
 <p align="center">
-  <a href="journal/2026-12-23-context-phone.png"><img src="journal/2026-12-23-context-phone.png" width="34%" alt="The Pronto reference reader with passage explanations, entity background, additional reporting and a restricted-article example"></a>
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="32%" alt="Home with a link field and the offline sample story"></a>
+  <a href="docs/screenshots/harbor.png"><img src="docs/screenshots/harbor.png" width="32%" alt="Harbor Transit’s background and mentions in the article and other reporting"></a>
+  <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="32%" alt="Settings for the AI model, article text size and passage explanations"></a>
 </p>
-<p align="center"><sub>The browser reference example shows the reading aids together. This is a design reference, not a screenshot of the current Android layout.</sub></p>
+
+</details>
 
 ## Reading and comparing
 
