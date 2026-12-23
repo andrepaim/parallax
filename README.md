@@ -1,59 +1,123 @@
-# Parallax for Android
+<div align="center">
+  <img src="docs/icon.svg" width="96" height="96" alt="Two overlapping squares in Parallax blue">
+  <h1>Parallax</h1>
+  <p><strong>Read beyond the headline.</strong></p>
+  <p>Read a news article, compare how others cover the same event, and follow the evidence.</p>
+  <p>
+    <a href="https://github.com/andrepaim/parallax/actions/workflows/android-release.yml"><img src="https://github.com/andrepaim/parallax/actions/workflows/android-release.yml/badge.svg" alt="Android release workflow"></a>
+    <img src="https://img.shields.io/badge/Android-10%2B-2346A3" alt="Android 10 or later">
+    <img src="https://img.shields.io/badge/status-alpha-2346A3" alt="Alpha release">
+  </p>
+  <p><a href="https://github.com/andrepaim/parallax/releases"><strong>Download&nbsp;APK</strong></a> · <a href="#install">Install</a> · <a href="#try-an-example">Try&nbsp;an&nbsp;example</a> · <a href="#build-from-source">Build</a></p>
+</div>
 
-Share an article and open Compare to see how other publishers describe the same event. Follow a link to the original or ask a question about the saved reporting. Parallax runs on Android 10 or later without a Parallax backend.
+Parallax is an open-source Android news reader that helps you explore what different publishers say about the same event. Import an article, select a claim, and compare passages from other sources. Open the original reporting, look up unfamiliar names, or ask a question about the saved text. Parallax has no backend of its own.
 
-[Product journal](journal.html) · [Reader brief](brief.md) · [Device checks](android/acceptance.md) · [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md)
+<p align="center">
+  <a href="journal/2026-12-23-home.png"><img src="journal/2026-12-23-home.png" width="46%" alt="Parallax home with a news URL field and an offline interactive example"></a>&emsp;<a href="journal/2026-12-23-claim.png"><img src="journal/2026-12-23-claim.png" width="46%" alt="An example cost claim alongside passages from three other sources"></a>
+</p>
+<p align="center"><sub>Home and a claim comparison · Android prototype screenshots from 23 December 2026 · The current alpha opens evidence in the separate Compare tab.</sub></p>
 
-## Try Parallax 0.4
+## Install
 
-1. [Download the signed Android alpha](https://github.com/andrepaim/parallax/releases/tag/android-v0.4.0-alpha.1) or run the `android/` project in Android Studio. Tap **Explore a sample story** for an offline walkthrough. Compare the $2 million prediction with the council's spending limit.
-2. Share a public news link as plain text, or paste it. Tap the arrow in the link field. The app contacts the publisher directly. If extraction fails, you can paste a headline and an excerpt you have permission to use. Pasted text is marked as unverified.
-3. Choose **Account → Connect ChatGPT** to authorize ChatGPT through your browser. Return to Parallax after approval. If you left before approving, choose **Reopen browser** to resume or **Cancel sign-in** to start again. Once connected, open **Compare**, choose **Compare sources** and confirm. This uses your subscription allowance. Keep reading while the app searches, downloads reports and compares them. **Cancel** stops the current operation.
-4. Open **Overview** for claim navigation, source links and coverage notes. Select a claim in **Article** to open its evidence in **Compare**. Return to **Article** to continue where you left off. Use **Add source URLs** or **Add sources** to supply other coverage manually. This skips discovery, fetches the supplied links and rechecks them alongside existing matches. **Compare again** starts a fresh search.
-5. **Ask** returns passages from the saved reporting or says when the available text cannot answer. The example uses a small offline keyword matcher. For live stories ChatGPT selects sentences. Neither path generates new quotes.
-6. Tap an underlined name or concept in **Article** to see mentions and jump between them. For real stories, choose **Search the web** for a short introduction with linked sources. Check that the sources identify the right person or organization. **Overview** lists the names and shows **What else was reported?** with additional passages from other reports. Local detection uses English and Portuguese patterns. A comparison can refine the names and aliases. Both can miss or misidentify people.
-7. Tap **Aa** to adjust the text size. Hold a sentence to explain it or choose **Explain a passage** in the reading menu. Choose English or Portuguese and optionally **Simpler wording**. The AI explanation is a reading aid and can be wrong. The example has offline explanations.
-8. If the body is restricted, use the publisher button to sign in at the publisher or open **Compare** and choose **Find accessible coverage** to look for other reports. Enter the headline if needed. Parallax cannot use your publisher login. It displays only passages from accessible matches and makes no claims about what the unavailable body says or omits.
+Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.4.0-alpha.1.md) for recent changes.
 
-## Settings
+1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
+2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
+3. Choose **Install** or **Update**. The signed alpha retains saved articles when updated. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
 
-Open the gear on Home or choose **Reading options → Settings** in a story. Changes are saved on this device.
+## Try an example
 
-- **ChatGPT account** opens the connection controls. While connected, opening Settings refreshes your available models. **Refresh models** checks again without sending an article.
-- **AI model** applies to new requests for discovery, comparisons, web background, questions and explanations. **Automatic** uses the first model on your plan’s list. Choose a specific model to prefer it. If it disappears, Parallax names the substitute and keeps your preference in case it returns. Disconnecting clears the list and retains your preferences.
-- **Reading** sets article text size and defaults for explanation language and simpler wording. **Aa** also saves text size. Device default chooses Portuguese for a Portuguese device language and English otherwise. Changes made in the explanation sheet apply only to that passage.
+Tap **Explore a sample story** on Home. This fictional story about free Saturday bus rides works offline, without a ChatGPT account.
 
-## What leaves your device
+1. Read the article and select the claim that the pilot will cost $2 million.
+2. Open **Compare** to see how three other sources describe it. The council resolution sets a spending ceiling rather than predicting an exact cost.
+3. Open **Overview** for other claims or **Ask** to find passages in the saved evidence.
+4. Tap an underlined name or hold a sentence to explore its context and explanation.
 
-- Reading sends requests to the linked publisher and redirects. Use public news URLs only. The reader upgrades HTTP to HTTPS, rejects local addresses, removes common tracking fields and limits each HTML response to 2 MiB. Subscription markers, some scripts and publisher blocks can prevent extraction.
-- Connecting uses browser authorization, a temporary loopback callback and an Android Keystore protected session. Parallax uses its own storage. Choose **Account → Disconnect** to clear the connection. Account access, models and availability depend on the subscription provider. This alpha adapts the subscription integration used by DistillPod and Libretto. Verify provider requirements before distributing it.
-- Comparing sends a bounded search query with event details and the public URL without query parameters or its hostname. Pasted copies use only the hostname as the URL reference. The phone retrieves candidate pages. A separate request sends titles, publisher names, dates and article excerpts to OpenAI. For a restricted original, only the headline, publisher, date and public description are used to match accessible reporting. Asking sends the question and excerpts. Confirming an explanation sends the selected sentence and at most one neighboring sentence on each side. Tapping a name is local. Choosing **Search the web** sends the term and up to 320 characters from its sentence to ChatGPT for a search. The result stays separate from the saved reporting. The app requests no response storage. No app-operated server or embedded API key is required.
-- The latest 30 stories and their extracted passages live in the app's private SQLite database. Device backup is disabled. Disconnecting leaves the reading history intact. Choose **Remove** from an article’s menu on the home screen to delete a saved copy. Rereading an updated URL preserves the version tied to a saved comparison. Remove it first to replace it. Questions, answers, explanations and web background are transient.
+<p align="center">
+  <a href="journal/2026-12-23-context-phone.png"><img src="journal/2026-12-23-context-phone.png" width="34%" alt="The Pronto reference reader with passage explanations, entity background, additional reporting and a restricted-article example"></a>
+</p>
+<p align="center"><sub>The browser reference example shows the reading aids together. This is a design reference, not a screenshot of the current Android layout.</sub></p>
 
-## Coverage and limits
+## Reading and comparing
 
-A single search asks for up to eight English or Portuguese reports about the exact event. The reader fetches up to 12 candidates, three at a time. It groups by publisher domain and filters substantial text overlap before reviewing up to eight additional publishers. A shared wire source or translation can still slip through. The model judges event matches and relationships. The app validates sentence indices and displays text from the corresponding extracts. Labels can be wrong. A missing passage means only that it was absent from the text reviewed. No label establishes truth or independent confirmation.
+- **Import a story.** Share a public news link from your browser as plain text, or paste it on Home. Parallax retrieves the article from its publisher. If it cannot extract the body, you can paste a headline and permitted excerpt yourself; pasted text is marked as unverified.
+- **Compare sources.** After connecting ChatGPT, open **Compare → Compare sources** and confirm. Parallax searches for other coverage of the same event, retrieves candidate pages and reviews their excerpts while you read. Cancel the operation at any time.
+- **Follow the evidence.** Select a claim in **Article** to open its evidence in **Compare**. Use **Overview** to browse claims and source links. Open the original reporting to inspect a passage in context.
+- **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
+- **Read around restrictions.** If an article is unavailable, open it at its publisher or choose **Find accessible coverage** in Compare. Parallax cannot use your publisher login and does not infer what the unavailable article says.
+- **Adjust the page.** Tap **Aa** to change text size. Open Settings from Home or **Reading options** to save text size and explanation defaults. The reading history and comparisons stay on your phone.
 
-The article view retains up to 160 sentences and 24,000 characters per story or source. Comparison reviews up to 80 sentences and 10,000 characters per article, identifying up to 12 claims. Ask has a separate excerpt budget. Long articles, paywalls, cookie prompts and JavaScript pages can reduce coverage. This is an English interface with English and Portuguese search prompts.
+### What a comparison tells you
 
-### Discovery study
+| Label or feature | Meaning |
+| --- | --- |
+| **Agrees** | A reviewed excerpt expresses a similar claim. |
+| **Adds context** | A reviewed passage provides additional detail or a qualification. |
+| **Differs** | A reviewed passage expresses a different or incompatible claim. |
+| **Not found in reviewed text** | The available extract does not contain a matching passage; the full article may still discuss it. |
+| **Unclear** | The available text does not support a confident relationship. |
+
+These are AI-assisted judgments of the retrieved **text**, not verdicts on whether a claim is true. Reports may share the same wire source, omit context or be incorrect. Read the original sources when the distinction matters.
+
+## ChatGPT companion
+
+Choose **Account → Connect ChatGPT** and finish sign-in in your browser. If you leave before approving, use **Reopen browser** or **Cancel sign-in**. Parallax has no embedded API key or app-operated server. Live requests use your account's available models and subscription allowance.
+
+- **Ask** finds passages in saved reporting that address your question, or says the available text cannot answer. The app displays the corresponding source text instead of generated quotations.
+- **Explain a passage** helps with terms or difficult sentences. Hold a sentence or use the reading menu; choose English or Portuguese and optionally simpler wording.
+- **Understand an entity.** Tap an underlined name to navigate local mentions. Choose **Search the web** for a short introduction with linked sources. Verify that the results refer to the right person or organization.
+- **Choose an AI model.** In Settings, refresh your available models and select a preference; **Automatic** uses the first available model. Parallax names the fallback if your preferred model disappears and retains your choice.
+- **What else was reported?** Open Overview for extra passages from other reports, alongside names and coverage notes.
+
+The offline sample needs no account. AI explanations, entity matches and comparison labels can be wrong; they should not replace reading the underlying sources.
+
+## Your data
+
+Parallax does not operate its own server. The latest 30 saved stories, extracted passages and comparisons live in a private SQLite database on your device. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
+
+| Service | When Parallax connects |
+| --- | --- |
+| News publishers | To retrieve a public article or candidate coverage; the reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
+| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts; explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
+
+Pasted copies use only their hostname as the URL reference. Restricted originals share only available metadata for discovery, not the missing body. The app requests no response storage. Refreshing the model list sends no article text. Sign-in uses browser authorization, a temporary loopback callback and Android Keystore-protected session storage. **Account → Disconnect** clears the connection and preserves reading history. Provider access and availability depend on your account; verify applicable provider requirements before distributing the integration.
+
+## Coverage and limitations
+
+Parallax looks for up to eight English or Portuguese reports about the same event, retrieves up to 12 candidates and groups them by publisher domain while filtering substantial text overlap. It reviews bounded extracts from up to eight other publishers. The article view retains up to 160 sentences and 24,000 characters; comparison uses up to 80 sentences and 10,000 characters per article and identifies up to 12 claims. Long articles, paywalls and JavaScript pages may limit coverage. The interface is English, and search prompts support English and Portuguese.
+
+<details>
+<summary>Discovery study (23 December 2026)</summary>
 
 On 23 December 2026 a test harness called DistillPod's installed Android search gateway for 30 selected readable news articles from G1, Folha and BBC. All searches returned citations. After separate host extraction and review, 22 had at least three other readable publishers on the event, 25 had at least two. Median search time was 34.2 seconds, excluding article downloads and comparison.
 
 A separate JVM replay of the app's Kotlin reader opened 21 of the 30 originals and 105 of 119 previously accepted links with at least 800 characters. All nine Folha originals triggered access restrictions. For 15 stories it could read both the original and at least three accepted citations. These are sample-specific access results. They exclude new model decisions and manual text entry. No claim-accuracy rate was measured.
 
-## Build and verify
+</details>
 
-Use JDK 17 and Android SDK platform 36. Set ANDROID_HOME or create android/local.properties with sdk.dir. From the repository root run
+## Build from source
+
+Use JDK 17 and Android SDK Platform 36. Set `ANDROID_HOME` or create `android/local.properties` with `sdk.dir`.
 
 ```sh
-cd android
+git clone https://github.com/andrepaim/parallax.git
+cd parallax/android
 ./gradlew assembleDebug testDebugUnitTest lintDebug
-./gradlew connectedDebugAndroidTest  # use a dedicated emulator
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The tests use fixtures and require no account. The manual [Android device checks](.github/workflows/android-device.yml) workflow runs the Compose suite on API 29 and 35. Run instrumentation outside an active browser sign-in because Android restarts the target app.
+The debug app uses a separate application ID (`dev.parallax.app.debug`) and signs independently of the published alpha (`dev.parallax.app`). Tests use fixtures and require no account. Run `./gradlew connectedDebugAndroidTest` on a dedicated emulator; Android restarts the target app, so avoid running during browser sign-in. The manual [device workflow](.github/workflows/android-device.yml) runs the Compose suite on API 29 and 35.
+
+## Project documentation
+
+- [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.4.0-alpha.1.md)
+- [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
+
+<details>
+<summary>Pronto reference reader, development checks and release process</summary>
 
 ### Pronto reference reader
 
@@ -85,7 +149,7 @@ Edit reader/edition.json, then export the validated example before regenerating.
 
 With Playwright Core and Chromium installed, run `node tests/walk.cjs http://localhost:PORT/` against the URL printed by the host launch. An optional second argument names a screenshot directory. The script checks all three claims, explanations, entity context, additional coverage, the subscription example and the return to routes on four viewport sizes.
 
-## Android prereleases
+### Android prereleases
 
 The [Android release workflow](.github/workflows/android-release.yml) publishes signed alpha APKs to [GitHub Releases](https://github.com/andrepaim/parallax/releases). Android tags start with `android-v`. A plain `v` tag triggers the separate Pronto Pages workflow.
 
@@ -104,6 +168,10 @@ The `alpha-release` GitHub environment allows `android-v*` tags. Its encrypted s
 
 The release package is `dev.parallax.app`. Current debug builds install separately as `dev.parallax.app.debug`. The original local prototype used the release package with a different certificate. Preserve wanted links before removing that prototype, as Android deletes local data on uninstall.
 
-## License
+</details>
 
-The bundled [Inter and Newsreader fonts](android/app/src/main/assets/licenses/) use the SIL Open Font License. The app uses GPL-3.0-only. See [LICENSE](LICENSE) and the source attribution linked above.
+## License and credits
+
+Parallax is licensed under the [GNU General Public License v3.0 only](LICENSE). Its ChatGPT account integration adapts work from [DistillPod](https://github.com/andrepaim/distillpod) and [Libretto](https://github.com/andrepaim/libretto). See the [source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) and [bundled Inter and Newsreader font licenses](android/app/src/main/assets/licenses/).
+
+Parallax is an independent project, not affiliated with or endorsed by OpenAI or any news publisher. ChatGPT is a trademark of OpenAI. The sample news story is fictional.
