@@ -75,7 +75,7 @@ internal fun edition(text: String): Story {
     val claims = rows.mapIndexed { i, row ->
         Claim(i, sources.mapIndexed { j, article ->
             Evidence(j, i.takeIf { article.sentences[i].isNotEmpty() }, Relation.valueOf(row.getJSONArray("relations").getString(j)))
-        })
+        }, exampleExplanation = row.getString("explanation"))
     }
     val seed = Article("", json.getString("title"), json.getString("publisher"), "", rows.map { it.getString("text") })
     return Story(seed, sources, claims, json.getString("summary"),

@@ -1,0 +1,553 @@
+package dev.parallax.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.parallax.app.*
+import dev.parallax.app.State
+import dev.parallax.app.companion.Entity
+import dev.parallax.app.companion.entityIndex
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private enum class ReaderTab(val label: String) {
+    ARTICLE("Article"), COMPARE("Compare"), OVERVIEW("Overview"), ASK("Ask")
+}
+
+private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES }
+
+@Composable
+private fun ReaderBar(publisher: String, showSize: Boolean, home: () -> Unit, open: (ReaderMenu) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = home) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to home", tint = p.ink)
+        }
+        Text(publisher, Modifier.weight(1f), color = p.ink, fontFamily = Inter,
+            fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (showSize) {
+            IconButton(onClick = { open(ReaderMenu.SIZE) }) {
+                Text("Aa", Modifier.clearAndSetSemantics { contentDescription = "Change reading size" },
+                    color = p.ink, fontFamily = Inter, fontSize = 18.sp, maxLines = 1, letterSpacing = (-.6).sp)
+            }
+        }
+        IconButton(onClick = { open(ReaderMenu.OPTIONS) }) {
+            Icon(Icons.Filled.MoreVert, "Reading options", tint = p.ink)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderTabs(current: ReaderTab, select: (ReaderTab) -> Unit) {
+    val p = LocalPalette.current
+    val tabs: @Composable () -> Unit = {
+        ReaderTab.entries.forEach { tab ->
+            val active = current == tab
+            Tab(selected = active, onClick = { select(tab) }, modifier = Modifier.heightIn(min = 48.dp),
+                selectedContentColor = p.blue, unselectedContentColor = p.detail) {
+                Text(tab.label, fontFamily = Inter, fontSize = 14.sp, maxLines = 1,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+            }
+        }
+    }
+    val indicator: @Composable TabIndicatorScope.() -> Unit = {
+        Box(Modifier.tabIndicatorOffset(current.ordinal), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth(.7f).height(3.dp).background(p.blue, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 330.dp * LocalDensity.current.fontScale) {
+            SecondaryScrollableTabRow(current.ordinal, containerColor = p.reading, edgePadding = 8.dp,
+                minTabWidth = 88.dp * LocalDensity.current.fontScale, indicator = indicator, divider = {}, tabs = tabs)
+        } else {
+            SecondaryTabRow(current.ordinal, Modifier.padding(horizontal = 15.dp), containerColor = p.reading,
+                indicator = indicator, divider = {}, tabs = tabs)
+        }
+    }
+    Rule()
+}
+
+private class PassageTarget {
+    val position = BringIntoViewRequester()
+    val focus = FocusRequester()
+}
+
+@Composable
+internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit) {
+    val story = state.story ?: return
+    val seed = story.seed
+    val publisher = seed.publisher.ifBlank { "Parallax" }
+    val p = LocalPalette.current
+    var tab by rememberSaveable { mutableStateOf(ReaderTab.ARTICLE) }
+    var origin by rememberSaveable { mutableStateOf<ReaderTab?>(null) }
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
+    var marked by rememberSaveable { mutableIntStateOf(-1) }
+    var large by rememberSaveable { mutableStateOf(false) }
+    var menu by rememberSaveable { mutableStateOf<ReaderMenu?>(null) }
+    var explaining by remember(story) { mutableStateOf<Int?>(null) }
+    var inspecting by remember(story) { mutableStateOf<Entity?>(null) }
+    val entities by produceState(emptyList<Entity>(), story) {
+        value = withContext(Dispatchers.Default) { entityIndex(story) }
+    }
+    val targets = remember(seed) { seed.sentences.map { PassageTarget() } }
+    val drafts = rememberSaveableStateHolder()
+    val articleScroll = rememberScrollState()
+    val compareScroll = rememberScrollState()
+    val overviewScroll = rememberScrollState()
+    val askScroll = rememberScrollState()
+    val scroll = when (tab) {
+        ReaderTab.ARTICLE -> articleScroll
+        ReaderTab.COMPARE -> compareScroll
+        ReaderTab.OVERVIEW -> overviewScroll
+        ReaderTab.ASK -> askScroll
+    }
+    var pendingJump by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(tab, pendingJump) {
+        pendingJump?.let { index ->
+            if (tab == ReaderTab.ARTICLE) {
+                withFrameNanos { }
+                targets.getOrNull(index)?.let {
+                    it.position.bringIntoView()
+                    it.focus.requestFocus()
+                }
+            } else if (tab == ReaderTab.COMPARE) {
+                compareScroll.scrollTo(0)
+            }
+            pendingJump = null
+        }
+    }
+    fun compare(index: Int) {
+        if (tab != ReaderTab.COMPARE) origin = tab
+        selected = index
+        marked = index
+        pendingJump = index
+        tab = ReaderTab.COMPARE
+    }
+    fun navigate(destination: ReaderTab) {
+        origin = null
+        pendingJump = null
+        tab = destination
+    }
+    fun showPassage(index: Int) {
+        navigate(ReaderTab.ARTICLE)
+        marked = index
+        if (story.claims.any { it.sentenceIndex == index }) selected = index
+        pendingJump = index
+    }
+    BackHandler {
+        val previous = origin
+        if (previous != null) navigate(previous) else act(Action.Home)
+    }
+    Column(Modifier.fillMaxSize().background(p.reading), horizontalAlignment = Alignment.CenterHorizontally) {
+        ReaderBar(publisher, tab == ReaderTab.ARTICLE && !seed.restricted, { act(Action.Home) }, { menu = it })
+        ReaderTabs(tab, ::navigate)
+        if (state.progress.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(4.dp))
+                    Body(state.progress, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                Spacer(Modifier.width(16.dp))
+                Link("Cancel", { act(Action.Cancel) })
+            }
+        }
+        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll)
+            .padding(horizontal = 22.dp, vertical = 22.dp)) {
+            if (state.error.isNotEmpty()) {
+                Body(state.error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(12.dp))
+            }
+            val metadata = listOfNotNull(
+                seed.publishedAt.substringBefore("T").takeIf { tab == ReaderTab.ARTICLE && it.isNotBlank() },
+                "Fictional example".takeIf { story.demo && tab != ReaderTab.COMPARE },
+                "Pasted copy · Text unverified".takeIf { seed.pasted }
+            ).joinToString(" · ")
+            if (metadata.isNotEmpty()) {
+                Eyebrow(metadata)
+                Spacer(Modifier.height(10.dp))
+            }
+            when (tab) {
+                ReaderTab.ARTICLE -> ArticleBody(story, entities, targets, marked, large, act,
+                    compare = ::compare, inspect = { inspecting = it }, explain = { explaining = it },
+                    choosePassage = { menu = ReaderMenu.PASSAGES }, coverage = { navigate(ReaderTab.COMPARE) })
+                ReaderTab.COMPARE -> drafts.SaveableStateProvider(tab) {
+                    Comparison(state, selected, act = { action ->
+                        if (action is Action.Compare) pendingJump = selected
+                        act(action)
+                    }, openAccount, ::compare, showInArticle = ::showPassage,
+                        reviewSources = { navigate(ReaderTab.OVERVIEW) })
+                }
+                ReaderTab.OVERVIEW -> Overview(story, entities, act, ::compare, { inspecting = it }) {
+                    navigate(ReaderTab.COMPARE)
+                }
+                ReaderTab.ASK -> drafts.SaveableStateProvider(tab) {
+                    Ask(state, story, act, openAccount) { navigate(ReaderTab.COMPARE) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+    val close = { menu = null }
+    when (menu) {
+        ReaderMenu.SIZE -> ParallaxSheet("Article", "Reading size", close) {
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Standard", !large, { large = false; close() })
+                Choice("Large", large, { large = true; close() })
+            }
+        }
+        ReaderMenu.OPTIONS -> ParallaxSheet("Reading options", publisher, close) {
+            if (seed.url.isNotBlank() && !story.demo) {
+                ActionRow("Open original", { close(); act(Action.Browse(seed.url)) }, external = true)
+            }
+            ActionRow("Account", { close(); openAccount() })
+            if (!seed.restricted && seed.sentences.isNotEmpty()) {
+                ActionRow("Explain a passage", { menu = ReaderMenu.PASSAGES })
+            }
+        }
+        ReaderMenu.PASSAGES -> ParallaxSheet(publisher, "Choose a passage", close) {
+            seed.sentences.forEachIndexed { index, text ->
+                ActionRow(text, {
+                    close()
+                    showPassage(index)
+                    explaining = index
+                })
+            }
+        }
+        null -> Unit
+    }
+    inspecting?.let { entity ->
+        EntitySheet(state, entity, act, { inspecting = null }, openAccount, ::showPassage)
+    }
+    explaining?.let { index ->
+        ExplainSheet(state, index, act, {
+            if (state.progress == "Explaining this passage…") act(Action.Cancel)
+            explaining = null
+            pendingJump = index
+        }, openAccount)
+    }
+}
+
+@Composable
+private fun ArticleBody(
+    story: Story, entities: List<Entity>, targets: List<PassageTarget>, marked: Int, large: Boolean,
+    act: (Action) -> Unit, compare: (Int) -> Unit, inspect: (Entity) -> Unit, explain: (Int) -> Unit,
+    choosePassage: () -> Unit, coverage: () -> Unit
+) {
+    val seed = story.seed
+    val p = LocalPalette.current
+    Headline(seed.title.ifBlank { if (seed.restricted) "Restricted article" else "Untitled article" }, size = 32)
+    Spacer(Modifier.height(15.dp))
+    if (story.notes.any { it.startsWith("This article changed") }) {
+        Body("The article has changed since you saved this copy.", color = p.warm)
+        Spacer(Modifier.height(12.dp))
+    }
+    if (seed.restricted) {
+        Column(Modifier.fillMaxWidth().background(p.sheet, RoundedCornerShape(16.dp)).padding(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Lock, null, Modifier.size(19.dp), tint = p.ink)
+                SectionTitle("Original article unavailable")
+            }
+            Spacer(Modifier.height(7.dp))
+            Body("The publisher may require a subscription or sign-in. Only public details are available here.", color = p.ink)
+            seed.description?.takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(8.dp))
+                Body(it)
+            }
+            if (seed.url.isNotBlank()) {
+                Spacer(Modifier.height(15.dp))
+                Secondary("Open at ${seed.publisher.ifBlank { "publisher" }} ↗",
+                    { act(Action.Browse(seed.url)) }, Modifier.fillMaxWidth())
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        SectionTitle("Other reporting")
+        Spacer(Modifier.height(10.dp))
+        Body("Accessible reports about this event are matched using the public details above.")
+        Spacer(Modifier.height(16.dp))
+        Primary(if (story.hasComparison) "View accessible coverage" else "Find accessible coverage",
+            coverage, Modifier.fillMaxWidth())
+        return
+    }
+    if (story.demo) {
+        HarborIllustration()
+        Spacer(Modifier.height(20.dp))
+    }
+    val claims = remember(story.claims) { story.claims.mapTo(mutableSetOf()) { it.sentenceIndex } }
+    seed.sentences.forEachIndexed { index, sentence ->
+        val target = targets[index]
+        Passage(sentence, index, entities, marked == index, large,
+            Modifier.bringIntoViewRequester(target.position).focusRequester(target.focus),
+            compare = if (index in claims) ({ compare(index) }) else null,
+            inspect = inspect, explain = { explain(index) })
+    }
+    Rule()
+    Spacer(Modifier.height(18.dp))
+    val guidance = buildList {
+        if (entities.isNotEmpty()) add("Tap an underlined name for context.")
+        if (claims.isNotEmpty()) add("Tap a claim to compare it.")
+        add("Hold a sentence to explain it.")
+    }
+    Text(guidance.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = p.detail)
+    if (seed.sentences.isNotEmpty()) Link("Choose a passage to explain", choosePassage)
+}
+
+@Composable
+private fun Overview(
+    story: Story, entities: List<Entity>, act: (Action) -> Unit, compare: (Int) -> Unit,
+    inspect: (Entity) -> Unit, goToCompare: () -> Unit
+) {
+    val restricted = story.seed.restricted
+    val p = LocalPalette.current
+    var sample by remember(story) { mutableStateOf<Article?>(null) }
+    Headline(when {
+        restricted -> "Reports reviewed"
+        story.hasComparison -> "At a glance"
+        else -> "Overview"
+    }, size = 32)
+    Spacer(Modifier.height(15.dp))
+    if (restricted) {
+        Body("The original article is unavailable. Only accessible reports are included.")
+        Link(if (story.hasComparison) "View accessible coverage" else "Find accessible coverage", goToCompare)
+    } else {
+        if (story.summary.isNotBlank()) {
+            Text(story.summary, color = p.readingText, fontFamily = Newsreader, fontSize = 19.sp, lineHeight = 26.sp)
+        }
+        if (story.hasComparison) {
+            AdditionalCoverage(story, act)
+        } else {
+            Body("Compare reports to see claims, additional details and source limits here.")
+            Link("Go to Compare", goToCompare)
+        }
+        if (entities.isNotEmpty()) {
+            Spacer(Modifier.height(22.dp))
+            SectionTitle("Names and concepts")
+            entities.forEach { entity ->
+                val count = entity.mentions.size
+                val mentions = if (count == 1) "1 mention" else "$count mentions"
+                ActionRow(entity.name, { inspect(entity) }, "${entity.kind} · $mentions")
+            }
+        }
+        if (story.claims.isNotEmpty()) {
+            Spacer(Modifier.height(22.dp))
+            SectionTitle("Jump to a claim")
+            story.claims.forEachIndexed { index, claim ->
+                val quoted = claim.evidence.count { it.sentenceIndex != null }
+                ActionRow(story.claimLabel(index), { compare(claim.sentenceIndex) },
+                    "$quoted of ${claim.evidence.size} sources have a passage")
+            }
+        }
+    }
+    if (story.notes.isNotEmpty() || restricted) {
+        Spacer(Modifier.height(22.dp))
+        SectionTitle("What to keep in mind")
+        if (restricted) {
+            Spacer(Modifier.height(10.dp))
+            Body("The reports may describe a different event. Check the dates and the publisher’s account.")
+        }
+        story.notes.forEach {
+            Spacer(Modifier.height(10.dp))
+            Body(it)
+        }
+    }
+    if (story.sources.isNotEmpty()) {
+        Spacer(Modifier.height(22.dp))
+        SectionTitle("Sources reviewed")
+        story.sources.forEach { source ->
+            val publisher = source.publisher.ifBlank { "Source" }
+            val detail = source.title.takeIf { it.isNotBlank() && it != publisher } ?: "Excerpt available"
+            if (story.demo || source.url.isNotBlank()) {
+                ActionRow(publisher, {
+                    if (story.demo) sample = source else act(Action.Browse(source.url))
+                }, detail, external = !story.demo)
+            } else {
+                Body(publisher, Modifier.padding(vertical = 12.dp))
+                Rule()
+            }
+        }
+    }
+    sample?.let { SourceSheet(it) { sample = null } }
+}
+
+@Composable
+private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: () -> Unit, goToCompare: () -> Unit) {
+    val seed = story.seed
+    val focus = LocalFocusManager.current
+    var question by rememberSaveable { mutableStateOf("") }
+    var disclose by rememberSaveable { mutableStateOf(false) }
+    var sample by remember(story) { mutableStateOf<Article?>(null) }
+    val busy = state.progress.isNotEmpty()
+    val sources = story.sources.take(8).filter { source -> source.sentences.any { it.isNotBlank() } }
+    Headline("Ask about the story", size = 32)
+    Spacer(Modifier.height(15.dp))
+    when {
+        seed.restricted && sources.isEmpty() -> {
+            Body("The original article is unavailable. Find accessible reports before asking a question.")
+            Link("Go to Compare", goToCompare)
+            return
+        }
+        story.demo -> {
+            Body("Choose a sample question or ask your own. This example matches keywords in the saved passages offline.")
+            Spacer(Modifier.height(16.dp))
+            story.claims.indices.forEach { index ->
+                val prompt = story.claimLabel(index)
+                ActionRow(prompt, {
+                    focus.clearFocus()
+                    if (!busy) act(Action.Ask(prompt))
+                })
+            }
+        }
+        sources.isEmpty() -> {
+            Body("Only ${seed.publisher.ifBlank { "the original article" }} is available. Compare sources to include other reporting.")
+            Link("Go to Compare", goToCompare)
+        }
+        else -> {
+            val available = if (seed.restricted) sources else listOf(seed) + sources
+            if (seed.restricted) Body("The original article is unavailable. Answers use accessible reports only.")
+            Body("Available sources include " + available.joinToString { it.publisher.ifBlank { it.title } } + ".")
+        }
+    }
+    if (!story.demo && !state.connected) Link("Connect ChatGPT", openAccount)
+    Spacer(Modifier.height(16.dp))
+    Field(question, { question = it.take(2000) }, "Your question")
+    Spacer(Modifier.height(12.dp))
+    Primary("Ask Parallax", {
+        focus.clearFocus()
+        when {
+            story.demo -> { act(Action.Ask(question)); question = "" }
+            !state.connected -> openAccount()
+            else -> disclose = true
+        }
+    }, Modifier.fillMaxWidth(), question.isNotBlank() && !busy)
+    // Reveal a new reply once. Reopening the tab should retain its saved position.
+    val reply = remember { BringIntoViewRequester() }
+    var shown by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.answer) {
+        val answer = state.answer
+        if (answer != null && answer.question != shown) {
+            withFrameNanos { }
+            reply.bringIntoView()
+        }
+        shown = answer?.question
+    }
+    state.answer?.let { answer ->
+        Column(Modifier.bringIntoViewRequester(reply)) {
+            Spacer(Modifier.height(22.dp))
+            SectionTitle(answer.question, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Spacer(Modifier.height(10.dp))
+            if (answer.evidence.isEmpty()) Body(answer.text)
+            else Eyebrow("The saved reporting")
+            answer.evidence.forEach { ref ->
+                val source = if (ref.articleIndex == -1) seed else story.sources.getOrNull(ref.articleIndex) ?: return@forEach
+                val text = ref.sentenceIndex?.let { source.sentences.getOrNull(it) } ?: return@forEach
+                val open: (() -> Unit)? = when {
+                    story.demo -> ({ sample = source })
+                    source.url.isNotBlank() -> ({ act(Action.Browse(source.url)) })
+                    else -> null
+                }
+                QuoteRow(source, "“$text”", open = open)
+            }
+        }
+    }
+    sample?.let { SourceSheet(it) { sample = null } }
+    if (disclose) AlertDialog(
+        onDismissRequest = { disclose = false },
+        title = { Text("Send your question?", fontFamily = Newsreader) },
+        text = {
+            Body("Your question and saved source excerpts will be sent to ChatGPT to select relevant passages. This may count toward your usage allowance. Check the cited reporting for context.",
+                Modifier.verticalScroll(rememberScrollState()))
+        },
+        confirmButton = {
+            TextButton(onClick = { disclose = false; act(Action.Ask(question)); question = "" }) { Text("Send question") }
+        },
+        dismissButton = { TextButton(onClick = { disclose = false }) { Text("Not now") } }
+    )
+}
+
+// The offline edition's illustration, in the original 344 × 119 viewport.
+private object Harbor {
+    private fun path(data: String) = PathParser().parsePathString(data).toPath()
+    val hills = path("M0 60L40 48 72 54 110 44 180 58 213 48 265 56 305 43 344 50V119H0Z")
+    val city = path("M0 79V47h14v8h6V40h18v20h12V31h9v-5h6v5h7v38h41V55h12V42h15v23h97v-6h26v-8h13v11h16V38h12v9h24V28h16v60z")
+    val waves = path("M0 94h57m9 0h45m-75 6h126m25-7h75m8 0h74M0 109h124m14-4h68m-27 8h77m25-5h50M12 114h37m169-13h115")
+    val towers = path("M83 82V8m126 74V8")
+    val cable = path("M-5 66Q66 52 83 12q62 85 126 0 40 71 153 58")
+    val hangers = path("M16 82V61M32 82V55M48 82V48M64 82V37M96 82V27M112 82V42M128 82V51M144 82V55M160 82V53M176 82V45M192 82V32M224 82V33M240 82V47M256 82V55M272 82V61M288 82V65")
+    val deck = path("M0 80h344v8H0zM76 88h14l-2 20H78zM202 88h14l-2 20h-10zM320 88h12v20h-12z")
+    val bus = path("M130 78V52q0-4 5-4h90q6 0 8 6l4 12v12Z")
+    val windshield = path("M220 53h10l4 12h-14z")
+    val birds = path("M111 11q5 0 7 4 2-4 7-4m10 11q4 0 6 3 2-3 6-3m142-6q4 0 6 3 2-3 6-3")
+}
+
+@Composable
+internal fun HarborIllustration() {
+    Canvas(Modifier.fillMaxWidth().aspectRatio(344f / 119f).clip(RoundedCornerShape(12.dp)),
+        contentDescription = "A bus crossing the harbor bridge") {
+        val steel = Color(0xFF344F79)
+        val navy = Color(0xFF243E64)
+        drawRect(Color(0xFFD6E1EE))
+        scale(size.width / 344f, size.height / 119f, pivot = Offset.Zero) {
+            drawCircle(Color(0xFFFFF2CD), 24f, Offset(264f, 40f))
+            drawPath(Harbor.hills, Color(0xFFB0C5DC))
+            drawPath(Harbor.city, Color(0xFF819FBF))
+            drawRect(Color(0xFF557DA7), Offset(0f, 76f), Size(344f, 43f))
+            drawPath(Harbor.waves, Color(0xFFA7BED6), style = Stroke(1.25f))
+            drawPath(Harbor.towers, steel, style = Stroke(3f))
+            drawPath(Harbor.cable, steel, style = Stroke(1.5f))
+            drawPath(Harbor.hangers, steel, style = Stroke(1f))
+            drawPath(Harbor.deck, navy)
+            drawPath(Harbor.bus, Color(0xFFF8EEDB))
+            drawPath(Harbor.bus, navy, style = Stroke(1.6f))
+            drawRect(Color(0xFFBE5A38), Offset(132f, 68f), Size(103f, 6f))
+            repeat(7) { drawRoundRect(navy, Offset(135f + it * 12, 53f), Size(10f, 12f), CornerRadius(1f)) }
+            drawPath(Harbor.windshield, navy)
+            for (x in listOf(153f, 216f)) {
+                drawCircle(navy, 6f, Offset(x, 76f))
+                drawCircle(Color(0xFFBBCFE3), 2f, Offset(x, 76f))
+            }
+            drawPath(Harbor.birds, steel, style = Stroke(1.4f, cap = StrokeCap.Round))
+        }
+    }
+}

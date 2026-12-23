@@ -1,5 +1,6 @@
 package dev.parallax.app
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,16 +25,43 @@ class ComparisonDeviceTest {
 
     @Test fun overviewOpensTheCorrectClaimAndOriginal() {
         val actions = render()
-        text("Overview").performClick()
+        text("The council authorized").assertDoesNotExist()
+        text("Express buses are excluded").assertDoesNotExist()
+        text("Council resolution").assertDoesNotExist()
+        ui.onNodeWithText("Overview").performClick()
+        text("The council authorized").assertExists()
         tap("Officials expect")
+        ui.onNodeWithText("Compare").assertIsSelected()
+        text("Officials expect").assertExists()
         text("Not found in reviewed text").performScrollTo().assertIsDisplayed()
-        ui.onAllNodesWithText("Open source", substring = true)[2].performScrollTo().performClick()
+        text("Council resolution").performScrollTo().performClick()
         assertEquals(Action.Browse("https://example.org/2"), actions.single())
+    }
+
+    @Test fun pickerAndSampleSourceKeepSelectedClaim() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val story = edition(context.assets.open("edition.json").bufferedReader().use { it.readText() })
+        ui.setContent { Parallax(State(story = story)) { error("The sample should stay offline") } }
+        ui.onNodeWithText("Compare").performClick()
+        ui.onNodeWithContentDescription("Previous claim").assertIsNotEnabled()
+        tap("Claim 1 of 3")
+        tap("What will it cost?")
+        text("Claim 2 of 3").assertExists()
+        text("spending ceiling").assertExists()
+        tap("Bay Daily")
+        text("Fictional source").assertExists()
+        text("monthly passenger counts").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithContentDescription("Close").performClick()
+        text("Claim 2 of 3").assertExists()
+        tap("Return to passage")
+        ui.onNodeWithText("Article").assertIsSelected()
+        text("The pilot will cost").assertIsSelected().assertIsDisplayed()
     }
 
     @Test fun manualUrlsRequireDisclosureAndCannotPersistIntoSearch() {
         val actions = render()
-        tap("Add source URLs")
+        ui.onNodeWithText("Compare").performClick()
+        tap("Add sources")
         ui.onNode(hasSetTextAction()).performTextInput("https://example.org/new")
         text("Continue").performClick()
         text("usage allowance").assertExists()
@@ -46,19 +74,25 @@ class ComparisonDeviceTest {
 
     @Test fun signedOutDisclosureBeforeConnection() {
         val actions = render(false)
-        tap("Connect ChatGPT")
+        ui.onNodeWithText("Compare").performClick()
+        ui.onNodeWithText("Connect ChatGPT").performScrollTo().performClick()
         text("sent to OpenAI").assertExists()
-        text("Close").performClick()
+        ui.onNodeWithContentDescription("Close").performClick()
         assertTrue(actions.isEmpty())
     }
 
     @Test fun restrictedSearchRequiresConsentAndNeverComparesTheUnavailableBody() {
         val actions = mutableListOf<Action>()
         val seed = Article("https://example.org/news", "", "example.org", "", emptyList(), restricted = true)
-        val story = androidx.compose.runtime.mutableStateOf(Story(seed))
+        val story = mutableStateOf(Story(seed))
         ui.setContent { Parallax(State(connected = true, story = story.value)) { actions.add(it) } }
+        tap("Find accessible coverage")
+        ui.onNodeWithText("Compare").assertIsSelected()
         text("Find accessible coverage").assertIsNotEnabled()
         ui.onNode(hasSetTextAction()).performTextInput("City votes on fares")
+        ui.onNodeWithText("Article").performClick()
+        ui.onNodeWithText("Compare").performClick()
+        ui.onNode(hasSetTextAction()).assertTextContains("City votes on fares")
         tap("Find accessible coverage")
         text("original body is unavailable").assertExists()
         assertTrue(actions.isEmpty())
@@ -69,13 +103,60 @@ class ComparisonDeviceTest {
             listOf(source), overviewEvidence = listOf(Detail(0, 0))) }
         text("Fares are waived").performScrollTo().assertIsDisplayed()
         text("Compare sources").assertDoesNotExist()
-        text("Overview").performClick()
-        text("What am I missing?").assertDoesNotExist()
-        text("Fares are waived").assertExists()
-        text("Use the Article tab").assertDoesNotExist()
-        ui.runOnIdle { story.value = Story(seed, overviewEvidence = emptyList()) }
-        text("Use the Article tab").assertExists()
+        text("How other sources put it").assertDoesNotExist()
+        ui.onNodeWithText("Article").performClick()
         text("Fares are waived").assertDoesNotExist()
+        ui.onNodeWithText("Overview").performClick()
+        text("What else was reported?").assertDoesNotExist()
+        tap("View accessible coverage")
+        text("Fares are waived").assertExists()
+        ui.runOnIdle { story.value = Story(seed, notes = listOf("No matching reports."), overviewEvidence = emptyList()) }
+        text("No matching reports.").assertExists()
+        text("Find accessible coverage").assertIsEnabled()
+        text("Fares are waived").assertDoesNotExist()
+    }
+
+    @Test fun articleScrollAndSelectedClaimSurviveTabChanges() {
+        val lines = List(60) { "A passage in the article numbered $it." }
+        val seed = Article("https://example.org/story", "Local transport", "Courier", "", lines)
+        val story = Story(seed, claims = listOf(Claim(49, emptyList())))
+        ui.setContent { Parallax(State(story = story)) {} }
+        val passage = ui.onNodeWithText(lines[49], substring = true)
+        passage.performScrollTo().assertIsDisplayed()
+        val top = passage.fetchSemanticsNode().boundsInRoot.top
+        passage.performClick()
+        ui.onNodeWithText("Compare").assertIsSelected()
+        text("No matching evidence").assertExists()
+        ui.onNodeWithText("Article").performClick()
+        passage.assertIsSelected().assertIsDisplayed()
+        assertEquals(top, passage.fetchSemanticsNode().boundsInRoot.top, 1f)
+        text("No matching evidence").assertDoesNotExist()
+    }
+
+    @Test fun comparisonCanFinishWhileReadingAndRecoverAfterRefreshFails() {
+        val seed = Article("https://example.org/news", "Bus fares", "Post", "", listOf("The trial starts on Friday."))
+        val screen = mutableStateOf(State(connected = true, story = Story(seed)))
+        val actions = mutableListOf<Action>()
+        ui.setContent { Parallax(screen.value) { actions.add(it) } }
+        ui.onNodeWithText("Compare").performClick()
+        ui.onNode(hasText("Compare sources") and hasClickAction()).performScrollTo().performClick()
+        ui.onNode(hasText("Compare sources") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(Action.Compare(), actions.single())
+        ui.runOnIdle { screen.value = screen.value.copy(progress = "Preparing comparison…") }
+        text("Preparing comparison").assertExists()
+        text("Cancel").assertIsEnabled()
+        ui.onNodeWithText("Article").performClick()
+        val source = seed.copy(publisher = "Daily", sentences = listOf("The first trip runs Friday morning."))
+        val compared = Story(seed, listOf(source), listOf(Claim(0, listOf(Evidence(0, 0, Relation.AGREES)))))
+        ui.runOnIdle { screen.value = screen.value.copy(story = compared, progress = "") }
+        ui.onNodeWithText("Article").assertIsSelected()
+        text("Friday morning").assertDoesNotExist()
+        tap("The trial starts")
+        text("Friday morning").assertExists()
+        ui.runOnIdle { screen.value = screen.value.copy(error = "Connection lost.") }
+        text("Connection lost.").assertExists()
+        text("Friday morning").assertExists()
+        text("Compare again").assertIsEnabled()
     }
 
     @Test fun explainingARealStoryRequiresExplicitConfirmation() {

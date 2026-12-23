@@ -9,13 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.parallax.app.account.Account
+import dev.parallax.app.companion.EntityResearch
 import dev.parallax.app.companion.Explainer
 import dev.parallax.app.discovery.Discovery
 import dev.parallax.app.discovery.ArticleText
@@ -41,13 +39,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) receive(intent)
         setContent {
-            Box(Modifier.safeDrawingPadding()) {
-                Parallax(reader.state.collectAsStateWithLifecycle().value) { action ->
-                    when (action) {
-                        Action.Connect -> reader.account.connect(this@MainActivity)
-                        is Action.Browse -> browse(action.url)
-                        else -> reader.act(action)
-                    }
+            Parallax(reader.state.collectAsStateWithLifecycle().value) { action ->
+                when (action) {
+                    Action.Connect -> reader.account.connect(this@MainActivity)
+                    is Action.Browse -> browse(action.url)
+                    else -> reader.act(action)
                 }
             }
         }
@@ -84,6 +80,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val history = History(app)
     private val storage = Mutex()
     private val discovery = Discovery(account::search, account::complete)
+    private val research = EntityResearch(account::research)
     private val explainer = Explainer(account::complete)
     private val questions = Questions(account::complete)
     private var work: Job? = null
@@ -115,12 +112,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private fun open(story: Story?) {
         work?.cancel()
-        state.update { it.copy(story = story, progress = "", error = "", answer = null, explanation = null) }
+        state.update { it.copy(story = story, progress = "", error = "", answer = null, explanation = null, lookup = null, background = null) }
     }
 
-    private fun runTask(progress: String, task: suspend () -> Unit) {
+    private fun runTask(progress: String, lookup: Action.Lookup? = null, task: suspend () -> Unit) {
         if (work?.isActive == true) return
-        state.update { it.copy(progress = progress, error = "") }
+        state.update { it.copy(progress = progress, error = "", lookup = lookup) }
         work = viewModelScope.launch {
             try {
                 task()
@@ -153,11 +150,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             is Action.Open -> open(action.story)
             Action.Cancel -> {
                 work?.cancel()
-                state.update { it.copy(progress = "", error = "") }
+                state.update { it.copy(progress = "", error = "", lookup = null) }
             }
             Action.CancelSignIn -> account.cancelSignIn()
             Action.Disconnect -> {
                 act(Action.Cancel)
+                state.update { it.copy(background = null) }
                 account.disconnect()
             }
             Action.Demo -> open(edition(getApplication<Application>().assets.open("edition.json").bufferedReader().use { it.readText() }))
@@ -169,7 +167,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     else discovery.read(input)
                 }
                 val loaded = storyForRead(article, state.value.history)
-                state.update { it.copy(story = loaded, answer = null, url = "") }
+                state.update { it.copy(story = loaded, answer = null, url = "", explanation = null, background = null) }
                 updateHistory { save(loaded) }
             }
             is Action.Compare -> {
@@ -189,8 +187,16 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     val result = comparisonForSave(story, compared)
-                    state.update { it.copy(story = result, answer = null, explanation = null) }
+                    state.update { it.copy(story = result, answer = null, explanation = null, lookup = null, background = null) }
                     updateHistory { save(result) }
+                }
+            }
+            is Action.Lookup -> {
+                if (story == null || story.demo || story.seed.restricted) return
+                if (!current.connected) return fail("Connect ChatGPT to look up this name.")
+                runTask("Looking up background…", lookup = action) {
+                    val answer = withContext(Dispatchers.Default) { research.lookup(story, action.entity) }
+                    state.update { it.copy(lookup = null, background = Background(action.entity, answer)) }
                 }
             }
             is Action.Explain -> {

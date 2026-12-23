@@ -16,8 +16,8 @@ class ConnectionDeviceTest {
         val actions = mutableListOf<Action>()
         val screen = mutableStateOf(State())
         ui.setContent { Parallax(screen.value) { actions.add(it) } }
-        ui.onNodeWithText("Connect").performClick()
-        ui.onNodeWithText("Connect ChatGPT").performClick()
+        ui.onNodeWithContentDescription("Account").performClick()
+        ui.onNodeWithText("Connect ChatGPT").performScrollTo().performClick()
         ui.runOnIdle { screen.value = State(signInPhase = SignInPhase.STARTING, accountMessage = "Preparing…") }
         ui.onNodeWithText("Preparing…").assertIsDisplayed()
         ui.onNodeWithText("Connect ChatGPT").assertDoesNotExist()
@@ -27,11 +27,11 @@ class ConnectionDeviceTest {
         ui.onNodeWithText("Cancel sign-in").performClick()
         ui.runOnIdle { screen.value = State(accountMessage = "Sign-in ended.") }
         ui.onNodeWithText("Sign-in ended.").assertIsDisplayed()
-        ui.onNodeWithText("Connect ChatGPT").performClick()
+        ui.onNodeWithText("Connect ChatGPT").performScrollTo().performClick()
         ui.runOnIdle { screen.value = State(connected = true, accountMessage = "Connected to ChatGPT") }
         ui.onNodeWithText("Connected to ChatGPT").assertIsDisplayed()
         ui.onNodeWithText("Done").performClick()
-        ui.onNodeWithText("Account").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Account").assertIsDisplayed().assert(hasStateDescription("Connected"))
         assertEquals(listOf(Action.Connect, Action.Connect, Action.CancelSignIn, Action.Connect), actions)
     }
 }
