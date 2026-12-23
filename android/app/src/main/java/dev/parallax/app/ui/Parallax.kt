@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.parallax.app.*
 import dev.parallax.app.State
+import dev.parallax.app.account.SignInPhase
+import androidx.compose.runtime.saveable.rememberSaveable
 
 private val Paper = Color(0xFFFFFEF9)
 private val Ink = Color(0xFF22272F)
@@ -52,7 +54,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
     val p = if (dark) Palette(DarkPaper, DarkInk, Color(0xFFB2BAC5), DarkBlue, Color(0xFF303D60), Color(0xFF474C52), Color(0xFFFFC588)) else Palette(Paper, Ink, Detail, Blue, Wash, Line, Warm)
     CompositionLocalProvider(LocalPalette provides p) {
         MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = p.blue, surface = p.paper, background = p.paper, onSurface = p.ink) else lightColorScheme(primary = p.blue, surface = p.paper, background = p.paper, onSurface = p.ink)) {
-            var account by remember { mutableStateOf(false) }
+            var account by rememberSaveable { mutableStateOf(false) }
             Surface(color = p.paper, modifier = Modifier.fillMaxSize()) {
                 if (state.story == null) Home(state, act) { account = true } else Reader(state, act) { account = true }
             }
@@ -93,7 +95,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Brand()
-            Link(if (state.connected) "Account" else "Connect", openAccount)
+            Link(if (state.connected) "Account" else if (state.signInPhase == SignInPhase.BROWSER) "Sign in…" else "Connect", openAccount)
         }
         Rule(true)
         Spacer(Modifier.height(32.dp))
@@ -155,12 +157,45 @@ fun Parallax(state: State, act: (Action) -> Unit) {
 }
 
 @Composable private fun AccountDialog(state: State, act: (Action) -> Unit, close: () -> Unit) {
-    AlertDialog(onDismissRequest = close, title = { Text("Your connection", fontFamily = FontFamily.Serif) }, text = {
-        Column {
-            Body(if (state.connected) "ChatGPT is connected. You can compare sources and ask questions about an article." else "Connect ChatGPT to compare sources and ask questions. When you choose to compare or ask, article text, source URLs or excerpts, and your questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
-            if (state.accountMessage.isNotBlank()) { Spacer(Modifier.height(12.dp)); Body(state.accountMessage) }
+    val phase = state.signInPhase
+    val working = phase == SignInPhase.STARTING || phase == SignInPhase.FINISHING
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Your connection", fontFamily = FontFamily.Serif) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (state.connected) {
+                    Body("You can now compare sources and ask questions about an article.")
+                } else if (phase == SignInPhase.READY) {
+                    Body("Connect ChatGPT to compare sources and ask questions. When you choose to compare or ask, article text, source URLs or excerpts, and your questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
+                }
+                if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.accountMessage.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Body(state.accountMessage, color = LocalPalette.current.ink)
+                }
+                if (phase == SignInPhase.BROWSER || phase == SignInPhase.RETRY) {
+                    Link("Cancel sign-in", { act(Action.CancelSignIn) })
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                state.connected -> TextButton(onClick = close) { Text("Done") }
+                !working -> TextButton(onClick = { act(Action.Connect) }) {
+                    Text(when (phase) {
+                        SignInPhase.BROWSER -> "Reopen browser"
+                        SignInPhase.RETRY -> "Retry connection"
+                        else -> "Connect ChatGPT"
+                    })
+                }
+            }
+        },
+        dismissButton = {
+            if (state.connected) TextButton(onClick = { act(Action.Disconnect); close() }) { Text("Disconnect") }
+            else TextButton(onClick = close) { Text("Close") }
         }
-    }, confirmButton = { TextButton(onClick = { act(if (state.connected) Action.Disconnect else Action.Connect); close() }) { Text(if (state.connected) "Disconnect" else "Connect ChatGPT") } }, dismissButton = { TextButton(onClick = close) { Text("Close") } })
+    )
 }
 
 @Composable private fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit) {
@@ -226,8 +261,8 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                     if (!story.demo && story.seed.url.isNotBlank()) Link("Open original ↗", { act(Action.Browse(story.seed.url)) }) else Spacer(Modifier.height(18.dp))
                     if (!story.demo) {
                         if (!state.connected) Link("Connect ChatGPT", openAccount)
-                        Primary(if (story.claims.isEmpty()) "Compare sources" else "Compare again", { extra = ""; disclosure = true }, Modifier.fillMaxWidth(), state.progress.isEmpty())
-                        Link("Add source URLs", { adding = true })
+                        Primary(if (story.claims.isEmpty()) "Compare sources" else "Compare again", { if (!state.connected) openAccount() else { extra = ""; disclosure = true } }, Modifier.fillMaxWidth(), state.progress.isEmpty())
+                        Link("Add source URLs", { if (state.connected) adding = true else openAccount() })
                     }
                     if (!story.demo && story.claims.isNotEmpty()) {
                         if (story.notes.firstOrNull()?.startsWith("This article changed") == true ||
@@ -286,14 +321,14 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                     }
                     if (story.notes.isNotEmpty()) { Spacer(Modifier.height(24.dp)); Eyebrow("What to keep in mind"); story.notes.forEach { Spacer(Modifier.height(12.dp)); Body("•  $it", color = p.ink) } }
                     if (story.sources.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Eyebrow("Sources considered"); Spacer(Modifier.height(10.dp)); Rule(); story.sources.forEach { source -> SourceRow(source, story.demo, act) } }
-                    if (story.claims.isEmpty() && !story.demo) { Spacer(Modifier.height(20.dp)); Primary("Compare sources", { extra = ""; disclosure = true }, Modifier.fillMaxWidth()) }
+                    if (story.claims.isEmpty() && !story.demo) { Spacer(Modifier.height(20.dp)); Primary("Compare sources", { if (!state.connected) openAccount() else { extra = ""; disclosure = true } }, Modifier.fillMaxWidth()) }
                 }
                 else -> {
                     Eyebrow("Ask about the reporting"); Spacer(Modifier.height(10.dp)); Headline("Follow your curiosity.", size = 30); Spacer(Modifier.height(14.dp))
                     Body(if (story.demo) "Ask about this fictional example. Answers use offline keyword matching and point back to the example text." else "Ask a question about this story and its sources. Answers point back to the reporting.")
                     if (!story.demo && !state.connected) Link("Connect ChatGPT", openAccount)
                     Spacer(Modifier.height(20.dp)); Field(question, { question = it.take(2000) }, "Your question")
-                    Spacer(Modifier.height(12.dp)); Primary("Ask Parallax", { if (story.demo) { act(Action.Ask(question)); question = "" } else askDisclosure = true }, Modifier.fillMaxWidth(), question.isNotBlank() && state.progress.isEmpty())
+                    Spacer(Modifier.height(12.dp)); Primary("Ask Parallax", { if (story.demo) { act(Action.Ask(question)); question = "" } else if (!state.connected) openAccount() else askDisclosure = true }, Modifier.fillMaxWidth(), question.isNotBlank() && state.progress.isEmpty())
                     state.answer?.let { answer ->
                         Spacer(Modifier.height(28.dp)); Rule(true); Spacer(Modifier.height(16.dp)); Eyebrow("Your question"); Spacer(Modifier.height(6.dp))
                         Text(answer.question, color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 23.sp)

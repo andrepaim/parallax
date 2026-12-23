@@ -87,8 +87,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private var work: Job? = null
 
     init {
-        viewModelScope.launch { account.connected.collect { connected -> state.update { it.copy(connected = connected) } } }
-        viewModelScope.launch { account.message.collect { message -> state.update { it.copy(accountMessage = message) } } }
+        viewModelScope.launch {
+            account.connection.collect { connection ->
+                state.update { it.copy(connected = connection.connected, accountMessage = connection.message,
+                    signInPhase = connection.phase) }
+            }
+        }
         updateHistory {}
     }
 
@@ -127,7 +131,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val message = when {
                     e is IOException && e.javaClass == IOException::class.java -> e.message
                     e is IOException -> "Could not reach the publisher or ChatGPT. Check your connection and retry."
-                    e is dev.parallax.app.account.AiFailure -> account.message.value
+                    e is dev.parallax.app.account.AiFailure -> account.connection.value.message
                     else -> null
                 }
                 fail(message?.takeIf { it.isNotBlank() } ?: "Could not complete this request. Please try again.")
@@ -149,6 +153,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 work?.cancel()
                 state.update { it.copy(progress = "", error = "") }
             }
+            Action.CancelSignIn -> account.cancelSignIn()
             Action.Disconnect -> {
                 act(Action.Cancel)
                 account.disconnect()

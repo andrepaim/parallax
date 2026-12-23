@@ -2,8 +2,6 @@
 // Adapted for Parallax; source provenance is in ATTRIBUTION.md in this directory.
 package dev.parallax.app.account
 
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import java.net.URI
 import java.security.SecureRandom
 import java.util.Base64
@@ -42,6 +40,7 @@ class ChatGptAccount internal constructor(
     })
     private var operation: Job? = null
     private var server: LoopbackCallbackServer? = null
+    @Volatile private var browserUrl: String? = null
     private var pendingAttempt: OAuthAttempt? = null
     private var pendingCallback: String? = null
     private var pendingCreatedAt = 0L
@@ -79,10 +78,28 @@ class ChatGptAccount internal constructor(
     private fun resting(problem: AiProblem?, canRetry: Boolean = false): AccountState {
         val stored = runCatching { vault.read() != null }
         return when {
-            stored.getOrNull() == true -> AccountState.SignedIn(models, problem)
+            !lost && stored.getOrNull() == true -> AccountState.SignedIn(models, problem)
             stored.isFailure || lost -> AccountState.NeedsReconnecting(problem, canRetry)
             else -> AccountState.SignedOut(problem, canRetry)
         }
+    }
+
+    private fun authorizationUrl(attempt: OAuthAttempt): String {
+        return AUTHORIZE.toHttpUrl().newBuilder()
+            .addQueryParameter("client_id", attempt.clientId ?: "dynamic_agent_client")
+            .apply { if (attempt.clientId == null) addQueryParameter("agent_name_hint", "Parallax") }
+            .addQueryParameter("ext_agent_host_id", installationId()).addQueryParameter("response_type", "code")
+            .addQueryParameter("redirect_uri", attempt.redirectUri)
+            .addQueryParameter("scope", "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct")
+            .addQueryParameter("resource", "https://api.openai.com/v1").addQueryParameter("state", attempt.state)
+            .addQueryParameter("nonce", attempt.nonce).addQueryParameter("code_challenge_method", "S256")
+            .addQueryParameter("code_challenge", pkceChallenge(attempt.verifier)).build().toString()
+    }
+
+    /** Reuse the existing state, PKCE challenge and listening socket until the callback arrives. */
+    fun reopenBrowser(browser: Browser) {
+        val url = browserUrl ?: return
+        if (mutable.value == AccountState.SigningIn(AccountState.SigningIn.Step.IN_BROWSER)) browser.open(url)
     }
 
     override fun signIn(browser: Browser) {
@@ -101,26 +118,17 @@ class ChatGptAccount internal constructor(
                 val clientId = saved?.optString("client_id")?.takeIf { it.isNotBlank() && it != "dynamic_agent_client" }
                 val attempt = OAuthAttempt(random(), random(), random(), listener.redirectUri, clientId)
                 pendingAttempt = attempt; pendingCallback = null; savePending(attempt, null, epoch)
-                val host = installationId()
-                val url = AUTHORIZE.toHttpUrl().newBuilder()
-                    .addQueryParameter("client_id", clientId ?: "dynamic_agent_client")
-                    .apply { if (clientId == null) addQueryParameter("agent_name_hint", "Parallax") }
-                    .addQueryParameter("ext_agent_host_id", host).addQueryParameter("response_type", "code")
-                    .addQueryParameter("redirect_uri", attempt.redirectUri)
-                    .addQueryParameter("scope", "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct")
-                    .addQueryParameter("resource", "https://api.openai.com/v1").addQueryParameter("state", attempt.state)
-                    .addQueryParameter("nonce", attempt.nonce).addQueryParameter("code_challenge_method", "S256")
-                    .addQueryParameter("code_challenge", pkceChallenge(attempt.verifier)).build()
+                val url = authorizationUrl(attempt)
                 try {
-                    withContext(main) { browser.open(url.toString()) }
+                    withContext(main) { browser.open(url) }
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     throw NoBrowser(error)
                 }
-                current(epoch) { step(AccountState.SigningIn.Step.IN_BROWSER) }
+                current(epoch) { browserUrl = url; step(AccountState.SigningIn.Step.IN_BROWSER) }
                 // The listener answers browser repeats of this callback until finish() ends or the attempt is cancelled.
                 val callback = listener.awaitCallback(attempt)
-                current(epoch) { pendingCallback = callback; savePending(attempt, callback, epoch) }
+                current(epoch) { browserUrl = null; pendingCallback = callback; savePending(attempt, callback, epoch) }
                 finish(attempt, callback, epoch)
             } catch (error: Exception) { if (currentCoroutineContext().isActive) fail(error) }
             finally { owned?.close(); if (server === owned) server = null }
@@ -130,6 +138,7 @@ class ChatGptAccount internal constructor(
     /** Clears the attempt under way, if any, without deciding the state. */
     private fun stopAttempt(): Long {
         val epoch = generation.incrementAndGet()
+        browserUrl = null
         server?.close(); operation?.cancel()
         pendingAttempt = null; pendingCallback = null
         return epoch
@@ -163,11 +172,11 @@ class ChatGptAccount internal constructor(
     override fun retrySignIn() {
         if (signingIn) return
         val epoch = generation.get()
+        step(AccountState.SigningIn.Step.FINISHING)
         operation = scope.launch(Dispatchers.IO) {
             val attempt = pendingAttempt
             val callback = pendingCallback
             if (attempt == null || callback == null) { mutable.value = resting(AiProblem.SignInDeclined); return@launch }
-            step(AccountState.SigningIn.Step.FINISHING)
             try {
                 val job = currentCoroutineContext().job
                 markExchanging(epoch)
@@ -188,6 +197,15 @@ class ChatGptAccount internal constructor(
                 lost = false; models = emptyList()
                 if (generation.get() == epoch) mutable.value = AccountState.SignedOut()
             } finally { signingOut = false }
+        }
+    }
+
+    /** A rejected refresh can leave the previous credentials in storage. Keep them for identity checks. */
+    internal fun requireReconnect() {
+        if (mutable.value is AccountState.SignedIn) {
+            lost = true
+            models = emptyList()
+            mutable.update { if (it is AccountState.SignedIn) AccountState.NeedsReconnecting() else it }
         }
     }
 
@@ -234,10 +252,11 @@ class ChatGptAccount internal constructor(
 
     private fun fail(error: Exception) {
         if (error is CancellationException || error is java.net.SocketException && operation?.isCancelled == true) return
+        browserUrl = null
         val retry = session.canRetryConnection()
         if (!retry) { runCatching { pendingVault.write(null) }; pendingAttempt = null; pendingCallback = null }
         val problem = when {
-            error is NoBrowser -> AiProblem.Failed
+            error is NoBrowser -> AiProblem.NoBrowser
             retry -> aiProblemOf(error)
             else -> aiProblemOf(error, signingIn = true)
         }
@@ -262,12 +281,13 @@ class ChatGptAccount internal constructor(
             pendingAttempt = attempt; pendingCreatedAt = json.getLong("createdAt")
             pendingCallback = json.optString("callback").takeIf(String::isNotBlank)
             if (pendingCallback != null) finish(attempt, pendingCallback!!, epoch) else {
-                current(epoch) { step(AccountState.SigningIn.Step.IN_BROWSER) }
                 val remaining = (600_000 - (System.currentTimeMillis() - pendingCreatedAt)).coerceAtLeast(1)
                 val listener = LoopbackCallbackServer(timeoutMs = remaining, port = URI(attempt.redirectUri).port); owned = listener; server = listener
                 check(listener.redirectUri == attempt.redirectUri)
+                val url = authorizationUrl(attempt)
+                current(epoch) { browserUrl = url; step(AccountState.SigningIn.Step.IN_BROWSER) }
                 val callback = listener.awaitCallback(attempt)
-                current(epoch) { pendingCallback = callback; savePending(attempt, callback, epoch) }
+                current(epoch) { browserUrl = null; pendingCallback = callback; savePending(attempt, callback, epoch) }
                 finish(attempt, callback, epoch)
             }
         } catch (error: Exception) { if (currentCoroutineContext().isActive) fail(error) }

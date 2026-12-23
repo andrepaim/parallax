@@ -7,3 +7,4 @@
 5. Connect in the system browser, choose Compare and confirm. Look for real publishers, each excerpt present in the downloaded source, or an explicit explanation of insufficient coverage. A failed refresh must preserve the last comparison.
 6. Enter a related URL manually. Unreadable links must never produce invented excerpts. Select a claim, check the cited passage and open the original in a browser.
 7. Ask a question and confirm sending. Require traceable passages or an explicit abstention. Cancel an in-progress request or disconnect. No late result may replace a different article.
+8. Start sign-in and return before approval. Reopen the browser, cancel the sign-in, then connect again. Each action must have a visible result. Approve and return to Parallax. Confirm the account is connected and run a comparison.

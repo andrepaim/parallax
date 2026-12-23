@@ -12,11 +12,20 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
+enum class SignInPhase { READY, STARTING, BROWSER, FINISHING, RETRY }
+data class Connection(val message: String, val phase: SignInPhase = SignInPhase.READY, val connected: Boolean = false)
+
+// Alpha 1 saved a bare UUID. Keep its identity and send the same URN form as DistillPod.
+internal fun installationUrn(saved: String?): String {
+    val id = saved?.removePrefix("urn:uuid:")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+    return "urn:uuid:${id ?: UUID.randomUUID()}"
+}
+
 /** One process-wide account; every secret belongs exclusively to this application's sandbox. */
 class Account(context: Context) {
     private val engine = shared(context.applicationContext)
-    val connected: StateFlow<Boolean> = engine.connected
-    val message: StateFlow<String> = engine.message
+    val connection = engine.status.asStateFlow()
+    fun cancelSignIn() = engine.cancelSignIn()
     fun connect(activity: Activity) = engine.connect(activity)
     fun disconnect() = engine.disconnect()
     suspend fun search(query: String): List<String> = engine.request { token, model, onCall ->
@@ -32,10 +41,7 @@ class Account(context: Context) {
         private val starting = AtomicBoolean(false)
         private var setup: Job? = null
         private val requests = RequestGuard()
-        private val mutableConnected = MutableStateFlow(false)
-        private val mutableMessage = MutableStateFlow("Checking ChatGPT connection…")
-        val connected = mutableConnected.asStateFlow()
-        val message = mutableMessage.asStateFlow()
+        val status = MutableStateFlow(Connection("Checking ChatGPT connection…", SignInPhase.STARTING))
         val account = ChatGptAccount(
             scope = scope,
             vault = TokenVault(app),
@@ -44,56 +50,70 @@ class Account(context: Context) {
             modelCatalog = { provider.models(it) },
             installationId = {
                 val preferences = app.getSharedPreferences("parallax-installation", Context.MODE_PRIVATE)
-                preferences.getString("id", null) ?: UUID.randomUUID().toString().also {
-                    check(preferences.edit().putString("id", it).commit()) { "Unable to save installation identity" }
-                }
+                val saved = preferences.getString("id", null)
+                val id = installationUrn(saved)
+                if (id != saved) check(preferences.edit().putString("id", id).commit())
+                id
             },
             foreground = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
         )
         init {
             scope.launch {
                 account.state.collect { state ->
-                    mutableConnected.value = state is AccountState.SignedIn && requests.isOpen()
-                    mutableMessage.value = when (state) {
-                        AccountState.Checking -> "Checking ChatGPT connection…"
-                        is AccountState.SigningIn -> when (state.step) {
-                            AccountState.SigningIn.Step.STARTING -> "Preparing ChatGPT sign-in…"
-                            AccountState.SigningIn.Step.IN_BROWSER -> "Approve Parallax in your browser, then return here."
-                            AccountState.SigningIn.Step.RETURN_TO_APP -> "Return to Parallax to finish connecting."
-                            AccountState.SigningIn.Step.FINISHING -> "Finishing ChatGPT sign-in…"
-                        }
-                        is AccountState.SignedIn -> state.problem?.let(::describe) ?: "Connected to ChatGPT"
-                        is AccountState.NeedsReconnecting -> state.problem?.let(::describe) ?: "Reconnect your ChatGPT account."
-                        is AccountState.SignedOut -> state.problem?.let(::describe) ?: "Sign in through your browser to use your subscription."
-                    }
+                    status.value = connectionFor(state)
                     if (state !is AccountState.SigningIn && !starting.get()) SignInService.stop(app)
                 }
             }
         }
         fun connect(activity: Activity) {
-            if (account.state.value is AccountState.SigningIn || !starting.compareAndSet(false, true)) return
-            requests.close()
-            mutableConnected.value = false
+            val current = account.state.value
+            if (current is AccountState.Checking || current is AccountState.SignedIn) return
+            if (current is AccountState.SigningIn && current.step != AccountState.SigningIn.Step.IN_BROWSER) return
+            if (!starting.compareAndSet(false, true)) return
+            status.value = Connection("Preparing ChatGPT sign-in…", SignInPhase.STARTING)
             setup = scope.launch(Dispatchers.Main) {
                 try {
                     SignInService.start(activity)
                     val state = account.state.value
-                    if (state is AccountState.SignedOut && state.canRetry || state is AccountState.NeedsReconnecting && state.canRetry)
-                        account.retrySignIn()
-                    else account.signIn(activity.browser())
-                    requests.open()
+                    when {
+                        state is AccountState.SigningIn -> {
+                            account.reopenBrowser(activity.browser())
+                            status.value = connectionFor(account.state.value)
+                        }
+                        state is AccountState.SignedIn || state == AccountState.Checking ->
+                            status.value = connectionFor(state)
+                        else -> {
+                            requests.close()
+                            requests.open()
+                            if (state is AccountState.SignedOut && state.canRetry ||
+                                state is AccountState.NeedsReconnecting && state.canRetry) account.retrySignIn()
+                            else account.signIn(activity.browser())
+                        }
+                    }
                 } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    mutableMessage.value = "Unable to start sign-in. Return to Parallax and try again."
-                    SignInService.stop(app)
-                } finally { starting.set(false) }
+                    if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    val pending = account.state.value is AccountState.SigningIn
+                    status.value = Connection(
+                        if (error is android.content.ActivityNotFoundException) describe(AiProblem.NoBrowser)
+                        else "Unable to start sign-in. Try again or check your default browser.",
+                        if (pending) SignInPhase.BROWSER else SignInPhase.READY
+                    )
+                    if (!pending) SignInService.stop(app)
+                } finally {
+                    starting.set(false)
+                    if (account.state.value !is AccountState.SigningIn) SignInService.stop(app)
+                }
             }
+        }
+        fun cancelSignIn() {
+            if (account.state.value is AccountState.SignedIn) return
+            setup?.cancel()
+            account.cancelSignIn()
+            SignInService.stop(app)
         }
         fun disconnect() {
             requests.close()
-            mutableConnected.value = false
             setup?.cancel()
-            starting.set(false)
             account.signOut()
             SignInService.stop(app)
         }
@@ -106,22 +126,23 @@ class Account(context: Context) {
                 val result = withCancellableCall { cancelCall ->
                     val onCall: (Call) -> Unit = { call -> requests.onCall(ticket, call); cancelCall(call) }
                     account.session.withAccessToken { token ->
-                    requests.check(ticket)
-                    val offered = (account.state.value as? AccountState.SignedIn)?.models.orEmpty()
-                        .ifEmpty { provider.models(token, onCall) }
-                    val model = offered.firstOrNull()
-                        ?: throw AccountEntitlementDenied()
-                    requests.check(ticket)
-                    block(token, model, onCall)
-                } }
+                        requests.check(ticket)
+                        val offered = (account.state.value as? AccountState.SignedIn)?.models.orEmpty()
+                            .ifEmpty { provider.models(token, onCall) }
+                        val model = offered.firstOrNull() ?: throw AccountEntitlementDenied()
+                        requests.check(ticket)
+                        block(token, model, onCall)
+                    }
+                }
                 requests.check(ticket)
                 ensureActive()
                 result
             } catch (error: Exception) {
                 requests.check(ticket)
                 ensureActive()
-                mutableMessage.value = describe(aiProblemOf(error))
-                if (error is ReauthorizationRequired) mutableConnected.value = false
+                if (error is ReauthorizationRequired) account.requireReconnect()
+                status.update { it.copy(message = describe(aiProblemOf(error)),
+                    connected = it.connected && error !is ReauthorizationRequired) }
                 throw AiFailure.of(error)
             } finally { requests.end(ticket) }
         }
@@ -131,7 +152,25 @@ class Account(context: Context) {
         private fun shared(context: Context): Engine = instance ?: synchronized(this) {
             instance ?: Engine(context).also { instance = it }
         }
+        internal fun connectionFor(state: AccountState): Connection = when (state) {
+            AccountState.Checking -> Connection("Checking ChatGPT connection…", SignInPhase.STARTING)
+            is AccountState.SigningIn -> when (state.step) {
+                AccountState.SigningIn.Step.STARTING -> Connection("Opening your browser…", SignInPhase.STARTING)
+                AccountState.SigningIn.Step.IN_BROWSER -> Connection(
+                    "Waiting for approval. Finish signing in through your browser, then return to Parallax.",
+                    SignInPhase.BROWSER)
+                AccountState.SigningIn.Step.RETURN_TO_APP, AccountState.SigningIn.Step.FINISHING ->
+                    Connection("Finishing ChatGPT sign-in…", SignInPhase.FINISHING)
+            }
+            is AccountState.SignedIn -> Connection(state.problem?.let(::describe) ?: "Connected to ChatGPT", connected = true)
+            is AccountState.NeedsReconnecting -> Connection(state.problem?.let(::describe) ?: "Reconnect your ChatGPT account.",
+                if (state.canRetry) SignInPhase.RETRY else SignInPhase.READY)
+            is AccountState.SignedOut -> Connection(state.problem?.let(::describe) ?: "Sign in through your browser to use your subscription.",
+                if (state.canRetry) SignInPhase.RETRY else SignInPhase.READY)
+        }
+
         private fun describe(problem: AiProblem): String = when (problem) {
+            AiProblem.NoBrowser -> "No browser could open the sign-in page. Enable a web browser and try again."
             AiProblem.SignInDeclined -> "Sign-in ended. Connect again to start a fresh attempt."
             AiProblem.NeedsReconnecting -> "Reconnect your ChatGPT account."
             AiProblem.AllowanceUsedUp -> "ChatGPT usage limit reached. Try again later."

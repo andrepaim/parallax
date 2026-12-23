@@ -14,6 +14,7 @@ import java.util.concurrent.CancellationException
 sealed interface AiProblem {
     /** The sign-in did not happen: declined on OpenAI's page, cancelled in the app, or left until it expired. Start again. */
     data object SignInDeclined : AiProblem
+    data object NoBrowser : AiProblem
     /** The saved connection is gone or can no longer be used (revoked, expired, unreadable on this phone). Sign in again. */
     data object NeedsReconnecting : AiProblem
     /** The plan's allowance, or the cap the person set for Libretto, is used up for now ("Manage usage"). */
