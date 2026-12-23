@@ -39,7 +39,7 @@ class ReaderDeviceTest {
         ui.onNodeWithContentDescription("Reading options").performClick()
         val row = SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected) and hasClickAction()
         tap("Explain a passage")
-        text("Choose a passage").assertExists()
+        ui.onNodeWithText("Choose a passage").assertIsDisplayed()
         ui.onNode(row and hasText("The pilot will cost", substring = true)).performScrollTo().performClick()
         awaitText("Example explanation")
         tap("Done")
