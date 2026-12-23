@@ -1,0 +1,196 @@
+package dev.parallax.app
+
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dev.parallax.app.account.Account
+import dev.parallax.app.discovery.Discovery
+import dev.parallax.app.discovery.ArticleText
+import dev.parallax.app.ui.Parallax
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+
+internal fun sharedLink(text: String): String? =
+    Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE).find(text.take(16384))?.value
+        ?.trimEnd('.', ',', '!', ';', ':', ']', '…')?.let { link ->
+            if (link.count { it == ')' } > link.count { it == '(' }) link.removeSuffix(")") else link
+        }
+
+class MainActivity : ComponentActivity() {
+    private val reader by viewModels<ReaderModel>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) receive(intent)
+        setContent {
+            Box(Modifier.safeDrawingPadding()) {
+                Parallax(reader.state.collectAsStateWithLifecycle().value) { action ->
+                    when (action) {
+                        Action.Connect -> reader.account.connect(this@MainActivity)
+                        is Action.Browse -> browse(action.url)
+                        else -> reader.act(action)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            reader.act(Action.Home)
+            val link = sharedLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
+            reader.act(Action.Url(link.orEmpty()))
+            if (link == null) reader.fail("No article link found in the shared text. Paste a public URL.")
+        }
+    }
+
+    private fun browse(url: String) {
+        val uri = Uri.parse(url)
+        if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            reader.fail("Install a web browser to open the original article.")
+        }
+    }
+}
+
+class ReaderModel(app: Application) : AndroidViewModel(app) {
+    val account = Account(app)
+    val state = MutableStateFlow(State())
+    private val history = History(app)
+    private val storage = Mutex()
+    private val discovery = Discovery(account::search, account::complete)
+    private val questions = Questions(account::complete)
+    private var work: Job? = null
+
+    init {
+        viewModelScope.launch { account.connected.collect { connected -> state.update { it.copy(connected = connected) } } }
+        viewModelScope.launch { account.message.collect { message -> state.update { it.copy(accountMessage = message) } } }
+        updateHistory {}
+    }
+
+    fun fail(message: String) = state.update { it.copy(error = message) }
+
+    private fun updateHistory(change: History.() -> Unit) {
+        viewModelScope.launch {
+            storage.withLock {
+                try {
+                    val saved = withContext(Dispatchers.IO) { history.change(); history.all() }
+                    state.update { it.copy(history = saved) }
+                } catch (_: android.database.SQLException) {
+                    fail("Could not update local history. Check the space on this device.")
+                }
+            }
+        }
+    }
+
+    private fun open(story: Story?) {
+        work?.cancel()
+        state.update { it.copy(story = story, progress = "", error = "", answer = null) }
+    }
+
+    private fun runTask(progress: String, task: suspend () -> Unit) {
+        if (work?.isActive == true) return
+        state.update { it.copy(progress = progress, error = "") }
+        work = viewModelScope.launch {
+            try {
+                task()
+            } catch (_: TimeoutCancellationException) {
+                if (isActive) fail("This took too long. Check your connection and retry.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                val message = when {
+                    e is IOException && e.javaClass == IOException::class.java -> e.message
+                    e is IOException -> "Could not reach the publisher or ChatGPT. Check your connection and retry."
+                    e is dev.parallax.app.account.AiFailure -> account.message.value
+                    else -> null
+                }
+                fail(message?.takeIf { it.isNotBlank() } ?: "Could not complete this request. Please try again.")
+            } finally {
+                if (isActive) state.update { it.copy(progress = "") }
+            }
+        }
+    }
+
+    fun act(action: Action) {
+        val current = state.value
+        val story = current.story
+        when (action) {
+            Action.Connect, is Action.Browse -> error("Requires an activity")
+            is Action.Url -> state.update { it.copy(url = action.value.take(8192), error = "") }
+            Action.Home -> open(null)
+            is Action.Open -> open(action.story)
+            Action.Cancel -> {
+                work?.cancel()
+                state.update { it.copy(progress = "", error = "") }
+            }
+            Action.Disconnect -> {
+                act(Action.Cancel)
+                account.disconnect()
+            }
+            Action.Demo -> open(edition(getApplication<Application>().assets.open("edition.json").bufferedReader().use { it.readText() }))
+            is Action.Delete -> updateHistory { remove(action.story.seed.url) }
+            is Action.Paste, Action.Read -> runTask("Reading article…") {
+                val input = current.url.trim()
+                val article = withContext(Dispatchers.IO) {
+                    if (action is Action.Paste) ArticleText.pasted(input, action.headline, action.body)
+                    else discovery.read(input)
+                }
+                val loaded = storyForRead(article, state.value.history)
+                state.update { it.copy(story = loaded, answer = null, url = "") }
+                updateHistory { save(loaded) }
+            }
+            is Action.Compare -> {
+                if (story == null || story.demo) return
+                if (!current.connected) return fail("Connect ChatGPT to compare this story.")
+                runTask("Preparing comparison…") {
+                    val urls = if (action.extraUrls.isEmpty()) emptyList() else
+                        (action.extraUrls + story.sources.map { it.url }).distinct()
+                    val compared = withContext(Dispatchers.Default) {
+                        discovery.compare(story.seed, urls) { message ->
+                            if (isActive) state.update { it.copy(progress = message) }
+                        }
+                    }
+                    val result = if (compared.claims.isEmpty() && story.claims.isNotEmpty()) {
+                        story.copy(notes = listOf("Kept the last comparison.") + compared.notes)
+                    } else compared
+                    state.update { it.copy(story = result, answer = null) }
+                    updateHistory { save(result) }
+                }
+            }
+            is Action.Ask -> {
+                if (story == null) return
+                if (!story.demo && !current.connected) return fail("Connect ChatGPT before asking a question.")
+                runTask("Checking the passages…") {
+                    val result = withContext(Dispatchers.Default) { questions.ask(story, action.question) }
+                    state.update { it.copy(answer = result) }
+                }
+            }
+        }
+    }
+}

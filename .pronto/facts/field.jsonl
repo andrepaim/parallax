@@ -1,0 +1,2 @@
+{"entity":"Selection","name":"id","type":"string","cel":"this == 'current'"}
+{"entity":"Selection","name":"claim","type":"string","cel":"this in ['routes', 'cost', 'target']"}

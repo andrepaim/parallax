@@ -1,0 +1,9 @@
+# Android acceptance journeys
+
+1. Launch without an account. Explore the example, select cost, then ridership. The resolution must distinguish a ceiling from actual expense. Bay Daily must show no passage for the estimate. Ask about cost and see an excerpt.
+2. Share plain text containing one article URL. The link must be editable before a request. Share text without a link and look for an actionable error. A loopback address cannot be read.
+3. Read a public article while signed out. Look for the original headline and body. Compare must explain disclosure and require connection before sending text. Decline or cancel and keep the article.
+4. Restart. Open the saved article without refetching it. Remove it and confirm it stays removed after relaunch.
+5. Connect in the system browser, choose Compare and confirm. Look for real publishers, each excerpt present in the downloaded source, or an explicit explanation of insufficient coverage. A failed refresh must preserve the last comparison.
+6. Enter a related URL manually. Unreadable links must never produce invented excerpts. Select a claim, check the cited passage and open the original in a browser.
+7. Ask a question and confirm sending. Require traceable passages or an explicit abstention. Cancel an in-progress request or disconnect. No late result may replace a different article.

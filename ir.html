@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="pronto-ir-version" content="0.1.0"><meta name="pronto-source" content="brief.md">
+<meta name="pronto-brief-sha256" content="7879576dc130a1c0e870020210ca2cb8127c44ac4427ad79082f99d72c853ba4"><meta name="pronto-generated" content="2026-12-23T09:12:00Z">
+<meta name="pronto-compiler" content="Codex"><title>Parallax reader</title>
+<link rel="stylesheet" href=".pronto/ir/card.css"></head><body>
+<h1>One claim, several accounts</h1>
+<p>Open a story, select a claim, and check the source passages beside it. A selection is transient and cannot change the evidence. The fictional edition is shared between the Pronto reference reader and Android.</p>
+<section id="reader" data-kind="screen" data-route="/">
+<h2>Reader</h2>
+<p>The first comparison concerns routes. A tap changes the selected claim and reveals its corresponding passages. The number of outlets stays fixed even when one has no relevant excerpt.</p>
+<figure id="reader-populated" data-kind="state" data-of="reader" data-state="populated">
+<svg viewBox="0 0 320 136" width="320" height="136" role="img" aria-label="A claim selected in an article above three source passages">
+<rect x="1" y="1" width="318" height="134" stroke="currentColor" fill="none"/>
+<text x="12" y="24" font-size="16" fill="currentColor">Free Saturday bus rides</text>
+<path d="M12 35H306" stroke="currentColor"/>
+<text x="12" y="56" font-size="14" fill="currentColor">The pilot will cost $2 million.</text>
+<text x="12" y="82" font-size="12" fill="currentColor">Metro Ledger · $2 million</text>
+<text x="12" y="102" font-size="12" fill="currentColor">Bay Daily · capped spending</text>
+<text x="12" y="122" font-size="12" fill="currentColor">Council resolution · up to $2 million</text>
+</svg><figcaption>The spending ceiling qualifies the headline amount.</figcaption></figure>
+<script type="application/json" data-kind="paths" data-of="reader">{"compare":{"states":["populated","populated"],"accepts":["accept-compare"]}}</script>
+</section>
+<p id="test-compare" data-kind="test" data-accepts="accept-compare">The reader walk in tests/walk.cjs selects cost, ridership and routes. Check for the spending ceiling, missing estimate, ridership target and restored express exception. Every selection must leave a single pressed button and three visible outlets.</p>
+<h2>Native journeys</h2><p>Share a public link, read the preview and choose whether to connect. Compare only after disclosure. A blocked publisher yields a visible failure or limited coverage and a way to add URLs. Reopen the saved article after restart, inspect passages, ask a question or remove the article. <a href="android/acceptance.md">Device checks</a></p>
+<h2>Android boundary</h2><p>Android alone handles shares, the account, remote fetches and on-device history. Reading is distinct from sending content. Explicit comparison passes the seed to subscription search, filters candidate sources, asks for sentence indices and rejects invented references. Ask uses the stored passages. A cancelled operation cannot replace another story. Failure leaves the article available for another attempt. Credentials stay in this app. Neither the reader nor the app needs a Parallax server.</p>
+<p id="decision-escape-hatches" data-kind="decision">The portable comparison has no hatches. The native adapter isolates external effects and owns device history, outside the browser replay boundary.</p>
+<script type="module" src=".pronto/ir/cards.js"></script></body></html>

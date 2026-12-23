@@ -1,0 +1,17 @@
+{
+  "0xae6951f629ab9f4a": {
+    "name": "selection",
+    "fields": {
+      "1": {
+        "name": "id",
+        "type": "string",
+        "retired": false
+      },
+      "2": {
+        "name": "claim",
+        "type": "string",
+        "retired": false
+      }
+    }
+  }
+}

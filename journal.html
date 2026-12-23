@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallax journal</title>
+<style>
+body{max-width:950px;margin:auto;padding:2rem 5%;color:#1b2635;background:#fffef9;font:17px/1.55 system-ui,sans-serif}
+h1,h2,h3{font-family:Georgia,serif;line-height:1.15}h1{font-size:3rem}h2{font-size:2rem}header{border-bottom:2px solid}
+a{color:#2448a4}figure{margin:0}figcaption{font-size:.9em;color:#505d6e}img{max-width:100%;border:1px solid #d6dbe3}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}li{margin-bottom:.6rem}
+@media(max-width:550px){.pair{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>Parallax</h1><p>Read a story and compare the wording of its claims with other reporting on the same event. <a href="#first-reader">First reader</a> · <a href="brief.html">Product brief</a></p></header>
+<article id="first-reader">
+<h2>One article, several accounts</h2>
+<time datetime="2026-12-23">23 December 2026</time>
+<p>The first Android alpha takes a pasted or shared URL into a local reader. The offline example lets a reader check whether a council committed to spend $2 million or merely authorized spending up to that amount.</p>
+<div class="pair">
+<figure><img src="journal/2026-12-23-home.png" alt="Android home screen with the article field and Explore button"><figcaption>Before opening the example, the history is empty.</figcaption></figure>
+<figure><img src="journal/2026-12-23-claim.png" alt="The cost claim selected in the Android example and three source passages"><figcaption>After selecting cost, the resolution gives a ceiling. The article reports a prediction.</figcaption></figure>
+</div>
+<h3>Portable reader</h3>
+<p>The Pronto reference shares a typed edition with Android. The browser walk selected routes, cost, ridership and routes again at 390, 768, 1280 and 1440 pixels. One button stayed selected and one panel showed three outlets. The estimate was missing from Bay Daily. Returning to routes restored the exception for express buses. No viewport overflowed horizontally.</p>
+<div class="pair">
+<figure><img src="journal/2026-12-23-phone.png" alt="Narrow reader with the three outlets below the selected cost statement"><figcaption>At 390 pixels the passages follow the claims.</figcaption></figure>
+<figure><a href="journal/2026-12-23-desktop.png"><img src="journal/2026-12-23-desktop.png" alt="Wide reader with claims at left and the evidence at right"></a><figcaption>The wide layout leaves both columns visible.</figcaption></figure>
+</div>
+<h3>Checks and limits</h3>
+<ul>
+<li>Pronto setup and doctor succeeded. Generate, lint, build, test, integrate@host, launch@host and the four-width Chromium walk each exited 0. WSL lacked Docker integration, so the host route ran the integration suite. Adjusting the line height resolved the initial baseline warnings. The final visual check reported zero critical or advisory findings.</li>
+<li>Android debug assembly, 78 JVM tests, lint and test APK assembly passed. Lint left 15 warnings. With Espresso 3.7.0 all five device tests passed on API 35 and API 36, including consent and source navigation checks. The debug APK signature verified.</li>
+<li>A real G1 link opened via an Android share intent while signed out. Declining the comparison kept the story. After restarting, the saved story reopened. Cancelling removal preserved it and confirming removal left zero saved stories after another restart.</li>
+<li>All 30 live discovery searches ran through DistillPod. Of 30 selected stories, 22 had at least three other readable publishers after review. In a separate JVM replay with the app reader, 15 retained access to the original and three accepted links. Nine Folha originals triggered restricted-access handling. The reader now accepts a labeled pasted copy. The separate Parallax browser authorization window expired. Comparison and Ask used fixtures during app verification. A live signed-in comparison still needs verification.</li>
+</ul>
+<h3>Review record</h3>
+<p>The earlier editorial mockup guided the visual choices. Codex led the Pronto squad workflow. The product review led to clearer consent and native journeys. Architecture review identified cancellation and query bounds. Engineering review found short quotes disappearing and saved comparisons being overwritten on updated stories. Regression checks cover those changes. QA passed the four-width walk and flagged a missing test link. The design and the generated program now cite accept-compare through test-compare. Pronto derives controls for form inputs. The three selection buttons use the selectClaim handler and a tab-local write.</p>
+<p>Astra handled architecture and the account and discovery work. The available GPT-6.1 Terra model covered the interface and product, engineering and QA seats in place of the requested Terra variant. All four squad seats participated. The local Pronto skill, CUE, Sayt, Chromium and Android emulator supplied the design and verification tools.</p>
+</article></body></html>

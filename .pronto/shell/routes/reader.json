@@ -1,0 +1,21 @@
+{
+  "path": "/",
+  "screen": "reader",
+  "offlineReads": "local",
+  "nav": {
+    "label": "Reader"
+  },
+  "files": {
+    "adapters": [],
+    "handlers": [
+      "shell/handlers/selectClaim.js"
+    ],
+    "shared": [],
+    "html": "shell/screens/reader.html",
+    "css": "shell/screens/reader.css"
+  },
+  "ssr": "spa",
+  "states": [
+    "populated"
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "this == 'current'": {"expr":{"callExpr":{"function":"_==_","args":[{"identExpr":{"name":"this"}},{"constExpr":{"stringValue":"current"}}]}}},
+  "this in ['routes', 'cost', 'target']": {"expr":{"callExpr":{"function":"@in","args":[{"identExpr":{"name":"this"}},{"listExpr":{"elements":[{"constExpr":{"stringValue":"routes"}},{"constExpr":{"stringValue":"cost"}},{"constExpr":{"stringValue":"target"}}]}}]}}}
+}

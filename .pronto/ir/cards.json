@@ -1,0 +1,8 @@
+{
+  "cards": {},
+  "neighbourhoods": {
+    "reader": "<figure class=\"pronto-neighbourhood\" aria-label=\"Reader entity neighbourhood\"><div class=\"neighbourhood-canvas\" role=\"region\" tabindex=\"0\" aria-label=\"Reader entity diagram\"><img src=\".pronto/ir/neighbourhood-reader.svg\" width=\"189\" height=\"106\" alt=\"Reader entity diagram\"></div><figcaption><b>entities:</b> <span>Selection</span></figcaption></figure>"
+  },
+  "appNeighbourhood": "<details class=\"pronto-neighbourhood app-neighbourhood\"><summary>App entity neighbourhood · 1 entities</summary><div class=\"neighbourhood-canvas\" role=\"region\" tabindex=\"0\" aria-label=\"App entity diagram\"><img src=\".pronto/ir/neighbourhood-app.svg\" width=\"189\" height=\"106\" alt=\"App entity diagram\"></div><p><b>entities:</b> <span>Selection</span></p></details>",
+  "mermaids": []
+}

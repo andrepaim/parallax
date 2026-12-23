@@ -1,0 +1,75 @@
+package dev.parallax.app.discovery
+
+import dev.parallax.app.Article
+import org.jsoup.Jsoup
+import java.io.IOException
+import java.text.BreakIterator
+import java.util.Locale
+
+internal object ArticleText {
+    private val spaces = Regex("\\s+")
+    private val blocked = Regex("subscribe to (continue|keep) reading|subscription (is )?required|sign in to (continue|keep) reading|assine para (continuar|ler)|exclusivo para assinantes", RegexOption.IGNORE_CASE)
+
+    fun extract(url: String, html: String): Article {
+        val document = Jsoup.parse(html, url)
+        val paid = document.select("script[type=application/ld+json]").any {
+            Regex("\"isAccessibleForFree\"\\s*:\\s*(false|\"false\")", RegexOption.IGNORE_CASE).containsMatchIn(it.data())
+        }
+        if (paid || blocked.containsMatchIn(document.body().text()))
+            throw IOException("This article requires a subscription or sign-in. Open it at the publisher.")
+        val title = document.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
+            ?: document.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() } ?: document.title()
+        val date = document.selectFirst("meta[property=article:published_time], meta[name=date], meta[itemprop=datePublished]")?.attr("content")
+            ?: document.selectFirst("time[datetime]")?.attr("datetime") ?: ""
+        document.select("script, style, noscript, nav, header, footer, aside, form, iframe, button, svg, [hidden], [aria-hidden=true], [role=navigation], [style*=display:none], [style*=display: none]").remove()
+        val containers = document.select("[itemprop=articleBody], article, main, [role=main], .article-body, .story-body, .content-text")
+        val candidates = containers.ifEmpty { listOf(document.body()) }
+        val paragraphs = candidates.map { container ->
+            container.select("p").filterNot { p -> p.selectFirst("a")?.text() == p.text() }.map { it.text().replace(spaces, " ").trim() }
+                .filter { it.isNotBlank() }.distinct()
+        }.maxByOrNull { parts -> parts.sumOf { it.length } } ?: emptyList()
+        if (title.isBlank() || paragraphs.sumOf { it.length } < 240)
+            throw IOException("Not enough readable article text. This page may need JavaScript or publisher access.")
+        val sentences = paragraphs.flatMap(::sentences).take(160).takeWhileBudget(24_000)
+        if (sentences.size < 3) throw IOException("Not enough article sentences to compare.")
+        return Article(PublicWeb.cleanUrl(url).toString(), title.take(500), PublicWeb.publisher(url), date.take(40), sentences)
+    }
+
+    fun pasted(url: String, headline: String, body: String): Article {
+        val link = PublicWeb.cleanUrl(url).toString()
+        val parts = body.take(24_000).lineSequence().map { it.replace(spaces, " ").trim() }
+            .filter(String::isNotEmpty).flatMap { sentences(it) }.take(160).toList()
+        if (headline.isBlank() || parts.size < 3 || parts.sumOf { it.length } < 240)
+            throw IOException("Include a headline and at least three sentences totaling 240 characters.")
+        return Article(link, headline.trim().take(500), PublicWeb.publisher(link), "", parts, pasted = true)
+    }
+
+    private fun sentences(text: String): List<String> {
+        val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
+        iterator.setText(text)
+        val result = mutableListOf<String>()
+        var start = iterator.first()
+        var end = iterator.next()
+        while (end != BreakIterator.DONE) {
+            val sentence = text.substring(start, end).trim()
+            if (sentence.isNotEmpty()) result.add(sentence)
+            start = end
+            end = iterator.next()
+        }
+        return result
+    }
+
+    fun reprint(first: Article, second: Article): Boolean {
+        fun shingles(article: Article): Set<String> = article.sentences.joinToString(" ").lowercase()
+            .split(Regex("[^\\p{L}\\p{N}]+" )).filter { it.isNotEmpty() }.windowed(5).map { it.joinToString(" ") }.toSet()
+        val a = shingles(first)
+        val b = shingles(second)
+        if (a.isEmpty() || b.isEmpty()) return false
+        return a.intersect(b).size.toDouble() / minOf(a.size, b.size) > 0.72
+    }
+}
+
+internal fun List<String>.takeWhileBudget(budget: Int): List<String> {
+    var size = 0
+    return takeWhile { size += it.length; size <= budget }
+}

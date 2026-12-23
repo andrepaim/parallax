@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "kind": "screen",
+      "name": "reader",
+      "path": ".pronto/shell/routes/reader.json"
+    }
+  ]
+}

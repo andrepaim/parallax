@@ -1,0 +1,2 @@
+{"cel":"this == 'current'"}
+{"cel":"this in ['routes', 'cost', 'target']"}
