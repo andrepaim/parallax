@@ -76,7 +76,7 @@ With Playwright Core and Chromium installed, run `node tests/walk.cjs http://loc
 
 ## Android prereleases
 
-The [Android release workflow](.github/workflows/android-release.yml) publishes signed alpha APKs to this private repository. Android tags start with `android-v`. A plain `v` tag triggers the separate Pronto Pages workflow.
+The [Android release workflow](.github/workflows/android-release.yml) publishes signed alpha APKs to [GitHub Releases](https://github.com/andrepaim/parallax/releases). Android tags start with `android-v`. A plain `v` tag triggers the separate Pronto Pages workflow.
 
 1. Set a higher `parallaxVersionCode` and a new `parallaxVersionName` in [android/gradle.properties](android/gradle.properties). Write notes in `docs/releases/<version>.md`. Commit and push the changes to main.
 2. Tag the main commit using the version in those properties. This command starts publication.
