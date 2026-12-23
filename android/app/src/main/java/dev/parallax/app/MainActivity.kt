@@ -85,6 +85,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val explainer = Explainer(account::complete)
     private val questions = Questions(account::complete)
     private var work: Job? = null
+    private var searching: Job? = null
 
     init {
         viewModelScope.launch {
@@ -102,14 +103,14 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             storage.withLock {
                 try {
-                    val (saved, versions) = withContext(Dispatchers.IO) {
+                    val (saved, versions, library) = withContext(Dispatchers.IO) {
                         history.change()
-                        history.all() to loadVersionsFor?.let { history.previous(it) }
+                        Triple(history.all(), loadVersionsFor?.let { history.previous(it) }, history.library())
                     }
                     state.update {
                         if (versions != null && it.story?.seed?.url == loadVersionsFor)
-                            it.copy(history = saved, previousVersions = versions)
-                        else it.copy(history = saved)
+                            it.copy(history = saved, previousVersions = versions, library = library)
+                        else it.copy(history = saved, library = library)
                     }
                 } catch (_: android.database.SQLException) {
                     fail("Could not update local history. Check the space on this device.")
@@ -118,9 +119,50 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun organize(edit: LibraryEdit) {
+        viewModelScope.launch {
+            storage.withLock {
+                try {
+                    val library = withContext(Dispatchers.IO) {
+                        history.organize(edit)
+                        history.library()
+                    }
+                    state.update { it.copy(library = library) }
+                } catch (_: android.database.SQLException) {
+                    fail("Could not save your library. Check the space on this device.")
+                }
+            }
+        }
+    }
+
+    private fun search(query: LibraryQuery?) {
+        searching?.cancel()
+        state.update { it.copy(search = null) }
+        if (query == null || query.dateError() != null) return
+        searching = viewModelScope.launch {
+            delay(220)
+            try {
+                val results = storage.withLock {
+                    val current = state.value
+                    withContext(Dispatchers.IO) { history.searchLibrary(query, current.history, current.library) }
+                }
+                ensureActive()
+                state.update { it.copy(search = results) }
+            } catch (_: android.database.SQLException) {
+                fail("Could not search the saved articles.")
+            }
+        }
+    }
+
+    private fun saveDocumentChange(result: Story, message: String) {
+        state.update { it.copy(story = result, answer = null, documentMessage = message, documentTarget = null) }
+        updateHistory { save(result) }
+    }
+
     private fun open(story: Story?, versions: List<Story> = emptyList()) {
         work?.cancel()
-        state.update { it.copy(story = story, previousVersions = versions, checkMessage = "", documentMessage = "",
+        searching?.cancel()
+        state.update { it.copy(story = story, previousVersions = versions, collectionAnswer = null, search = null, checkMessage = "", documentMessage = "",
             progress = "", error = "", answer = null, explanation = null, lookup = null, background = null) }
         if (story != null && !story.demo) {
             viewModelScope.launch {
@@ -181,6 +223,67 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         when (action) {
             Action.Connect, is Action.Browse -> error("Requires an activity")
             is Action.Url -> state.update { it.copy(url = action.value.take(8192), error = "") }
+            is Action.Organize -> organize(action.edit)
+            is Action.SearchLibrary -> search(action.query)
+            Action.CloseCollectionAsk -> {
+                if (story == null && current.progress == "Checking the collection…") work?.cancel()
+                state.update { it.copy(collectionAnswer = null, progress = "", error = "") }
+            }
+            is Action.AskCollection -> {
+                if (story != null || action.stories.isEmpty() || !current.history.containsAll(action.stories)) return
+                if (!current.connected) return fail("Connect ChatGPT before asking a question.")
+                runTask("Checking the collection…") {
+                    state.update { it.copy(collectionAnswer = null) }
+                    val reply = withContext(Dispatchers.Default) {
+                        askCollection(action.stories, action.question, account::complete)
+                    }
+                    currentCoroutineContext().ensureActive()
+                    state.update { it.copy(collectionAnswer = reply) }
+                }
+            }
+            is Action.ImportPdf -> {
+                if (story == null || story.demo || story.seed.restricted) return
+                if (action.uri.scheme != "content") return fail("Choose a PDF with the document picker.")
+                if (story.documents?.records.orEmpty().count { it.kind == RecordKind.IMPORTED_PDF } >= maxImportedPdfs)
+                    return fail("Remove an imported PDF before adding another. You can keep six per story.")
+                runTask("Reading PDF on this device…") {
+                    state.update { it.copy(documentMessage = "") }
+                    val record = withContext(Dispatchers.IO) { importPdf(getApplication(), action.uri) }
+                    if (state.value.story !== story) return@runTask
+                    if (story.documents?.records.orEmpty().any { it.article.reportId() == record.article.reportId() })
+                        return@runTask fail("This PDF is already saved with this story.")
+                    val result = story.addDocuments(DocumentResearch(listOf(record), emptyList()))
+                    val tooLarge = withContext(Dispatchers.Default) { encodeStory(result).toByteArray().size > 1_450_000 }
+                    if (tooLarge) return@runTask fail("This story has too much saved material. Remove a PDF and retry.")
+                    saveDocumentChange(result, "PDF imported. Review the text before comparing.")
+                }
+            }
+            is Action.ComparePdf -> {
+                if (story == null || story.demo || story.seed.restricted || action.record.kind != RecordKind.IMPORTED_PDF ||
+                    action.record !in story.documents?.records.orEmpty()) return
+                if (!current.connected) return fail("Connect ChatGPT before comparing a PDF.")
+                runTask("Comparing the imported PDF…") {
+                    state.update { it.copy(documentMessage = "") }
+                    val record = withContext(Dispatchers.IO) { comparePdf(story, action.record, account::complete) }
+                    if (state.value.story !== story) return@runTask
+                    if (record.matches.isEmpty()) {
+                        state.update { it.copy(documentMessage = "No matching passages were found. Earlier matches are unchanged.") }
+                    } else {
+                        val docs = requireNotNull(story.documents)
+                        saveDocumentChange(story.copy(documents = docs.copy(records = docs.records.map {
+                            if (it == action.record) record else it
+                        })), "Compared the PDF. Check the cited pages.")
+                    }
+                }
+            }
+            is Action.RemovePdf -> {
+                val docs = story?.documents ?: return
+                if (story.demo || current.progress.isNotBlank() || action.record.kind != RecordKind.IMPORTED_PDF ||
+                    action.record !in docs.records) return
+                val remaining = docs.copy(records = docs.records - action.record)
+                saveDocumentChange(story.copy(documents = remaining.takeIf { it.records.isNotEmpty() || it.leads.isNotEmpty() }),
+                    "PDF removed from this version.")
+            }
             Action.Home -> open(null)
             is Action.Open -> open(action.story)
             Action.Cancel -> {
@@ -224,7 +327,20 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     if (state.value.story === story) saveUpdate(updated)
                 }
             }
-            is Action.Delete -> updateHistory { remove(action.story.seed.url) }
+            is Action.Delete -> {
+                search(null)
+                updateHistory { remove(action.story.seed.url) }
+            }
+            is Action.PastePost -> {
+                if (story == null || story.seed.postAuthor == null || !story.seed.restricted ||
+                    action.text.isBlank() || current.progress.isNotBlank()) return
+                val text = action.text.trim().take(24_000)
+                val passages = ArticleText.sentences(text)
+                if (passages.size > 500) return fail("Paste up to 500 sentences from this post.")
+                val copy = story.seed.copy(title = text.take(120), sentences = passages,
+                    restricted = false, pasted = true, description = null)
+                saveUpdate(recordRead(story, copy, System.currentTimeMillis()))
+            }
             is Action.Paste, Action.Read -> runTask("Reading article…") {
                 val input = current.url.trim()
                 val article = withContext(Dispatchers.IO) {

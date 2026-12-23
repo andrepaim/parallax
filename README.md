@@ -46,7 +46,7 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.8.1-alpha.1.md) for recent changes.
+Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.9.0-alpha.1.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
@@ -90,6 +90,18 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 - **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
 - **Read around restrictions.** If an article is unavailable, open it at its publisher or choose **Find accessible coverage** in Compare. Parallax cannot use your publisher login and does not infer what the unavailable article says.
 - **Adjust the page.** Tap **Aa** to change text size. Open Settings from Home or **Reading options** to save text size and explanation defaults. The reading history and comparisons stay on your phone.
+
+### Paste a link from X
+
+Paste an `x.com/handle/status/…` or `twitter.com/handle/status/…` link into Home and tap the arrow. You can also share the link to Parallax from Android. Parallax asks X for the publicly embeddable text of that post. It shows the handle and available date, skips media and threads, and never signs in to X. If public text is unavailable, choose **Paste post text** to save a permitted copy marked unverified.
+
+### Build a research library
+
+- Open **Research library → New collection** and choose **Manage articles** to add saved reporting. Related stories are suggested from shared words and tags on the device. Use **Reading options → Organize article** to bookmark, add comma-separated tags or assign an article to several collections. Longer articles resume at the saved scroll percentage.
+- **Search saved articles** includes claims, reporting, publisher research, documents and earlier versions. Open a result to see the surrounding passage. Filter by collection, evidence, publisher, publication date or estimated English or Portuguese language. Search works offline.
+- Choose **Ask across stories** inside a collection. Review the question, model and selected passages before sending. Inspect the saved quotations and dates for each answer. A large collection may only fit in part.
+- Choose **Primary sources → Import PDF** in a saved story. Parallax uses Android’s picker to read up to six unencrypted text PDFs per story, each up to 10 MiB and 100 pages. It retains up to 500 passages and 32,000 characters with physical page numbers per file. Image scans need OCR elsewhere. Imported material has unverified provenance. Use **Compare PDF with story** to review the request before sending.
+- Open **Research brief** in Reading options or a collection. Preview in English or Portuguese and export as PDF or Markdown. Choose **Share file** to pick a compatible Android app such as WhatsApp. Review sensitive excerpts first. Exported copies are separate from your library.
 
 ### Follow a developing story
 
@@ -137,7 +149,7 @@ The app checks that references point to saved passages and that highlighted word
 
 Open the fictional sample to try these tools offline. In **Compare → Primary sources**, tap the council’s spending limit and check how it qualifies the $2 million claim. On the **Source map**, tap the line between The Harbor Post and Metro Ledger to inspect both the citation and the ownership disclosures.
 
-- **Primary sources** searches for legislation, decisions, official records, research, filings, statements and interviews. Tap a match for the original claim, surrounding passage and evidence of origin. **Ask → Current story** includes saved records. Up to eight records and eight unverified links are retained per copy. PDFs and other unreadable results can appear as leads only.
+- **Primary sources** searches for legislation, decisions, official records, research, filings, statements and interviews. Tap a match for the original claim, surrounding passage and evidence of origin. **Ask → Current story** includes saved records. Up to eight records and eight unverified links are retained per copy. Web PDFs and other unreadable results appear as leads. Import a local text PDF separately to read or compare its contents.
 - In **Article**, tap an evidence label, or choose **Compare → Evidence quality**. Inspect direct quotations, anonymous sourcing, secondary reporting, distinct firsthand accounts and missing support. Repeated claims can trace back to the same source.
 - **Overview → Publisher profiles** researches a publisher domain. Tap an owner, parent, funding source, related outlet, country, language or policy to read the saved passage. Unsubstantiated details stay unknown. Research again to refresh the profile for this copy.
 - **Compare → Source map** connects publishers by citations, matching owner disclosures, agency credits and shared wording. Choose a node or line, or use the text list below the diagram. Matching wording alone cannot establish copying.
@@ -159,13 +171,14 @@ The offline sample needs no account. AI explanations, entity matches and compari
 
 ## Your data
 
-Parallax does not operate its own server. A private SQLite database on your device holds your followed stories and 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons, Perspectives, primary sources, unverified links and publisher findings. Unfollowing returns a story to recent articles. Removing a story deletes every retained version. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
+Parallax does not operate its own server. A private SQLite database on your device holds your collections, bookmarks, tags, reading progress, followed and organized stories, stories with imported PDFs and the 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons, Perspectives, primary sources, unverified links and publisher findings. Removing every reason to retain a story returns it to recent articles. Removing a story deletes every retained version. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
 
 | Service | When Parallax connects |
 | --- | --- |
 | GitHub | When you choose **Check for updates**, Parallax requests the public release list. Version comparison happens on your device. No articles or account tokens are sent. |
 | Publishers and public sites | To retrieve an article, candidate coverage, public record or profile source. The reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
-| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Checking developments can repeat search, comparison and Perspectives requests. Primary source research sends the headline, date and up to 12 original sentences or one selected claim, then titles, domains, dates and excerpts of up to 6,000 characters per candidate from up to eight pages. Publisher research sends a domain and similar metadata with up to 4,000 characters per page from up to six pages. Current-story questions can include matched document excerpts. Asking across time sends the question, bounded excerpts, publisher names and dates from up to six versions. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
+| X | Opening a post requests its public embed from publish.x.com using the status link without tracking parameters. |
+| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Checking developments can repeat search, comparison and Perspectives requests. Primary source research sends the headline, date and up to 12 original sentences or one selected claim, then titles, domains, dates and excerpts of up to 6,000 characters per candidate from up to eight pages. Publisher research sends a domain and similar metadata with up to 4,000 characters per page from up to six pages. Questions can include matched document excerpts, including imported PDF text. A PDF comparison sends story claims and numbered excerpts. Collection questions send the question and a previewed selection of passages and source details. Asking across time sends the question, bounded excerpts, publisher names and dates from up to six versions. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
 
 Pasted copies use only their hostname as the URL reference. Restricted originals share only available metadata for discovery, not the missing body. The app requests no response storage. Refreshing the model list sends no article text. Sign-in uses browser authorization, a temporary loopback callback and Android Keystore-protected session storage. **Account → Disconnect** clears the connection and preserves reading history. Provider access and availability depend on your account; verify applicable provider requirements before distributing the integration.
 
@@ -198,7 +211,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.8.1-alpha.1.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.9.0-alpha.1.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>
@@ -258,5 +271,7 @@ The release package is `dev.parallax.app`. Current debug builds install separate
 ## License and credits
 
 Parallax is licensed under the [GNU General Public License v3.0 only](LICENSE). Its ChatGPT account integration adapts work from [DistillPod](https://github.com/andrepaim/distillpod) and [Libretto](https://github.com/andrepaim/libretto). See the [source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) and [bundled Inter and Newsreader font licenses](android/app/src/main/assets/licenses/).
+
+PDF text extraction uses [PdfBox-Android](https://github.com/TomRoush/PdfBox-Android) under the Apache License 2.0.
 
 Parallax is an independent project, not affiliated with or endorsed by OpenAI or any news publisher. ChatGPT is a trademark of OpenAI. The sample news story is fictional.

@@ -37,6 +37,7 @@ import dev.parallax.app.Action
 import dev.parallax.app.R
 import dev.parallax.app.State
 import dev.parallax.app.Story
+import dev.parallax.app.ReadingMark
 import dev.parallax.app.formatSavedAt
 import dev.parallax.app.account.SignInPhase
 
@@ -44,6 +45,8 @@ import dev.parallax.app.account.SignInPhase
 fun Parallax(state: State, act: (Action) -> Unit) {
     ParallaxTheme {
         val p = LocalPalette.current
+        var library by rememberSaveable { mutableStateOf(false) }
+        var search by rememberSaveable { mutableStateOf(false) }
         var account by rememberSaveable { mutableStateOf(false) }
         val openAccount = { account = true }
         var settings by rememberSaveable(state.story?.seed?.url, state.url) { mutableStateOf(false) }
@@ -58,8 +61,18 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                 if (settings) {
                     SettingsPage(state, act, openAccount) { settings = false }
                 } else previous.SaveableStateProvider("reading") {
-                    if (state.story == null) Home(state, act, openAccount, openSettings)
-                    else key(state.story.seed.url) { Reader(state, act, openAccount, openSettings) }
+                    val pages = rememberSaveableStateHolder()
+                    when {
+                        state.story != null -> key(state.story.seed.url) { Reader(state, act, openAccount, openSettings) }
+                        search -> pages.SaveableStateProvider("search") {
+                            BackHandler { search = false }
+                            LibrarySearchPage(state, null, act) { search = false }
+                        }
+                        library -> pages.SaveableStateProvider("library") {
+                            LibraryPage(state, act, openAccount) { library = false }
+                        }
+                        else -> Home(state, act, openAccount, openSettings, { library = true }, { search = true })
+                    }
                 }
             }
         }
@@ -98,7 +111,8 @@ private fun HomeBar(state: State, openAccount: () -> Unit, openSettings: () -> U
 }
 
 @Composable
-private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, openSettings: () -> Unit) {
+private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, openSettings: () -> Unit,
+    library: () -> Unit, search: () -> Unit) {
     var paste by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = state.progress.isNotBlank()
@@ -120,6 +134,14 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 Link("Paste article text", { focus.clearFocus(); paste = true })
             }
             if (state.error.isNotEmpty() && !paste) ErrorMessage(state.error)
+            if (!busy) {
+                Rule()
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Link("Research library", library)
+                    Link("Search saved articles", search)
+                }
+                Rule()
+            }
             if (state.history.isEmpty()) {
                 SampleStory { act(Action.Demo) }
                 Spacer(Modifier.height(12.dp))
@@ -129,7 +151,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 SectionTitle("Following", Modifier.padding(top = 14.dp, bottom = 6.dp))
                 Body("Open Story evolution to check for developments.")
                 following.forEach { story ->
-                    HistoryRow(story, { act(Action.Open(story)) }, { removing = story.seed.url })
+                    HistoryRow(story, { act(Action.Open(story)) }, { removing = story.seed.url }, state.library[story.seed.url])
                 }
             }
             FlowRow(
@@ -142,7 +164,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
             if (following.size == state.history.size) Body("Articles you open will appear here.")
             if (state.history.isNotEmpty()) {
                 state.history.filterNot { it.followed }.forEach { story ->
-                    HistoryRow(story, { act(Action.Open(story)) }, { removing = story.seed.url })
+                    HistoryRow(story, { act(Action.Open(story)) }, { removing = story.seed.url }, state.library[story.seed.url])
                 }
                 Spacer(Modifier.height(12.dp))
                 SampleStory { act(Action.Demo) }
@@ -154,7 +176,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
         ParallaxSheet("On this device", "Remove from history?", { removing = null }) {
             Snippet(story.seed.title.ifBlank { story.seed.publisher })
             Spacer(Modifier.height(12.dp))
-            Body("This removes the article, all saved versions and comparisons from this device.")
+            Body("This removes the article, all versions, comparisons, imported documents and library entries from this device.")
             Spacer(Modifier.height(16.dp))
             Primary("Remove", { removing = null; act(Action.Delete(story)) }, Modifier.fillMaxWidth())
             Link("Cancel", { removing = null }, Modifier.fillMaxWidth())
@@ -179,7 +201,7 @@ private fun LinkField(url: String, change: (String) -> Unit, busy: Boolean, read
             keyboardActions = KeyboardActions(onGo = { if (enabled) read() })
         ) { input ->
             Box(contentAlignment = Alignment.CenterStart) {
-                if (url.isEmpty()) Body("Paste a link")
+                if (url.isEmpty()) Body("Paste an article or X link")
                 input()
             }
         }
@@ -198,7 +220,7 @@ private val tiles = listOf(
 )
 
 @Composable
-private fun HistoryRow(story: Story, open: () -> Unit, options: () -> Unit) {
+internal fun HistoryRow(story: Story, open: () -> Unit, options: () -> Unit, mark: ReadingMark) {
     val seed = story.seed
     val publisher = seed.publisher.ifBlank { "Article" }
     val label = when {
@@ -222,6 +244,9 @@ private fun HistoryRow(story: Story, open: () -> Unit, options: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label, style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.detail)
                 Snippet(title)
+                val notes = listOfNotNull("Bookmarked".takeIf { mark.bookmarked },
+                    "${mark.percent}% read".takeIf { mark.percent > 0 }, mark.tags.takeIf { it.isNotEmpty() }?.joinToString { "#$it" })
+                if (notes.isNotEmpty()) Eyebrow(notes.joinToString(" · "))
                 if (story.followed) {
                     if (story.unread) Text("Unread changes", color = LocalPalette.current.blue,
                         style = MaterialTheme.typography.labelLarge)
@@ -325,5 +350,19 @@ private fun AccountSheet(state: State, act: (Action) -> Unit, close: () -> Unit)
                 Link("Cancel sign-in", { act(Action.CancelSignIn) }, Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+@Composable
+internal fun PostPasteSheet(state: State, act: (Action) -> Unit, close: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val busy = state.progress.isNotBlank()
+    ParallaxSheet("X post", "Paste post text", { if (busy) act(Action.Cancel); close() }) {
+        Body("Only paste text you have permission to use. Parallax labels this copy as unverified and saves it on this device.")
+        OutlinedTextField(text, { text = it.take(24_000) }, Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            label = { Text("Post text") }, minLines = 3, maxLines = 7)
+        ReaderError(state.error)
+        if (busy) ReadingProgress(state.progress) { act(Action.Cancel) }
+        else Primary("Read post", { act(Action.PastePost(text)); close() }, Modifier.fillMaxWidth(), text.isNotBlank())
     }
 }

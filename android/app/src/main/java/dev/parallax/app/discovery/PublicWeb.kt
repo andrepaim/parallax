@@ -19,7 +19,7 @@ internal object PublicWeb {
 
     private const val MAX_BYTES = 2 * 1024 * 1024
     private val tracking = setOf("fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "_ga", "_gl")
-    private val client = OkHttpClient.Builder()
+    internal val client = OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY)
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> = Dns.SYSTEM.lookup(hostname).also { addresses ->

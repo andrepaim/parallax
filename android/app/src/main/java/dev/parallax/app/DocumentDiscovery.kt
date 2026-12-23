@@ -46,7 +46,7 @@ internal suspend fun findDocuments(
         ensureActive()
         if (result == null || result.restricted) {
             val reason = when {
-                url.pathSegments.last().endsWith(".pdf", ignoreCase = true) -> "PDF file. Only readable web pages can be assessed."
+                url.pathSegments.last().endsWith(".pdf", ignoreCase = true) -> "PDF file. Download and import the document to review its text."
                 result?.restricted == true -> "The publisher restricted access."
                 else -> "No readable public text was retrieved."
             }
@@ -100,7 +100,7 @@ private suspend fun retrieveDocument(url: HttpUrl, read: suspend (String) -> Art
 }
 
 // Preserve original sentence indices even when only one late sentence is sent.
-private fun Story.documentClaims(target: Int?): Map<Int, String> {
+internal fun Story.documentClaims(target: Int?): Map<Int, String> {
     if (seed.restricted) return emptyMap()
     val indices = when {
         target != null -> listOf(target)
@@ -175,14 +175,14 @@ private val documentInstructions = """
 
 private val documentJson = GsonBuilder().setStrictness(Strictness.STRICT).create()
 
-private fun JsonObject.number(key: String) =
+internal fun JsonObject.number(key: String) =
     (get(key) as? JsonPrimitive)?.takeIf { it.isNumber }?.asString?.toIntOrNull()
 
-private fun JsonObject.label(key: String) =
+internal fun JsonObject.label(key: String) =
     (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.asString
 
 // Repeated references could assign contradictory kinds or relations. Discard the entire ambiguous group.
-private fun JsonArray.uniqueRows(key: String) = filterIsInstance<JsonObject>()
+internal fun JsonArray.uniqueRows(key: String) = filterIsInstance<JsonObject>()
     .groupBy { it.number(key) }.mapNotNull { (index, rows) ->
         if (index == null || rows.size != 1) null else index to rows.single()
     }
@@ -239,6 +239,7 @@ private fun Article.supportsOrigin(kind: RecordKind, index: Int): Boolean {
     fun String.has(pattern: String) = Regex("""\b(?:$pattern)\b""").containsMatchIn(this)
     val heading = title.lowercase()
     return when (kind) {
+        RecordKind.IMPORTED_PDF -> false
         RecordKind.GOVERNMENT ->
             official && text.has("department|ministry|government|office|agency|council|authority|commission|board|we|our|minutes|resolution|governo|ministério|prefeitura|secretaria|conselho|comissão|agência|órgão|ata|resolução") ||
                 text.has("hereby (?:resolves|adopts|approves|certifies)|fica (?:aprovad[ao]|autorizad[ao])|resolve aprovar") &&
@@ -282,7 +283,7 @@ private val limitation = Regex(
 
 // A deliberately conservative cross-check for unrelated but in-range citations. Leave semantic
 // comparison to the model. Require concrete shared terms or names and numbers across languages.
-private fun relatedPassage(claim: String, sentence: String, relation: Relation): Boolean {
+internal fun relatedPassage(claim: String, sentence: String, relation: Relation): Boolean {
     if (sentence.isBlank() || boilerplate.containsMatchIn(sentence)) return false
     fun terms(value: String) = words.findAll(value.lowercase()).map { it.value }
         .filter { (it.length >= 3 || it.any(Char::isDigit)) && it !in commonWords }.toSet()

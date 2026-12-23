@@ -42,6 +42,10 @@ dependencies {
     implementation("com.nimbusds:nimbus-jose-jwt:10.0.1")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("org.jsoup:jsoup:1.18.3")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        // Only unencrypted text extraction. No signing or decryption providers.
+        exclude(group = "org.bouncycastle")
+    }
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")

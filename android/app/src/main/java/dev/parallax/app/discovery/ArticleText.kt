@@ -78,7 +78,7 @@ internal object ArticleText {
         return Article(link, headline.trim().take(500), PublicWeb.publisher(link), "", parts, pasted = true)
     }
 
-    private fun sentences(text: String): List<String> {
+    internal fun sentences(text: String): List<String> {
         val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
         iterator.setText(text)
         val result = mutableListOf<String>()

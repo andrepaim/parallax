@@ -88,7 +88,7 @@ class DocumentDiscoveryTest {
             RecordKind.STATEMENT to ("Comunicado oficial" to "Informamos que o conselho aprovou a proposta."),
             RecordKind.INTERVIEW to ("Entrevista com Ana" to "Ana: Eu defendo a reforma.")
         )
-        assertEquals(RecordKind.entries.toSet(), examples.keys)
+        assertEquals(RecordKind.entries.toSet() - RecordKind.IMPORTED_PDF, examples.keys)
         for ((kind, example) in examples) {
             val url = if (kind == RecordKind.GOVERNMENT) record.url else "https://issuer.example/record"
             val article = record.copy(url = url, title = example.first, sentences = listOf(example.second) + record.sentences.drop(1))

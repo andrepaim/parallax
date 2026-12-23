@@ -33,6 +33,7 @@ class Discovery(
 
     suspend fun read(url: String): Article = withTimeout(90_000) {
         permits.withPermit {
+            xPostUrl(url)?.let { return@withPermit readXPost(it) }
             val (resolved, html) = try {
                 fetch(url)
             } catch (_: PublicWeb.AccessBlocked) {

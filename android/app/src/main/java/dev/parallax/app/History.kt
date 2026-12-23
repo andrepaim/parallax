@@ -32,23 +32,28 @@ internal fun comparisonForSave(previous: Story, result: Story): Story {
 
 internal const val PREVIOUS_LIMIT = 5
 
-internal class History(context: Context, name: String = "reader.db") : SQLiteOpenHelper(context, name, null, 2) {
+internal class History(context: Context, name: String = "reader.db") : SQLiteOpenHelper(context, name, null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE story(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, body TEXT NOT NULL)")
-        onUpgrade(db, 1, 2)
+        onUpgrade(db, 1, 3)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion == 1 && newVersion == 2)
-        db.execSQL("ALTER TABLE story ADD COLUMN followed INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("CREATE TABLE snapshot(id INTEGER PRIMARY KEY, url TEXT NOT NULL, body TEXT NOT NULL)")
-        db.execSQL("CREATE INDEX snapshot_url ON snapshot(url, id)")
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE story ADD COLUMN followed INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE TABLE snapshot(id INTEGER PRIMARY KEY, url TEXT NOT NULL, body TEXT NOT NULL)")
+            db.execSQL("CREATE INDEX snapshot_url ON snapshot(url, id)")
+        }
+        if (oldVersion < 3) db.createLibrary()
     }
 
     private fun stories(query: String, vararg args: String): List<Story> =
         readableDatabase.rawQuery(query, args).use { cursor ->
             buildList { while (cursor.moveToNext()) add(decodeStory(cursor.getString(0))) }
         }
+
+    fun library() = readableDatabase.readLibrary()
+    fun organize(edit: LibraryEdit) = transaction { editLibrary(edit) }
 
     fun all() = stories("SELECT body FROM story ORDER BY id DESC")
 
@@ -78,15 +83,17 @@ internal class History(context: Context, name: String = "reader.db") : SQLiteOpe
             put("url", url)
             put("body", encodeStory(story))
             put("followed", story.followed)
+            put("has_pdf", story.documents?.records.orEmpty().any { it.kind == RecordKind.IMPORTED_PDF })
         })
-        execSQL("DELETE FROM story WHERE followed=0 AND id NOT IN " +
-            "(SELECT id FROM story WHERE followed=0 ORDER BY id DESC LIMIT 30)")
-        execSQL("DELETE FROM snapshot WHERE url NOT IN (SELECT url FROM story)")
+        if (archive) execSQL("UPDATE mark SET percent=0 WHERE url=?", arrayOf(url))
+        pruneHistory()
     }
 
     fun remove(url: String) = transaction {
         delete("snapshot", "url=?", arrayOf(url))
         delete("story", "url=?", arrayOf(url))
+        delete("member", "url=?", arrayOf(url))
+        delete("mark", "url=?", arrayOf(url))
     }
 }
 

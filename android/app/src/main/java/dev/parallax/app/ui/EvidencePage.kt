@@ -152,7 +152,11 @@ private fun MatchedPassages(
         val date = source.publicationLabel(story.savedAt) ?: "Date unknown"
         Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(source.publisher.ifBlank { "Source" })
-            Eyebrow(if (passage.primary != null) "Primary record · $relation · $date" else "$relation · $date")
+            if (passage.primary == RecordKind.IMPORTED_PDF) {
+                val match = story.documentsFor(row.sentenceIndex).firstOrNull { it.first.article == source }
+                val page = match?.second?.sentenceIndex?.let(source::pageLabel)
+                Eyebrow(listOfNotNull(source.title, page, relation, "Origin unverified").joinToString(" · "))
+            } else Eyebrow(if (passage.primary != null) "Primary record · $relation · $date" else "$relation · $date")
             Snippet(passage.text)
             if (passage.primary == null || passage.anonymous || passage.testimony != null) Eyebrow(passage.attribution)
             when {

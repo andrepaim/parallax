@@ -1,6 +1,6 @@
 package dev.parallax.app
 
-enum class RecordKind { GOVERNMENT, COURT, LEGISLATION, RESEARCH, FINANCIAL, STATEMENT, INTERVIEW }
+enum class RecordKind { GOVERNMENT, COURT, LEGISLATION, RESEARCH, FINANCIAL, STATEMENT, INTERVIEW, IMPORTED_PDF }
 data class DocumentMatch(val claimIndex: Int, val sentenceIndex: Int, val relation: Relation)
 data class PrimaryRecord(val article: Article, val kind: RecordKind, val matches: List<DocumentMatch>, val originIndex: Int? = null)
 data class SourceLead(val url: String, val reason: String)
@@ -32,20 +32,26 @@ internal fun Story.reuseResearch(previous: Story): Story {
     val publishers = researchPublishers()
     return copy(
         profiles = (profiles ?: previous.profiles)?.filter { it.publisher in publishers }?.ifEmpty { null },
-        documents = documents ?: previous.documents?.takeIf { seed == previous.seed }
+        documents = documents ?: if (seed == previous.seed) previous.documents
+        else previous.documents?.records.orEmpty()
+            .filter { seed.url == previous.seed.url && it.kind == RecordKind.IMPORTED_PDF }
+            .takeIf { it.isNotEmpty() }?.let { imports ->
+                DocumentResearch(imports.map { it.copy(matches = emptyList()) }, emptyList())
+            }
     )
 }
 
 internal fun Story.addDocuments(found: DocumentResearch): Story {
     val previous = documents
-    val byUrl = previous?.records.orEmpty().associateBy { it.article.url }
+    val byId = previous?.records.orEmpty().associateBy { it.article.reportId() }
     val fresh = found.records.map { record ->
-        val prior = byUrl[record.article.url]
+        val prior = byId[record.article.reportId()]
         if (prior == null || record.article != prior.article) record else record.copy(
             matches = (record.matches + prior.matches).distinctBy { it.claimIndex }.take(12)
         )
     }
-    val records = (fresh + previous?.records.orEmpty()).distinctBy { it.article.url }.take(8)
+    val records = (fresh + previous?.records.orEmpty()).distinctBy { it.article.reportId() }
+        .sortedByDescending { it.kind == RecordKind.IMPORTED_PDF }.take(8)
     val leads = (found.leads + previous?.leads.orEmpty()).distinctBy { it.url }
         .filterNot { lead -> records.any { it.article.url == lead.url } }.take(8)
     return copy(documents = DocumentResearch(records, leads))

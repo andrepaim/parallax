@@ -27,7 +27,10 @@ internal data class Evolution(
 )
 
 // Discovery already strips trackers and fragments. Only the local example uses empty URLs.
-internal fun Article.reportId(): String = url.ifBlank { "sample:$publisher" }
+internal fun Article.reportId(): String = url.ifBlank {
+    if (pageNumbers == null) "sample:$publisher"
+    else "pdf:$title:$pageNumbers:" + sentences.joinToString("\u0000")
+}
 
 private data class FindingId(val kind: ChangeKind, val explanation: String?, val citations: List<Pair<String, String>>)
 

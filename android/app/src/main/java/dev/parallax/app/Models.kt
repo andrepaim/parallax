@@ -6,7 +6,9 @@ import dev.parallax.app.account.WebAnswer
 import dev.parallax.app.companion.Entity
 
 data class Article(val url: String, val title: String, val publisher: String, val publishedAt: String, val sentences: List<String>, val pasted: Boolean = false,
-    val restricted: Boolean = false, val description: String? = null)
+    val restricted: Boolean = false, val description: String? = null, val pageNumbers: List<Int>? = null, val postAuthor: String? = null)
+internal fun Article.pageLabel(sentenceIndex: Int): String? =
+    pageNumbers?.getOrNull(sentenceIndex)?.takeIf { it > 0 }?.let { "Page $it" }
 enum class Relation { AGREES, QUALIFIES, DISAGREES, NOT_FOUND, UNCLEAR }
 internal fun Relation?.acceptsReference(sentenceIndex: Int?) = when (this) {
     Relation.AGREES, Relation.QUALIFIES, Relation.DISAGREES -> sentenceIndex != null
@@ -52,11 +54,15 @@ data class State(
     val lookup: Action.Lookup? = null,
     val background: Background? = null,
     val settings: ReaderSettings = ReaderSettings(),
+    val library: Library = Library(),
+    val search: LibraryResults? = null,
+    val collectionAnswer: CollectionAnswer? = null,
     val catalog: ModelCatalog = ModelCatalog()
 )
 sealed interface Action {
     data class Url(val value: String) : Action
     data object Read : Action
+    data class PastePost(val text: String) : Action
     data class Paste(val headline: String, val body: String) : Action
     data class UpdateSettings(val settings: ReaderSettings) : Action
     data object RefreshModels : Action
@@ -72,6 +78,13 @@ sealed interface Action {
     data class CheckDevelopments(val compare: Boolean) : Action
     data class ViewVersion(val story: Story) : Action
     data object Home : Action
+    data class Organize(val edit: LibraryEdit) : Action
+    data class SearchLibrary(val query: LibraryQuery?) : Action
+    data class AskCollection(val stories: List<Story>, val question: String) : Action
+    data object CloseCollectionAsk : Action
+    data class ImportPdf(val uri: android.net.Uri) : Action
+    data class RemovePdf(val record: PrimaryRecord) : Action
+    data class ComparePdf(val record: PrimaryRecord) : Action
     data object Cancel : Action
     data class Open(val story: Story) : Action
     data class Delete(val story: Story) : Action

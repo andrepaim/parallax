@@ -16,6 +16,7 @@ internal data class EvidencePassage(
         anonymous -> "Anonymous attribution"
         testimony != null -> "Direct testimony from $speaker"
         speaker != null -> "Secondary reporting · Paraphrase of $speaker"
+        primary == RecordKind.IMPORTED_PDF -> "Imported document · Origin unverified"
         primary != null -> "Primary record"
         relation == null -> "No named speaker identified here"
         else -> "Secondary reporting · No named speaker identified here"
@@ -32,9 +33,12 @@ internal data class EvidenceQuality(
     val supporting = matches.filter { it.relation == Relation.AGREES }
     val disputed = matches.filter { it.relation == Relation.DISAGREES }
     val label = when {
+        disputed.any { it.primary == RecordKind.IMPORTED_PDF } -> "Imported document disputes"
         disputed.any { it.primary != null } -> "Primary record disputes"
         disputed.isNotEmpty() -> "Conflicting evidence"
+        matches.any { it.primary == RecordKind.IMPORTED_PDF && it.relation == Relation.QUALIFIES } -> "Imported document qualifies"
         matches.any { it.primary != null && it.relation == Relation.QUALIFIES } -> "Primary record qualifies"
+        supporting.any { it.primary == RecordKind.IMPORTED_PDF } -> "Imported document supports"
         supporting.any { it.primary != null } -> "Primary record supports"
         corroboration.isNotEmpty() -> "Distinct firsthand accounts"
         original.anonymous || supporting.any { it.anonymous } -> "Anonymous attribution"

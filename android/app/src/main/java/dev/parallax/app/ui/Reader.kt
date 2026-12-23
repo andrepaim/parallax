@@ -48,13 +48,16 @@ import dev.parallax.app.State
 import dev.parallax.app.companion.Entity
 import dev.parallax.app.companion.entityIndex
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 
 private enum class ReaderTab(val label: String) {
     ARTICLE("Article"), COMPARE("Compare"), OVERVIEW("Overview"), ASK("Ask")
 }
 
-private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES }
+private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES, ORGANIZE, PASTE_POST }
 
 @Composable
 private fun ReaderBar(publisher: String, showSize: Boolean, home: () -> Unit, profile: () -> Unit, open: (ReaderMenu) -> Unit) {
@@ -133,6 +136,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         researchOutlet = outlet
         research = view
     }
+    var brief by rememberSaveable { mutableStateOf(false) }
     var evolutionOpen by rememberSaveable { mutableStateOf(false) }
     var archived by rememberSaveable(state.previousVersions) { mutableIntStateOf(-1) }
     var perspectives by rememberSaveable(seed, story.sources) { mutableStateOf(false) }
@@ -147,6 +151,27 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     val targets = remember(seed) { seed.sentences.map { PassageTarget() } }
     val drafts = rememberSaveableStateHolder()
     val articleScroll = rememberScrollState()
+    val readingMark = state.library[seed.url]
+    var resumed by rememberSaveable(seed) { mutableStateOf(false) }
+    val latestAction by rememberUpdatedState(act)
+    if (!story.demo && !seed.restricted && state.history.any { it.seed.url == seed.url }) {
+        LaunchedEffect(seed) {
+            val range = snapshotFlow { articleScroll.maxValue }.first { it != Int.MAX_VALUE }
+            if (!resumed && readingMark.percent > 0 && range > 0 && articleScroll.value == 0)
+                articleScroll.scrollTo((range * (readingMark.percent / 100f)).roundToInt())
+            resumed = true
+            var saved = readingMark.percent
+            snapshotFlow {
+                if (articleScroll.isScrollInProgress || articleScroll.maxValue <= 0 || articleScroll.maxValue == Int.MAX_VALUE) null
+                else (100f * articleScroll.value / articleScroll.maxValue).roundToInt()
+            }.distinctUntilChanged().collect { percent ->
+                if (percent != null && percent != saved) {
+                    saved = percent
+                    latestAction(Action.Organize(LibraryEdit.Progress(seed.url, percent)))
+                }
+            }
+        }
+    }
     val compareScroll = rememberScrollState()
     val overviewScroll = rememberScrollState()
     val askScroll = rememberScrollState()
@@ -188,6 +213,10 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         marked = index
         if (story.claims.any { it.sentenceIndex == index }) selected = index
         pendingJump = index
+    }
+    if (brief) {
+        BriefPage(seed.title.ifBlank { seed.publisher }, listOf(story), act) { brief = false }
+        return
     }
     research?.let {
         ResearchReader(state, it, researchClaim, researchOutlet, act, openAccount) { research = null }
@@ -237,6 +266,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
             val metadata = listOfNotNull(
                 seed.publishedAt.substringBefore("T").takeIf { tab == ReaderTab.ARTICLE && it.isNotBlank() },
                 "Fictional example".takeIf { story.demo && tab != ReaderTab.COMPARE },
+                "X post".takeIf { seed.postAuthor != null && tab != ReaderTab.ARTICLE },
                 "Pasted copy · Text unverified".takeIf { seed.pasted }
             ).joinToString(" · ")
             if (metadata.isNotEmpty()) {
@@ -247,7 +277,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 ReaderTab.ARTICLE -> ArticleBody(story, entities, targets, marked, large, act,
                     compare = ::compare, inspect = { inspecting = it }, explain = { explaining = it },
                     choosePassage = { menu = ReaderMenu.PASSAGES }, coverage = { navigate(ReaderTab.COMPARE) },
-                    evidence = { explore(ResearchView.QUALITY, it) })
+                    evidence = { explore(ResearchView.QUALITY, it) }, pastePost = { menu = ReaderMenu.PASTE_POST })
                 ReaderTab.COMPARE -> drafts.SaveableStateProvider(tab) {
                     ActionRow("Story evolution", { evolutionOpen = true }, when {
                         story.unread -> "Unread changes · Review the latest version"
@@ -282,6 +312,8 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 Choice("Large", large, { act(Action.UpdateSettings(state.settings.copy(largeText = true))); close() })
             }
         }
+        ReaderMenu.ORGANIZE -> OrganizeSheet(story, state.library, act, close)
+        ReaderMenu.PASTE_POST -> PostPasteSheet(state, act, close)
         ReaderMenu.OPTIONS -> ParallaxSheet("Reading options", publisher, close) {
             if (seed.url.isNotBlank() && !story.demo) {
                 ActionRow("Open original", { close(); act(Action.Browse(seed.url)) }, external = true)
@@ -292,6 +324,14 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 ActionRow(if (story.followed) "Unfollow story" else "Follow story",
                     { close(); act(Action.ToggleFollow) }, "Manual checks only")
             }
+            if (!story.demo) {
+                ActionRow(if (readingMark.bookmarked) "Remove bookmark" else "Bookmark article", {
+                    act(Action.Organize(LibraryEdit.Bookmark(seed.url, !readingMark.bookmarked)))
+                    close()
+                })
+                ActionRow("Organize article", { menu = ReaderMenu.ORGANIZE }, "Collections and tags")
+            }
+            ActionRow("Research brief", { close(); brief = true }, "Preview, export or share")
             ActionRow("Account", { close(); openAccount() })
             ActionRow("Settings", { close(); openSettings() })
             if (!seed.restricted && seed.sentences.isNotEmpty()) {
@@ -325,11 +365,17 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
 private fun ArticleBody(
     story: Story, entities: List<Entity>, targets: List<PassageTarget>, marked: Int, large: Boolean,
     act: (Action) -> Unit, compare: (Int) -> Unit, inspect: (Entity) -> Unit, explain: (Int) -> Unit,
-    choosePassage: () -> Unit, coverage: () -> Unit, evidence: (Int) -> Unit
+    choosePassage: () -> Unit, coverage: () -> Unit, evidence: (Int) -> Unit, pastePost: () -> Unit
 ) {
     val seed = story.seed
     val p = LocalPalette.current
-    Headline(seed.title.ifBlank { if (seed.restricted) "Restricted article" else "Untitled article" }, size = 32)
+    val headline = when {
+        seed.postAuthor == null -> seed.title.ifBlank { if (seed.restricted) "Restricted article" else "Untitled article" }
+        seed.pasted -> "Pasted X post"
+        seed.restricted || seed.postAuthor.isBlank() -> "X post"
+        else -> "Post by ${seed.postAuthor}"
+    }
+    Headline(headline, size = 32)
     Spacer(Modifier.height(15.dp))
     if (story.notes.any { it.startsWith("This article changed") }) {
         Body("The article has changed since you saved this copy.", color = p.warm)
@@ -339,10 +385,11 @@ private fun ArticleBody(
         Column(Modifier.fillMaxWidth().background(p.sheet, RoundedCornerShape(16.dp)).padding(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Lock, null, Modifier.size(19.dp), tint = p.ink)
-                SectionTitle("Original article unavailable")
+                SectionTitle(if (seed.postAuthor != null) "X post unavailable" else "Original article unavailable")
             }
             Spacer(Modifier.height(7.dp))
-            Body("The publisher may require a subscription or sign-in. Only public details are available here.", color = p.ink)
+            if (seed.postAuthor == null) Body("The publisher may require a subscription or sign-in. Only public details are available here.", color = p.ink)
+            else Link("Paste post text", pastePost)
             seed.description?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(8.dp))
                 Body(it)
@@ -481,6 +528,7 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var sample by remember(story) { mutableStateOf<Article?>(null) }
     var inspecting by remember(story) { mutableStateOf<DatedPassage?>(null) }
+    var pdf by remember(story) { mutableStateOf<Pair<PrimaryRecord, Int>?>(null) }
     val busy = state.progress.isNotEmpty()
     val allSources = remember(story) { story.questionSources() }
     val sources = allSources.filter { source -> !source.restricted && source.sentences.any { it.isNotBlank() } }
@@ -536,7 +584,9 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
         }
     }
     if (!acrossTime && !story.documents?.records.isNullOrEmpty()) {
-        Eyebrow("Includes saved primary sources", Modifier.padding(top = 8.dp))
+        val imported = story.documents?.records.orEmpty().any { it.kind == RecordKind.IMPORTED_PDF }
+        Eyebrow(if (imported) "Includes saved documents and imported PDF text" else "Includes saved primary sources",
+            Modifier.padding(top = 8.dp))
     }
     if (!story.demo && !state.connected) Link("Connect ChatGPT", openAccount)
     Spacer(Modifier.height(16.dp))
@@ -579,10 +629,15 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
             answer.evidence.forEach { ref ->
                 val source = if (ref.articleIndex == -1) seed else allSources.getOrNull(ref.articleIndex) ?: return@forEach
                 val text = ref.sentenceIndex?.let { source.sentences.getOrNull(it) } ?: return@forEach
-                QuoteRow(source, "“$text”", story.recordFor(source)?.let { "Primary source" }, open(source))
+                val record = story.recordFor(source)
+                if (record?.kind == RecordKind.IMPORTED_PDF) {
+                    val page = source.pageNumbers?.getOrNull(ref.sentenceIndex) ?: return@forEach
+                    QuoteRow(source, "“$text”", "${source.title} · Page $page") { pdf = record to page }
+                } else QuoteRow(source, "“$text”", record?.let { "Primary source" }, open(source))
             }
         }
     }
+    pdf?.let { (record, page) -> PdfReader(record, page) { pdf = null } }
     sample?.let { SourceSheet(it) { sample = null } }
     inspecting?.let { citation ->
         val saved = formatSavedAt(citation.story.savedAt) ?: "Save date unknown"
@@ -591,6 +646,8 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     pending?.let { prompt ->
         val model = state.catalog.resolve(state.settings.preferredModel) ?: "the model in Settings"
         val scope = if (acrossTime) "excerpts, publishers and dates from ${state.versions().size} saved versions"
+            else if (story.documents?.records.orEmpty().any { it.kind == RecordKind.IMPORTED_PDF })
+                "saved reporting and document excerpts, including imported PDF text and page numbers"
             else if (!story.documents?.records.isNullOrEmpty()) "saved reporting and primary source excerpts"
             else "saved source excerpts"
         AlertDialog(
