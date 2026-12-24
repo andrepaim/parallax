@@ -270,6 +270,9 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll)
             .padding(horizontal = 22.dp, vertical = 22.dp)) {
             ReaderError(state.error)
+            if (tab == ReaderTab.ARTICLE) state.analysis[seed.url]?.takeIf { !it.active && it.message.isNotEmpty() }?.let {
+                Body(it.message, Modifier.padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            }
             if (tab == ReaderTab.ARTICLE && story.unread) {
                 ActionRow("Unread changes", { evolutionOpen = true }, "Review in Story evolution")
             }

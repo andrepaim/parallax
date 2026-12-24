@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -74,7 +75,15 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                 } else previous.SaveableStateProvider("reading") {
                     val pages = rememberSaveableStateHolder()
                     when {
-                        state.story != null -> key(state.story.seed.url) { Reader(state, act, openAccount, openSettings) }
+                        state.story != null -> key(state.story.seed.url) {
+                            val url = state.story.seed.url
+                            val analysis = state.analysis[url]
+                            val active = analysis?.takeIf { it.active && state.progress.isEmpty() }
+                            val readerState = if (active == null) state else state.copy(progress = active.message)
+                            Reader(readerState, { action ->
+                                act(if (active != null && action == Action.Cancel) Action.CancelAnalysis(url) else action)
+                            }, openAccount, openSettings)
+                        }
                         following -> pages.SaveableStateProvider("following") {
                             FollowingPage(state, act) { following = false }
                         }
@@ -136,9 +145,11 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = state.progress.isNotBlank()
     val focus = LocalFocusManager.current
+    val automatic = state.settings.automatic.enabled
+    var analyze by rememberSaveable(automatic) { mutableStateOf(true) }
     val read = {
         focus.clearFocus()
-        act(Action.Read)
+        act(if (automatic && !analyze) Action.ReadWithoutAnalysis else Action.Read)
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         HomeBar(state, openAccount, openSettings)
@@ -150,7 +161,27 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
             if (busy) {
                 ReadingProgress(state.progress) { act(Action.Cancel) }
             } else {
+                if (automatic) {
+                    if (state.connected || state.signInPhase == SignInPhase.STARTING) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(analyze, role = Role.Checkbox) { analyze = it },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(analyze, onCheckedChange = null)
+                            Body("Analyze this link if new", Modifier.padding(start = 12.dp), LocalPalette.current.ink)
+                        }
+                    } else Link("Connect ChatGPT for automatic analysis", openAccount)
+                }
                 Link("Paste article text", { focus.clearFocus(); paste = true })
+            }
+            val pending = state.analysis.filterValues { it.active }
+            pending.entries.firstOrNull()?.let { (url, status) ->
+                state.history.firstOrNull { it.seed.url == url }?.let { story ->
+                    Rule()
+                    Eyebrow("Automatic analysis" + if (pending.size > 1) " · ${pending.size - 1} waiting" else "",
+                        Modifier.padding(top = 14.dp))
+                    ActionRow(story.seed.title.ifBlank { story.seed.publisher }, { act(Action.Open(story)) }, status.message)
+                    Link("Cancel analysis", { act(Action.CancelAnalysis(url)) })
+                }
             }
             if (state.error.isNotEmpty() && !paste) ErrorMessage(state.error)
             if (!busy) {
@@ -348,7 +379,7 @@ private fun AccountSheet(state: State, act: (Action) -> Unit, close: () -> Unit)
         if (state.connected) {
             Body("You can compare sources and ask questions about an article.")
         } else if (phase == SignInPhase.READY) {
-            Body("Connect ChatGPT to compare reports, research documents and publishers, explain passages and ask questions. When you confirm a request, relevant headlines, dates, publisher domains, excerpts or questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
+            Body("Connect ChatGPT to compare reports, research documents and publishers, explain passages and ask questions. When you confirm a request or enable automatic analysis for new links, relevant headlines, dates, publisher domains, excerpts or questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
         }
         if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.accountMessage.isNotBlank()) {

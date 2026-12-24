@@ -57,6 +57,8 @@ internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -
             })
             ModelSettings(state, act)
             Rule()
+            AutomaticSettings(state) { save(settings.copy(automatic = it)) }
+            Rule()
             AppearanceSettings(settings, ::save)
             SectionTitle("Passage explanations", Modifier.padding(top = 18.dp, bottom = 6.dp))
             Body("Choose defaults here. You can change them for each passage.")

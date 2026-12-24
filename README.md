@@ -46,11 +46,11 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax **1.0** is available for Android 10 and later. See the [release notes](docs/releases/1.0.0.md) for recent changes.
+Parallax **1.1** is available for Android 10 and later. See the [release notes](docs/releases/1.1.0.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest stable Android release (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
-3. Choose **Install** or **Update**. Install over the signed 0.9 app to keep your data. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
+3. Choose **Install** or **Update**. Install over the signed 1.0 app to keep your data. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
 
 For future updates, open **Settings → About Parallax → Check for updates**. Stable builds check GitHub for stable Android releases with an APK. Alpha builds also include preview releases. Choose **Get** to open the release in your browser. **Release notes** opens the page for your installed version. You decide when to download and install.
 
@@ -90,6 +90,16 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 - **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
 - **Read around restrictions.** If an article is unavailable, open it at its publisher or choose **Find accessible coverage** in Compare. Parallax cannot use your publisher login and does not infer what the unavailable article says.
 - **Adjust the page.** Tap **Aa** to change text size. Open **Settings → Appearance** to choose a light, dark or device theme and preview the article typeface, size and line spacing. You can also set explanation defaults in Settings. The reading history and comparisons stay on your phone.
+
+### Analyze new links automatically
+
+In **Settings → Automatic analysis**, turn on **Analyze new links** and review the tasks. All four are initially selected. Choose any combination of **Compare coverage**, **Perspectives**, **Find primary sources** and **Publisher profiles**. Perspectives requires comparison. Tap **Turn on** to allow the selected requests without confirming each step. Analysis starts off by default.
+
+Once connected to ChatGPT, paste or share an article or X link and tap the arrow on Home. Clear **Analyze this link if new** to skip one link. Parallax checks the resolved URL against saved history and only starts a run for a new story. Reading a saved story, pasting article text, importing PDFs and opening the sample do not start a run. Restricted coverage uses only available public metadata. Unavailable X posts are skipped.
+
+Return Home to open more links while work runs. The queue processes one link at a time during the app session. Cancel from Home or the reader. Changing the model or analysis settings, or disconnecting, stops outstanding work. Completed steps stay saved. Use the individual actions to retry a step. Questions, passage explanations, entity lookups and PDF comparisons still require your input.
+
+Each automatic request uses your selected ChatGPT model or the available fallback and counts toward your allowance. Publisher research may run separately for the original outlet and up to eight matched publishers. The data sent for each task is described under [Your data](#your-data).
 
 ### Paste a link from X
 
@@ -163,7 +173,7 @@ Open the fictional sample to try these tools offline. In **Compare → Primary s
 - **Compare → Source map** connects publishers by citations, matching owner disclosures, agency credits and shared wording. Choose a node or line, or use the text list below the diagram. Matching wording alone cannot establish copying.
 - **Overview → Evidence gaps** suggests follow-up questions about figures, sourcing and missing perspectives. **Find more evidence** searches for the selected claim.
 
-Document and publisher searches use your selected model after confirmation. Evidence labels, gaps and map links are computed locally. The English and Portuguese checks may miss records or misread a passage. Verify the issuer, date and context of each match.
+Document and publisher searches use your selected model when requested manually or enabled for new links. Evidence labels, gaps and map links are computed locally. The English and Portuguese checks may miss records or misread a passage. Verify the issuer, date and context of each match.
 
 ## ChatGPT companion
 
@@ -186,7 +196,7 @@ Parallax does not operate its own server. A private SQLite database on your devi
 | GitHub | When you choose **Check for updates**, Parallax requests the public release list. Version comparison happens on your device. No articles or account tokens are sent. |
 | Publishers and public sites | To retrieve an article, candidate coverage, public record or profile source. The reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
 | X | Opening a post requests its public embed from publish.x.com using the status link without tracking parameters. |
-| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report after confirmation. Checking developments can repeat search, comparison and Perspectives requests. Primary source research sends the headline, date and up to 12 original sentences or one selected claim, then titles, domains, dates and excerpts of up to 6,000 characters per candidate from up to eight pages. Publisher research sends a domain and similar metadata with up to 4,000 characters per page from up to six pages. Questions can include matched document excerpts, including imported PDF text. A PDF comparison sends story claims and numbered excerpts. Collection questions send the question and a previewed selection of passages and source details. Asking across time sends the question, bounded excerpts, publisher names and dates from up to six versions. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
+| OpenAI | To sign in, list account models, search for coverage or entity context, compare article excerpts, answer a question or explain a passage. Comparing sends event details, public URL without query parameters or hostname, and bounded extracts. Perspectives sends up to 500 headline characters and an extract of up to 80 sentences and 10,000 characters per readable report when confirmed individually or enabled for new links. Checking developments can repeat search, comparison and Perspectives requests. Primary source research sends the headline, date and up to 12 original sentences or one selected claim, then titles, domains, dates and excerpts of up to 6,000 characters per candidate from up to eight pages. Publisher research sends a domain and similar metadata with up to 4,000 characters per page from up to six pages. Questions can include matched document excerpts, including imported PDF text. A PDF comparison sends story claims and numbered excerpts. Collection questions send the question and a previewed selection of passages and source details. Asking across time sends the question, bounded excerpts, publisher names and dates from up to six versions. Explaining sends the selected sentence and at most one sentence on either side. Web entity lookup sends a term and up to 320 characters of context. |
 
 Pasted copies use only their hostname as the URL reference. Restricted originals share only available metadata for discovery, not the missing body. The app requests no response storage. Refreshing the model list sends no article text. Sign-in uses browser authorization, a temporary loopback callback and Android Keystore-protected session storage. **Account → Disconnect** clears the connection and preserves reading history. Provider access and availability depend on your account; verify applicable provider requirements before distributing the integration.
 
@@ -219,7 +229,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/1.0.0.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/1.1.0.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>

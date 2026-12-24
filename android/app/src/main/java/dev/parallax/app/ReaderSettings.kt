@@ -19,6 +19,16 @@ enum class Appearance {
 enum class ArticleTypeface { SERIF, SANS_SERIF }
 enum class LineSpacing { COMPACT, REGULAR, RELAXED }
 
+data class AutoAnalysis(
+    val enabled: Boolean = false,
+    val compare: Boolean = true,
+    val perspectives: Boolean = true,
+    val documents: Boolean = true,
+    val publishers: Boolean = true
+) {
+    val hasSteps get() = compare || documents || publishers
+}
+
 data class ReaderSettings(
     val preferredModel: String = "",
     val largeText: Boolean = false,
@@ -26,7 +36,8 @@ data class ReaderSettings(
     val simplerWording: Boolean = false,
     val appearance: Appearance = Appearance.DEVICE,
     val typeface: ArticleTypeface = ArticleTypeface.SERIF,
-    val lineSpacing: LineSpacing = LineSpacing.REGULAR
+    val lineSpacing: LineSpacing = LineSpacing.REGULAR,
+    val automatic: AutoAnalysis = AutoAnalysis()
 )
 
 // Device preferences only. Credentials and the account's model list never go here.
@@ -40,8 +51,21 @@ internal class SettingsStore(private val preferences: SharedPreferences) {
             simplerWording = saved["simplerWording"] == true,
             appearance = Appearance.entries.find { it.name == saved["appearance"] } ?: Appearance.DEVICE,
             typeface = ArticleTypeface.entries.find { it.name == saved["typeface"] } ?: ArticleTypeface.SERIF,
-            lineSpacing = LineSpacing.entries.find { it.name == saved["lineSpacing"] } ?: LineSpacing.REGULAR
+            lineSpacing = LineSpacing.entries.find { it.name == saved["lineSpacing"] } ?: LineSpacing.REGULAR,
+            automatic = loadAutomatic(saved)
         )
+    }
+
+    private fun loadAutomatic(saved: Map<String, *>): AutoAnalysis {
+        // Older installs have no opt-in. Never infer permission for a missing or malformed step.
+        if (saved["autoEnabled"] !is Boolean) return AutoAnalysis()
+        val options = AutoAnalysis(
+            compare = saved["autoCompare"] == true,
+            perspectives = saved["autoCompare"] == true && saved["autoPerspectives"] == true,
+            documents = saved["autoDocuments"] == true,
+            publishers = saved["autoPublishers"] == true
+        )
+        return options.copy(enabled = saved["autoEnabled"] == true && options.hasSteps)
     }
 
     fun save(settings: ReaderSettings) {
@@ -53,6 +77,11 @@ internal class SettingsStore(private val preferences: SharedPreferences) {
             .putString("appearance", settings.appearance.name)
             .putString("typeface", settings.typeface.name)
             .putString("lineSpacing", settings.lineSpacing.name)
+            .putBoolean("autoEnabled", settings.automatic.enabled)
+            .putBoolean("autoCompare", settings.automatic.compare)
+            .putBoolean("autoPerspectives", settings.automatic.perspectives)
+            .putBoolean("autoDocuments", settings.automatic.documents)
+            .putBoolean("autoPublishers", settings.automatic.publishers)
             .apply()
     }
 }

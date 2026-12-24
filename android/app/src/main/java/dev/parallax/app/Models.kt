@@ -43,6 +43,7 @@ data class State(
     val url: String = "",
     val story: Story? = null,
     val openHighlight: Highlight? = null,
+    val analysis: Map<String, AnalysisStatus> = emptyMap(),
     val checks: Map<String, CheckOutcome> = emptyMap(),
     val history: List<Story> = emptyList(),
     val previousVersions: List<Story> = emptyList(),
@@ -64,6 +65,8 @@ data class State(
 sealed interface Action {
     data class Url(val value: String) : Action
     data object Read : Action
+    data object ReadWithoutAnalysis : Action
+    data class CancelAnalysis(val url: String) : Action
     data class PastePost(val text: String) : Action
     data class Paste(val headline: String, val body: String) : Action
     data class UpdateSettings(val settings: ReaderSettings) : Action

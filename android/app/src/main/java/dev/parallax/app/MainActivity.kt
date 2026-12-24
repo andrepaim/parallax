@@ -86,10 +86,38 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val questions = Questions(account::complete)
     private var work: Job? = null
     private var searching: Job? = null
+    private val automatic = AnalysisQueue(viewModelScope, state, ::analyze)
+
+    private suspend fun analyze(original: Story, options: AutoAnalysis, progress: (String) -> Unit): String =
+        withContext(Dispatchers.IO) {
+            val url = original.seed.url
+            var expected = original
+            fun requireCurrent() {
+                val current = state.value
+                if (!current.connected || current.settings.automatic != options ||
+                    current.history.none { it == expected }) throw CancellationException("Story or settings changed")
+            }
+            // Wait for the initial insert before making any network request.
+            storage.withLock { ensureActive(); requireCurrent() }
+            analyzeNewLink(original, options, discovery, account::search, account::complete, progress) { result ->
+                storage.withLock {
+                    ensureActive()
+                    requireCurrent()
+                    check(result.seed == original.seed)
+                    if (!history.enrich(result)) throw CancellationException("Story removed")
+                    state.update { current ->
+                        current.copy(history = current.history.map { if (it.seed.url == url) result else it },
+                            story = if (current.story == expected) result else current.story)
+                    }
+                    expected = result
+                }
+            }
+        }
 
     init {
         viewModelScope.launch {
             account.connection.collect { connection ->
+                if (state.value.connected && !connection.connected) automatic.cancelAll()
                 state.update { it.copy(connected = connection.connected, accountMessage = connection.message,
                     signInPhase = connection.phase, catalog = connection.catalog) }
             }
@@ -107,6 +135,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                         history.change()
                         Triple(history.all(), loadVersionsFor?.let { history.previous(it) }, history.library())
                     }
+                    val retained = saved.mapTo(hashSetOf()) { it.seed.url }
+                    state.value.analysis.keys.filterNot(retained::contains).forEach(automatic::forget)
                     state.update {
                         if (versions != null && it.story?.seed?.url == loadVersionsFor)
                             it.copy(history = saved, previousVersions = versions, library = library)
@@ -210,6 +240,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private fun runTask(progress: String, lookup: Action.Lookup? = null, task: suspend () -> Unit) {
         if (work?.isActive == true) return
+        val current = state.value
+        if (current.story?.seed?.url?.let { current.analysis[it]?.active } == true)
+            return fail("Wait for automatic analysis to finish or cancel it first.")
         state.update { it.copy(progress = progress, error = "", lookup = lookup) }
         work = viewModelScope.launch {
             try {
@@ -313,17 +346,21 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+            is Action.CancelAnalysis -> automatic.cancel(action.url)
             Action.Cancel -> {
                 work?.cancel()
                 state.update { it.copy(progress = "", error = "", lookup = null) }
             }
             is Action.UpdateSettings -> {
+                if (current.settings.automatic != action.settings.automatic ||
+                    current.settings.preferredModel != action.settings.preferredModel) automatic.cancelAll()
                 preferences.save(action.settings)
                 state.update { it.copy(settings = action.settings) }
             }
             Action.RefreshModels -> account.refreshModels()
             Action.CancelSignIn -> account.cancelSignIn()
             Action.Disconnect -> {
+                automatic.cancelAll()
                 act(Action.Cancel)
                 state.update { it.copy(background = null) }
                 account.disconnect()
@@ -355,6 +392,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is Action.Delete -> {
+                automatic.forget(action.story.seed.url)
                 search(null)
                 updateHistory { remove(action.story.seed.url) }
             }
@@ -368,7 +406,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     restricted = false, pasted = true, description = null)
                 saveUpdate(recordRead(story, copy, System.currentTimeMillis()))
             }
-            is Action.Paste, Action.Read -> runTask("Reading article…") {
+            is Action.Paste, Action.Read, Action.ReadWithoutAnalysis -> runTask("Reading article…") {
                 val input = current.url.trim()
                 val article = withContext(Dispatchers.IO) {
                     if (action is Action.Paste) ArticleText.pasted(input, action.headline, action.body)
@@ -376,7 +414,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
                 // A quick share after launch can race the initial history load.
                 val previous = storage.withLock { state.value.history.firstOrNull { it.seed.url == article.url } }
-                saveUpdate(recordRead(previous, article, System.currentTimeMillis()), opening = true)
+                val update = recordRead(previous, article, System.currentTimeMillis())
+                if (previous != null && update.story != previous) automatic.forget(article.url)
+                saveUpdate(update, opening = true)
+                automatic.submit(action, previous, update.story, current.settings)
             }
             is Action.Compare -> {
                 if (story == null || story.demo) return

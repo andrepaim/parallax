@@ -90,6 +90,15 @@ internal class History(context: Context, name: String = "reader.db") : SQLiteOpe
         pruneHistory()
     }
 
+    // Enrich an existing row in place. Automatic work must neither move the story to the
+    // front of the library nor bring it back if it was deleted or rotated out.
+    fun enrich(story: Story): Boolean {
+        val body = encodeStory(story)
+        if (body.toByteArray().size > 1_450_000) throw java.io.IOException("Story too large.")
+        return writableDatabase.update("story", ContentValues().apply { put("body", body) },
+            "url=?", arrayOf(story.seed.url)) == 1
+    }
+
     fun remove(url: String) = transaction {
         delete("snapshot", "url=?", arrayOf(url))
         delete("story", "url=?", arrayOf(url))
