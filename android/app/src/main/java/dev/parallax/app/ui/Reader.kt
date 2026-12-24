@@ -152,9 +152,12 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     val large = state.settings.largeText
     var menu by rememberSaveable { mutableStateOf<ReaderMenu?>(null) }
     var explaining by remember(story) { mutableStateOf<Int?>(null) }
-    var inspecting by remember(story) { mutableStateOf<Entity?>(null) }
-    val entities by produceState(emptyList<Entity>(), story) {
-        value = withContext(Dispatchers.Default) { entityIndex(story) }
+    var inspecting by remember(seed, story.sources, story.entities) { mutableStateOf<Entity?>(null) }
+    // A refreshed article can keep its URL but needs fresh ranges before drawing links.
+    val entities by key(seed, story.sources, story.entities) {
+        produceState(emptyList<Entity>()) {
+            value = withContext(Dispatchers.Default) { entityIndex(story) }
+        }
     }
     val targets = remember(seed) { seed.sentences.map { PassageTarget() } }
     val drafts = rememberSaveableStateHolder()

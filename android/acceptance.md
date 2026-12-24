@@ -59,6 +59,11 @@
 56. Return Home during analysis, add a second link and cancel one. Confirm the right article keeps its completed work, retains its history order and has no artificial revision. Delete a queued story, change tasks, switch model or disconnect and verify cancelled work cannot restore deleted data. Confirm signed-out links remain readable and do not start on a later sign-in.
 57. Simulate empty comparison results, a restricted headline, unavailable X posts, missing records, a failed publisher, cancellation and exhausted allowance. Check the progress and final status, that independent tasks can still complete, and that errors never display provider response bodies.
 
+## Article names · 1.2
+
+58. Open an article offline containing “OpenAI CEO Sam Altman visited London.” and “Altman spoke.” Tap OpenAI, Sam Altman and Altman separately. Check the organization and person have separate sheets, the person lists both mentions and CEO stays plain. Refresh with shorter text and check for stale links.
+59. Check “A Organização Mundial da Saúde (OMS) publicou os dados.” with nonbreaking spaces, emoji and a later OMS. Verify accurate underlines and navigation across saved reports. Confirm a surname shared by two people stays plain and that URLs, handles, email addresses and restricted text have no links.
+
 ## Simpler interface · 1.2
 
 60. In the example, open Compare without choosing a claim. Read the summary, close the first claim and open the third. Check the counts against the passages shown. Repeat with TalkBack and check that each claim is announced as expanded or collapsed. Repeat at the largest font size on a narrow phone.
