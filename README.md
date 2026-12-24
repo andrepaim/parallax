@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/parallax/actions/workflows/android-release.yml"><img src="https://github.com/andrepaim/parallax/actions/workflows/android-release.yml/badge.svg" alt="Android release workflow"></a>
     <img src="https://img.shields.io/badge/Android-10%2B-2346A3" alt="Android 10 or later">
-    <img src="https://img.shields.io/badge/status-alpha-2346A3" alt="Alpha release">
+    <img src="https://img.shields.io/badge/status-stable-2346A3" alt="Stable release">
   </p>
   <p><a href="https://github.com/andrepaim/parallax/releases"><strong>Download&nbsp;APK</strong></a> · <a href="#install">Install</a> · <a href="#try-an-example">Try&nbsp;an&nbsp;example</a> · <a href="#build-from-source">Build</a></p>
 </div>
@@ -46,13 +46,13 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax is in **alpha** for Android 10 and later. See the [release notes](docs/releases/0.9.0-alpha.1.md) for recent changes.
+Parallax **1.0** is available for Android 10 and later. See the [release notes](docs/releases/1.0.0.md) for recent changes.
 
-1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest Android prerelease (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
+1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest stable Android release (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
-3. Choose **Install** or **Update**. The signed alpha retains saved articles when updated. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
+3. Choose **Install** or **Update**. Install over the signed 0.9 app to keep your data. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
 
-For future updates, open **Settings → About Parallax → Check for updates**. Parallax checks GitHub for a newer Android build with an APK, including alpha releases. Choose **Get** to open the release in your browser. **Release notes** opens the page for your installed version. You decide when to download and install.
+For future updates, open **Settings → About Parallax → Check for updates**. Stable builds check GitHub for stable Android releases with an APK. Alpha builds also include preview releases. Choose **Get** to open the release in your browser. **Release notes** opens the page for your installed version. You decide when to download and install.
 
 ## Try an example
 
@@ -89,11 +89,17 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 - **Check source connections.** Open **Source connections** in Compare to inspect citations between outlets, shared wire credits and long runs of matching words. For a restricted story the check covers only the accessible reports.
 - **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
 - **Read around restrictions.** If an article is unavailable, open it at its publisher or choose **Find accessible coverage** in Compare. Parallax cannot use your publisher login and does not infer what the unavailable article says.
-- **Adjust the page.** Tap **Aa** to change text size. Open Settings from Home or **Reading options** to save text size and explanation defaults. The reading history and comparisons stay on your phone.
+- **Adjust the page.** Tap **Aa** to change text size. Open **Settings → Appearance** to choose a light, dark or device theme and preview the article typeface, size and line spacing. You can also set explanation defaults in Settings. The reading history and comparisons stay on your phone.
 
 ### Paste a link from X
 
 Paste an `x.com/handle/status/…` or `twitter.com/handle/status/…` link into Home and tap the arrow. You can also share the link to Parallax from Android. Parallax asks X for the publicly embeddable text of that post. It shows the handle and available date, skips media and threads, and never signs in to X. If public text is unavailable, choose **Paste post text** to save a permitted copy marked unverified.
+
+### Plan your reading
+
+1. In **Research library → Reading queue**, choose **Add articles**. You can also add a story through **Reading options → Organize article**. Use **Read next** to move an item to the front. A shortcut appears on Home while the queue has stories.
+2. Long-press a saved sentence or choose **Reading options → Highlight a sentence**. Save it with an optional note. Search the **Notebook** in Research library by phrase, publisher, title or personal note. If the sentence at that position has changed, the quote is labeled **Earlier version**.
+3. In **Search saved articles**, enter words or apply filters, then choose **Save search** and give it a name. **Saved searches** reruns the filters against your current library. Deleting a collection also removes its saved searches.
 
 ### Build a research library
 
@@ -106,6 +112,8 @@ Paste an `x.com/handle/status/…` or `twitter.com/handle/status/…` link into 
 ### Follow a developing story
 
 Choose **Follow story** from the reading menu, or **Follow** in **Compare → Story evolution**. Followed articles appear under **Following** on Home. Checks run only when you request them. Opening a saved story works offline.
+
+On Home, **Check followed stories** lets you select several originals to check together. Parallax contacts the selected publishers or X and skips pasted copies. This uses no ChatGPT requests. Cancelling stops the remaining checks and keeps completed updates.
 
 **Check for developments** offers two ways to refresh a story.
 
@@ -171,7 +179,7 @@ The offline sample needs no account. AI explanations, entity matches and compari
 
 ## Your data
 
-Parallax does not operate its own server. A private SQLite database on your device holds your collections, bookmarks, tags, reading progress, followed and organized stories, stories with imported PDFs and the 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons, Perspectives, primary sources, unverified links and publisher findings. Removing every reason to retain a story returns it to recent articles. Removing a story deletes every retained version. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
+Parallax does not operate its own server. A private SQLite database on your device holds your collections, bookmarks, tags, reading progress, saved searches, private notes, followed and organized stories, queued and highlighted stories, stories with imported PDFs and the 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons, Perspectives, primary sources, unverified links and publisher findings. Removing every reason to retain a story returns it to recent articles. Removing a story deletes every retained version, highlight and personal note for it. Personal notes stay out of model requests and research briefs. The underlying article passages can still appear in both. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
 
 | Service | When Parallax connects |
 | --- | --- |
@@ -206,12 +214,12 @@ cd parallax/android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug app uses a separate application ID (`dev.parallax.app.debug`) and signs independently of the published alpha (`dev.parallax.app`). Tests use fixtures and require no account. Run `./gradlew connectedDebugAndroidTest` on a dedicated emulator; Android restarts the target app, so avoid running during browser sign-in. The manual [device workflow](.github/workflows/android-device.yml) runs the Compose suite on API 29 and 35.
+The debug app uses a separate application ID (`dev.parallax.app.debug`) and signs independently of the published release (`dev.parallax.app`). Tests use fixtures and require no account. Run `./gradlew connectedDebugAndroidTest` on a dedicated emulator; Android restarts the target app, so avoid running during browser sign-in. The manual [device workflow](.github/workflows/android-device.yml) runs the Compose suite on API 29 and 35.
 
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/0.9.0-alpha.1.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/1.0.0.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>
@@ -247,9 +255,9 @@ Edit reader/edition.json, then export the validated example before regenerating.
 
 With Playwright Core and Chromium installed, run `node tests/walk.cjs http://localhost:PORT/` against the URL printed by the host launch. An optional second argument names a screenshot directory. The script checks all three claims, explanations, entity context, additional coverage, the subscription example and the return to routes on four viewport sizes.
 
-### Android prereleases
+### Android releases
 
-The [Android release workflow](.github/workflows/android-release.yml) publishes signed alpha APKs to [GitHub Releases](https://github.com/andrepaim/parallax/releases). Android tags start with `android-v`. A plain `v` tag triggers the separate Pronto Pages workflow.
+The [Android release workflow](.github/workflows/android-release.yml) publishes signed stable and alpha APKs to [GitHub Releases](https://github.com/andrepaim/parallax/releases). Android tags use `android-v1.0.0` for stable releases and a suffix such as `-alpha.1` for previews. A plain `v` tag triggers the separate Pronto Pages workflow.
 
 1. Set a higher `parallaxVersionCode` and a new `parallaxVersionName` in [android/gradle.properties](android/gradle.properties). Write notes in `docs/releases/<version>.md`. Commit and push the changes to main.
 2. Tag the main commit using the version in those properties. This command starts publication.

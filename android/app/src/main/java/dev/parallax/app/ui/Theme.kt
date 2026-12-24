@@ -1,18 +1,25 @@
 package dev.parallax.app.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import dev.parallax.app.ArticleTypeface
+import dev.parallax.app.LineSpacing
 import dev.parallax.app.R
+import dev.parallax.app.ReaderSettings
 
 // Static Latin subsets shared with Libretto and DistillPod. OFL licenses are in assets/licenses.
 internal val Inter = FontFamily(
@@ -43,6 +50,19 @@ private val type = Typography(
     labelMedium = uiType(13, 18, FontWeight.Medium),
     labelSmall = uiType(13, 18)
 )
+
+private fun ReaderSettings.articleStyle(): TextStyle {
+    val height = when (lineSpacing) {
+        LineSpacing.COMPACT -> if (largeText) 31 else 26
+        LineSpacing.REGULAR -> if (largeText) 35 else 30
+        LineSpacing.RELAXED -> if (largeText) 41 else 35
+    }
+    return uiType(if (largeText) 24 else 20, height).copy(
+        fontFamily = if (typeface == ArticleTypeface.SERIF) Newsreader else Inter
+    )
+}
+
+internal val LocalArticleStyle = staticCompositionLocalOf { ReaderSettings().articleStyle() }
 
 internal data class Palette(
     val paper: Color, val reading: Color, val sheet: Color, val secondary: Color,
@@ -81,9 +101,24 @@ private val lightScheme = light.scheme(lightColorScheme())
 private val darkScheme = dark.scheme(darkColorScheme())
 
 @Composable
-internal fun ParallaxTheme(content: @Composable () -> Unit) {
-    val night = isSystemInDarkTheme()
-    CompositionLocalProvider(LocalPalette provides if (night) dark else light) {
+internal fun ParallaxTheme(settings: ReaderSettings = ReaderSettings(), content: @Composable () -> Unit) {
+    val night = settings.appearance.isDark(isSystemInDarkTheme())
+    SystemBarIcons(night)
+    CompositionLocalProvider(
+        LocalPalette provides if (night) dark else light,
+        LocalArticleStyle provides settings.articleStyle()
+    ) {
         MaterialTheme(colorScheme = if (night) darkScheme else lightScheme, typography = type, content = content)
+    }
+}
+
+@Composable
+private fun SystemBarIcons(night: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    val view = LocalView.current
+    SideEffect {
+        val bars = WindowCompat.getInsetsController(window, view)
+        bars.isAppearanceLightStatusBars = !night
+        bars.isAppearanceLightNavigationBars = !night
     }
 }

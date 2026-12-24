@@ -4,12 +4,30 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.parallax.app.*
 import dev.parallax.app.State
+
+private enum class SearchSheet { FILTERS, SAVE, SAVED }
+
+private fun LibraryQuery.filters(library: Library) = listOfNotNull(
+    shelf?.let { id -> library.shelves.find { it.id == id }?.name ?: "Unavailable collection" },
+    publisher, language, from.takeIf { it.isNotBlank() }?.let { "From $it" },
+    until.takeIf { it.isNotBlank() }?.let { "To $it" }, evidence.takeIf { it != EvidenceFilter.ANY }?.label
+).filter(String::isNotBlank)
+
+private fun LibraryQuery.description(library: Library) = listOfNotNull(
+    text.takeIf { it.isNotBlank() }?.let { "“$it”" }, "All collections".takeIf { shelf == null }
+).plus(filters(library)).joinToString(" · ")
 
 @Composable
 internal fun LibrarySearchPage(state: State, initialShelf: Long?, act: (Action) -> Unit, close: () -> Unit) {
@@ -20,37 +38,40 @@ internal fun LibrarySearchPage(state: State, initialShelf: Long?, act: (Action) 
     var until by rememberSaveable { mutableStateOf("") }
     var evidence by rememberSaveable { mutableStateOf(EvidenceFilter.ANY) }
     var shelf by rememberSaveable { mutableStateOf(initialShelf) }
-    var filters by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf<SearchSheet?>(null) }
+    var rerun by remember { mutableIntStateOf(0) }
+    val dismiss = { sheet = null }
+    val library = state.library
     val base = LibraryQuery(text, shelf, publisher, language, from, until, evidence)
     var limit by rememberSaveable(base) { mutableIntStateOf(60) }
     val query = base.copy(limit = limit)
     val list = rememberLazyListState()
     var inspecting by remember(query) { mutableStateOf<LibraryHit?>(null) }
-    val results = state.search?.takeIf { it.query == query }
-    val invalid = query.dateError()
-    val active = listOfNotNull(state.library.shelves.find { it.id == shelf }?.name, publisher, language,
-        from.takeIf { it.isNotBlank() }?.let { "From $it" }, until.takeIf { it.isNotBlank() }?.let { "To $it" },
-        evidence.takeIf { it != EvidenceFilter.ANY }?.label).filter(String::isNotBlank)
+    val invalid = query.searchError(library.shelves)
+    val results = state.search?.takeIf { invalid == null && it.query == query }
+    val active = base.filters(library)
+    val saved = library.searches.find { it.query == base }
     val latest by rememberUpdatedState(act)
-    LaunchedEffect(query, state.history, state.library) { latest(Action.SearchLibrary(query)) }
-    LaunchedEffect(base) { list.scrollToItem(0) }
+    LaunchedEffect(query, state.history, library, rerun) { latest(Action.SearchLibrary(query.takeIf { invalid == null })) }
+    LaunchedEffect(base, rerun) { list.scrollToItem(0) }
     DisposableEffect(Unit) { onDispose { latest(Action.SearchLibrary(null)) } }
     WorkspaceFrame("Search saved articles", "Back from search", close) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 12.dp)) {
             Field(text, { text = it.take(150) }, "Search words, tags or publishers")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Link(if (active.isEmpty()) "Filters" else "Filters (${active.size})", { filters = true })
-                if (active.isNotEmpty()) Link("Clear filters", {
-                    from = ""; until = ""; language = ""; publisher = ""; shelf = null; evidence = EvidenceFilter.ANY
-                })
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Link(if (active.isEmpty()) "Filters" else "Filters (${active.size})", { sheet = SearchSheet.FILTERS })
+                if (base.hasCriteria() && invalid == null && saved == null)
+                    Link("Save search", { sheet = SearchSheet.SAVE })
+                Link("Saved searches", { sheet = SearchSheet.SAVED })
             }
-            if (active.isNotEmpty()) Eyebrow(active.joinToString(" · "), Modifier.padding(bottom = 8.dp))
             ReaderError(state.error)
             Rule(strong = true)
         }
         val hits = results?.hits.orEmpty()
         LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
             item {
+                if (saved != null) SectionTitle(saved.name, Modifier.padding(bottom = 6.dp))
+                if (active.isNotEmpty()) Eyebrow(active.joinToString(" · "), Modifier.padding(bottom = 8.dp))
                 Body(when {
                     invalid != null -> invalid
                     results == null -> "Searching on this device…"
@@ -80,7 +101,28 @@ internal fun LibrarySearchPage(state: State, initialShelf: Long?, act: (Action) 
             }
         }
     }
-    if (filters) ParallaxSheet("Search saved articles", "Filters", { filters = false }) {
+    if (sheet == SearchSheet.SAVE) SaveSearchSheet(base, library, dismiss) { name ->
+        act(Action.Organize(LibraryEdit.SaveSearch(name, base)))
+        dismiss()
+    }
+    if (sheet == SearchSheet.SAVED) SavedSearchesSheet(library, dismiss, remove = { id ->
+        act(Action.Organize(LibraryEdit.RemoveSearch(id)))
+    }) { search ->
+        text = search.text
+        shelf = search.shelf
+        publisher = search.publisher
+        language = search.language
+        from = search.from
+        until = search.until
+        evidence = search.evidence
+        limit = search.limit
+        rerun++
+        dismiss()
+    }
+    if (sheet == SearchSheet.FILTERS) ParallaxSheet("Search saved articles", "Filters", dismiss) {
+        if (active.isNotEmpty()) Link("Clear filters", {
+            from = ""; until = ""; language = ""; publisher = ""; shelf = null; evidence = EvidenceFilter.ANY
+        })
         Field(publisher, { publisher = it.take(100) }, "Publisher")
         SectionTitle("Publication dates", Modifier.padding(top = 16.dp))
         Body("Use YYYY-MM-DD. Undated items are excluded when filtering by date.")
@@ -103,6 +145,53 @@ internal fun LibrarySearchPage(state: State, initialShelf: Long?, act: (Action) 
                 state.library.shelves.forEach { item -> Choice(item.name, shelf == item.id, { shelf = item.id }) }
             }
         }
-        Primary("Show results", { filters = false }, Modifier.fillMaxWidth().padding(top = 18.dp), invalid == null)
+        Primary("Show results", dismiss, Modifier.fillMaxWidth().padding(top = 18.dp), invalid == null)
+    }
+}
+
+@Composable
+private fun SaveSearchSheet(query: LibraryQuery, library: Library, close: () -> Unit, save: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val clean = name.cleanName()
+    val normalized = clean.folded()
+    val error = query.searchError(library.shelves) ?: when {
+        library.searches.any { it.name.folded() == normalized } -> "Choose a different name. That search already exists."
+        name.isNotEmpty() && normalized.isEmpty() -> "Enter a name for this search."
+        else -> null
+    }
+    ParallaxSheet("On this device", "Save search", close) {
+        Body(query.description(library), Modifier.padding(bottom = 14.dp))
+        Field(name, { name = it.take(60) }, "Search name")
+        if (error != null) Body(error, Modifier.padding(top = 8.dp))
+        Primary("Save", { save(clean) }, Modifier.fillMaxWidth().padding(top = 16.dp),
+            error == null && normalized.isNotEmpty() && query.hasCriteria())
+    }
+}
+
+@Composable
+private fun SavedSearchesSheet(library: Library, close: () -> Unit, remove: (Long) -> Unit, run: (LibraryQuery) -> Unit) {
+    var removing by rememberSaveable { mutableStateOf<Long?>(null) }
+    ParallaxSheet("On this device", "Saved searches", close) {
+        if (library.searches.isEmpty()) Body("No saved searches yet. Enter words or choose a filter, then tap Save search.")
+        else Body("Tap a search to run it again in your current library.", Modifier.padding(bottom = 12.dp))
+        for (search in library.searches) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    ActionRow(search.name, { run(search.query) }, search.query.description(library))
+                }
+                IconButton(onClick = { removing = search.id }) {
+                    Icon(Icons.Default.Delete, "Remove saved search ${search.name}")
+                }
+            }
+        }
+    }
+    library.searches.find { it.id == removing }?.let { search ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Headline("Remove saved search?", size = 24) },
+            text = { Body("Remove “${search.name}” from saved searches? Your articles and collections will stay in the library.") },
+            confirmButton = { Link("Remove", { removing = null; remove(search.id) }) },
+            dismissButton = { Link("Cancel", { removing = null }) }
+        )
     }
 }

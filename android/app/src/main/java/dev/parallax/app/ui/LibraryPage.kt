@@ -64,6 +64,7 @@ internal fun OrganizeSheet(story: Story, library: Library, act: (Action) -> Unit
             Link(if (mark.bookmarked) "Remove bookmark" else "Bookmark article", {
                 edit(LibraryEdit.Bookmark(url, !mark.bookmarked))
             })
+            QueueLink(story, url in library.queue, act)
             Rule()
             SectionTitle("Collections", Modifier.padding(top = 16.dp))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,7 +88,7 @@ internal fun OrganizeSheet(story: Story, library: Library, act: (Action) -> Unit
 }
 
 private enum class LibrarySheet { CREATE, RENAME, REMOVE, MEMBERS }
-private enum class LibraryTool { SEARCH, ASK, BRIEF }
+private enum class LibraryTool { SEARCH, ASK, BRIEF, QUEUE, NOTEBOOK }
 
 @Composable
 internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () -> Unit, close: () -> Unit) {
@@ -123,6 +124,8 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
     BackHandler { back() }
     val title = shelf?.name ?: tag?.let { "#$it" } ?: if (bookmarkOnly) "Bookmarks" else "Research library"
     when (tool) {
+        LibraryTool.QUEUE -> { ReadingQueue(state, act, ::back); return }
+        LibraryTool.NOTEBOOK -> { NotebookPage(state, act, ::back); return }
         LibraryTool.SEARCH -> { LibrarySearchPage(state, shelf?.id, act, ::back); return }
         LibraryTool.ASK -> { CollectionAskPage(title, stories, state, act, openAccount, ::back); return }
         LibraryTool.BRIEF -> { BriefPage(title, stories, act, ::back); return }
@@ -156,6 +159,8 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
                     }
                 } else {
                     ActionRow("Search saved articles", { tool = LibraryTool.SEARCH }, "Claims, reports, documents and earlier versions")
+                    ActionRow("Reading queue", { tool = LibraryTool.QUEUE }, "${library.queue.size} queued")
+                    ActionRow("Notebook", { tool = LibraryTool.NOTEBOOK }, "${library.highlights.size} highlights")
                     ActionRow("Bookmarks", { bookmarkOnly = true }, "${library.marks.values.count { it.bookmarked }} saved")
                     Spacer(Modifier.height(20.dp))
                     SectionTitle("Collections")
@@ -230,7 +235,7 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
             Primary("Done", dismiss, Modifier.fillMaxWidth())
         }
         LibrarySheet.REMOVE -> if (shelf != null) ParallaxSheet("Research library", "Delete ${shelf.name}?", dismiss) {
-            Body("The articles stay in your library. Articles without bookmarks, tags, PDFs or other collections may rotate out of recent history.")
+            Body("Saved searches for this collection will also be deleted. The articles stay in your library, where recent history limits still apply.")
             Primary("Delete collection", { edit(LibraryEdit.Remove(shelf.id)); dismiss(); id = null },
                 Modifier.fillMaxWidth().padding(top = 14.dp))
             Link("Cancel", dismiss)

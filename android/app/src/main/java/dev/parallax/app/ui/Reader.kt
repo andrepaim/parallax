@@ -57,7 +57,7 @@ private enum class ReaderTab(val label: String) {
     ARTICLE("Article"), COMPARE("Compare"), OVERVIEW("Overview"), ASK("Ask")
 }
 
-private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES, ORGANIZE, PASTE_POST }
+private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES, HIGHLIGHTS, ORGANIZE, PASTE_POST }
 
 @Composable
 private fun ReaderBar(publisher: String, showSize: Boolean, home: () -> Unit, profile: () -> Unit, open: (ReaderMenu) -> Unit) {
@@ -127,7 +127,8 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     var tab by rememberSaveable { mutableStateOf(ReaderTab.ARTICLE) }
     var origin by rememberSaveable { mutableStateOf<ReaderTab?>(null) }
     var selected by rememberSaveable(seed) { mutableIntStateOf(-1) }
-    var marked by rememberSaveable(seed) { mutableIntStateOf(-1) }
+    val initialPassage = state.openHighlight?.takeIf { it.matches(seed) }?.index
+    var marked by rememberSaveable(seed) { mutableIntStateOf(initialPassage ?: -1) }
     var research by rememberSaveable(seed) { mutableStateOf<ResearchView?>(null) }
     var researchClaim by rememberSaveable { mutableStateOf<Int?>(null) }
     var researchOutlet by rememberSaveable { mutableStateOf<String?>(null) }
@@ -153,16 +154,26 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     val articleScroll = rememberScrollState()
     val readingMark = state.library[seed.url]
     var resumed by rememberSaveable(seed) { mutableStateOf(false) }
+    var pendingJump by remember { mutableStateOf(initialPassage.takeUnless { resumed }) }
     val latestAction by rememberUpdatedState(act)
-    if (!story.demo && !seed.restricted && state.history.any { it.seed.url == seed.url }) {
+    val savedArticle = !story.demo && !seed.restricted && state.history.any { it.seed.url == seed.url }
+    val highlights = remember(seed, state.library.highlights) {
+        state.library.highlights.filter { it.matches(seed) }.associateBy { it.index }
+    }
+    var editing by rememberHighlight()
+    fun highlight(index: Int) {
+        editing = highlights[index] ?: Highlight(seed.url, index, seed.sentences[index])
+    }
+    if (savedArticle) {
         LaunchedEffect(seed) {
             val range = snapshotFlow { articleScroll.maxValue }.first { it != Int.MAX_VALUE }
-            if (!resumed && readingMark.percent > 0 && range > 0 && articleScroll.value == 0)
+            if (!resumed && initialPassage == null && readingMark.percent > 0 && range > 0 && articleScroll.value == 0)
                 articleScroll.scrollTo((range * (readingMark.percent / 100f)).roundToInt())
             resumed = true
             var saved = readingMark.percent
             snapshotFlow {
-                if (articleScroll.isScrollInProgress || articleScroll.maxValue <= 0 || articleScroll.maxValue == Int.MAX_VALUE) null
+                if (pendingJump != null || articleScroll.isScrollInProgress ||
+                    articleScroll.maxValue <= 0 || articleScroll.maxValue == Int.MAX_VALUE) null
                 else (100f * articleScroll.value / articleScroll.maxValue).roundToInt()
             }.distinctUntilChanged().collect { percent ->
                 if (percent != null && percent != saved) {
@@ -181,7 +192,6 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         ReaderTab.OVERVIEW -> overviewScroll
         ReaderTab.ASK -> askScroll
     }
-    var pendingJump by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(tab, pendingJump) {
         pendingJump?.let { index ->
             if (tab == ReaderTab.ARTICLE) {
@@ -274,7 +284,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 Spacer(Modifier.height(10.dp))
             }
             when (tab) {
-                ReaderTab.ARTICLE -> ArticleBody(story, entities, targets, marked, large, act,
+                ReaderTab.ARTICLE -> ArticleBody(story, entities, targets, marked, highlights, ::highlight, act,
                     compare = ::compare, inspect = { inspecting = it }, explain = { explaining = it },
                     choosePassage = { menu = ReaderMenu.PASSAGES }, coverage = { navigate(ReaderTab.COMPARE) },
                     evidence = { explore(ResearchView.QUALITY, it) }, pastePost = { menu = ReaderMenu.PASTE_POST })
@@ -318,6 +328,9 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
             if (seed.url.isNotBlank() && !story.demo) {
                 ActionRow("Open original", { close(); act(Action.Browse(seed.url)) }, external = true)
             }
+            if (savedArticle && seed.sentences.any { it.isNotBlank() }) {
+                ActionRow("Highlight a sentence", { menu = ReaderMenu.HIGHLIGHTS }, "Private notes in your notebook")
+            }
             ActionRow("Story evolution", { close(); evolutionOpen = true },
                 if (story.unread) "Unread changes" else "Timeline, changes and revisions")
             if (!story.demo && state.progress.isBlank()) {
@@ -329,7 +342,7 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                     act(Action.Organize(LibraryEdit.Bookmark(seed.url, !readingMark.bookmarked)))
                     close()
                 })
-                ActionRow("Organize article", { menu = ReaderMenu.ORGANIZE }, "Collections and tags")
+                ActionRow("Organize article", { menu = ReaderMenu.ORGANIZE }, "Reading queue, collections and tags")
             }
             ActionRow("Research brief", { close(); brief = true }, "Preview, export or share")
             ActionRow("Account", { close(); openAccount() })
@@ -338,13 +351,16 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 ActionRow("Explain a passage", { menu = ReaderMenu.PASSAGES })
             }
         }
-        ReaderMenu.PASSAGES -> ParallaxSheet(publisher, "Choose a passage", close) {
-            seed.sentences.forEachIndexed { index, text ->
-                ActionRow(text, {
-                    close()
-                    showPassage(index)
-                    explaining = index
-                })
+        ReaderMenu.HIGHLIGHTS, ReaderMenu.PASSAGES -> {
+            val highlighting = menu == ReaderMenu.HIGHLIGHTS
+            ParallaxSheet(publisher, if (highlighting) "Choose a sentence" else "Choose a passage", close) {
+                seed.sentences.forEachIndexed { index, text ->
+                    if (text.isNotBlank()) ActionRow(text, {
+                        close()
+                        showPassage(index)
+                        if (highlighting) highlight(index) else explaining = index
+                    }, if (highlighting && index in highlights) "Highlighted · Edit" else null)
+                }
             }
         }
         null -> Unit
@@ -357,13 +373,20 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
             if (state.progress == "Explaining this passage…") act(Action.Cancel)
             explaining = null
             pendingJump = index
-        }, openAccount)
+        }, openAccount, highlight = if (savedArticle && state.progress.isBlank()) ({
+            explaining = null
+            highlight(index)
+        }) else null)
+    }
+    editing?.takeIf { savedArticle && it.matches(seed) }?.let { item ->
+        HighlightEditor(item, item.index in highlights, act) { editing = null }
     }
 }
 
 @Composable
 private fun ArticleBody(
-    story: Story, entities: List<Entity>, targets: List<PassageTarget>, marked: Int, large: Boolean,
+    story: Story, entities: List<Entity>, targets: List<PassageTarget>, marked: Int,
+    highlights: Map<Int, Highlight>, highlight: (Int) -> Unit,
     act: (Action) -> Unit, compare: (Int) -> Unit, inspect: (Entity) -> Unit, explain: (Int) -> Unit,
     choosePassage: () -> Unit, coverage: () -> Unit, evidence: (Int) -> Unit, pastePost: () -> Unit
 ) {
@@ -419,10 +442,15 @@ private fun ArticleBody(
     }
     seed.sentences.forEachIndexed { index, sentence ->
         val target = targets[index]
-        Passage(sentence, index, entities, marked == index, large,
-            Modifier.bringIntoViewRequester(target.position).focusRequester(target.focus),
+        val saved = highlights[index]
+        val anchor = Modifier.bringIntoViewRequester(target.position).focusRequester(target.focus)
+        Passage(sentence, index, entities, marked == index,
+            if (saved != null) anchor.background(p.wash) else anchor,
             compare = if (index in claims) ({ compare(index) }) else null,
             inspect = inspect, explain = { explain(index) })
+        if (saved != null) {
+            Link(if (saved.note.isBlank()) "Highlighted · Add note" else "Highlighted · View note", { highlight(index) })
+        }
         if (index in claims) {
             Link(labels[index]?.let { "Evidence · $it" } ?: "Review evidence", { evidence(index) })
         }

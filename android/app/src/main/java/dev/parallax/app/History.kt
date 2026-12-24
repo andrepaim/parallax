@@ -32,10 +32,10 @@ internal fun comparisonForSave(previous: Story, result: Story): Story {
 
 internal const val PREVIOUS_LIMIT = 5
 
-internal class History(context: Context, name: String = "reader.db") : SQLiteOpenHelper(context, name, null, 3) {
+internal class History(context: Context, name: String = "reader.db") : SQLiteOpenHelper(context, name, null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE story(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, body TEXT NOT NULL)")
-        onUpgrade(db, 1, 3)
+        onUpgrade(db, 1, 4)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -45,6 +45,7 @@ internal class History(context: Context, name: String = "reader.db") : SQLiteOpe
             db.execSQL("CREATE INDEX snapshot_url ON snapshot(url, id)")
         }
         if (oldVersion < 3) db.createLibrary()
+        if (oldVersion < 4) db.createReaderTools()
     }
 
     private fun stories(query: String, vararg args: String): List<Story> =
@@ -94,6 +95,8 @@ internal class History(context: Context, name: String = "reader.db") : SQLiteOpe
         delete("story", "url=?", arrayOf(url))
         delete("member", "url=?", arrayOf(url))
         delete("mark", "url=?", arrayOf(url))
+        delete("reading_queue", "url=?", arrayOf(url))
+        delete("highlight", "url=?", arrayOf(url))
     }
 }
 

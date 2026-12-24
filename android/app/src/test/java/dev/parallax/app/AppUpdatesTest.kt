@@ -45,6 +45,15 @@ class AppUpdatesTest {
         assertThrows(IOException::class.java) { AppUpdates.latest("[]") }
     }
 
+    @Test fun stableInstallsSkipFuturePreviewsButAlphaCanUpgradeToStable() {
+        val preview = row("1.1.0-alpha.1")
+        val mislabeled = row("1.2.0").replace("false", """false,"prerelease":true""")
+        val current = row("1.0.0")
+        assertEquals("1.0.0", AppUpdates.latest("[$preview,$mislabeled,$current]", includePreviews = false))
+        assertEquals("1.1.0-alpha.1", AppUpdates.latest("[$preview,$current]", includePreviews = true))
+        assertTrue(AppUpdates.newer("1.0.0", "0.9.0-alpha.1"))
+    }
+
     @Test fun `manual retry recovers from HTTP errors redirects oversized and malformed feeds`() = runBlocking {
         MockWebServer().use { server ->
             val feed = server.url("/releases?per_page=30")

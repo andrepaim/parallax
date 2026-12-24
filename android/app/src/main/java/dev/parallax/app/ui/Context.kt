@@ -23,7 +23,7 @@ import dev.parallax.app.companion.Entity
 
 @Composable
 internal fun Passage(
-    text: String, index: Int, entities: List<Entity>, active: Boolean, large: Boolean, modifier: Modifier,
+    text: String, index: Int, entities: List<Entity>, active: Boolean, modifier: Modifier,
     compare: (() -> Unit)?, inspect: (Entity) -> Unit, explain: () -> Unit
 ) {
     val p = LocalPalette.current
@@ -38,8 +38,7 @@ internal fun Passage(
             }
         }
     }
-    Text(annotated, color = p.readingText, fontFamily = Newsreader,
-        fontSize = if (large) 24.sp else 20.sp, lineHeight = if (large) 35.sp else 30.sp,
+    Text(annotated, color = p.readingText, style = LocalArticleStyle.current,
         modifier = modifier.fillMaxWidth().padding(bottom = 13.dp).drawBehind {
             // Paint in the gutter so returning to a sentence never reflows its text or links.
             if (active) {
@@ -106,7 +105,9 @@ internal fun AdditionalCoverage(story: Story, act: (Action) -> Unit) {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-internal fun ExplainSheet(state: State, index: Int, act: (Action) -> Unit, close: () -> Unit, connect: () -> Unit) {
+internal fun ExplainSheet(
+    state: State, index: Int, act: (Action) -> Unit, close: () -> Unit, connect: () -> Unit, highlight: (() -> Unit)?
+) {
     val story = state.story ?: return
     val sentence = story.seed.sentences.getOrNull(index) ?: return
     var portuguese by rememberSaveable { mutableStateOf(state.settings.language.usePortuguese()) }
@@ -122,6 +123,7 @@ internal fun ExplainSheet(state: State, index: Int, act: (Action) -> Unit, close
     ParallaxSheet(story.seed.publisher.ifBlank { "Article" }, "Explain this passage", close) {
         Text("“$sentence”", color = LocalPalette.current.readingText, fontFamily = Newsreader,
             fontSize = 19.sp, lineHeight = 26.sp)
+        if (highlight != null) Link("Highlight and note", highlight)
         Spacer(Modifier.height(18.dp))
         FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,6 @@
 package dev.parallax.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -21,8 +22,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.parallax.app.Action
+import dev.parallax.app.Appearance
 import dev.parallax.app.AppUpdates
+import dev.parallax.app.ArticleTypeface
 import dev.parallax.app.ExplanationLanguage
+import dev.parallax.app.LineSpacing
 import dev.parallax.app.ReaderSettings
 import dev.parallax.app.State
 import kotlinx.coroutines.CancellationException
@@ -53,12 +57,7 @@ internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -
             })
             ModelSettings(state, act)
             Rule()
-            Headline("Reading", Modifier.padding(top = 24.dp), size = 24)
-            SectionTitle("Article text size", Modifier.padding(top = 18.dp, bottom = 6.dp))
-            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice("Standard", !settings.largeText, { save(settings.copy(largeText = false)) })
-                Choice("Large", settings.largeText, { save(settings.copy(largeText = true)) })
-            }
+            AppearanceSettings(settings, ::save)
             SectionTitle("Passage explanations", Modifier.padding(top = 18.dp, bottom = 6.dp))
             Body("Choose defaults here. You can change them for each passage.")
             FlowRow(Modifier.selectableGroup().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -80,6 +79,40 @@ internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -
             Rule()
             AboutParallax(act)
         }
+    }
+}
+
+@Composable
+private fun AppearanceSettings(settings: ReaderSettings, save: (ReaderSettings) -> Unit) {
+    val p = LocalPalette.current
+    Headline("Appearance", Modifier.padding(top = 24.dp), size = 24)
+    ReadingChoices("Theme", settings.appearance,
+        Appearance.DEVICE to "Device", Appearance.LIGHT to "Light", Appearance.DARK to "Dark"
+    ) { save(settings.copy(appearance = it)) }
+    ReadingChoices("Article text size", settings.largeText, false to "Standard", true to "Large") {
+        save(settings.copy(largeText = it))
+    }
+    ReadingChoices("Article typeface", settings.typeface,
+        ArticleTypeface.SERIF to "Serif", ArticleTypeface.SANS_SERIF to "Sans serif"
+    ) { save(settings.copy(typeface = it)) }
+    ReadingChoices("Line spacing", settings.lineSpacing,
+        LineSpacing.COMPACT to "Compact", LineSpacing.REGULAR to "Regular", LineSpacing.RELAXED to "Relaxed"
+    ) { save(settings.copy(lineSpacing = it)) }
+    Surface(Modifier.fillMaxWidth().padding(top = 18.dp), color = p.reading,
+        border = BorderStroke(1.dp, p.line), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Eyebrow("Article preview")
+            Text("The first ferry crossed the harbor at dawn, carrying commuters to the city.",
+                style = LocalArticleStyle.current, color = p.readingText)
+        }
+    }
+}
+
+@Composable
+private fun <T> ReadingChoices(label: String, selected: T, vararg choices: Pair<T, String>, select: (T) -> Unit) {
+    SectionTitle(label, Modifier.padding(top = 18.dp, bottom = 6.dp))
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.forEach { (value, text) -> Choice(text, selected == value, { select(value) }) }
     }
 }
 
@@ -138,7 +171,7 @@ private fun ModelRow(label: String, selected: Boolean, detail: String? = null, s
 }
 
 @Composable
-internal fun AboutParallax(act: (Action) -> Unit, check: suspend () -> String = { AppUpdates.check() }) {
+internal fun AboutParallax(act: (Action) -> Unit, check: (suspend () -> String)? = null) {
     val context = LocalContext.current
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val version = info.versionName.orEmpty()
@@ -156,7 +189,8 @@ internal fun AboutParallax(act: (Action) -> Unit, check: suspend () -> String = 
         failed -> "Couldn’t check for updates. Check your connection or try again later."
         update != null -> "Parallax $update is available."
         latest != null -> "You’re up to date."
-        else -> "Check GitHub for new Android releases, including alpha versions."
+        "-alpha." in version -> "Check GitHub for new Android releases, including alpha versions."
+        else -> "Check GitHub for stable Android releases."
     }
     Body(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         color = if (failed) LocalPalette.current.warm else LocalPalette.current.detail)
@@ -172,7 +206,7 @@ internal fun AboutParallax(act: (Action) -> Unit, check: suspend () -> String = 
             latest = null
             scope.launch {
                 try {
-                    latest = check()
+                    latest = check?.invoke() ?: AppUpdates.check(version)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

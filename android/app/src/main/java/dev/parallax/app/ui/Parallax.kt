@@ -43,14 +43,25 @@ import dev.parallax.app.account.SignInPhase
 
 @Composable
 fun Parallax(state: State, act: (Action) -> Unit) {
-    ParallaxTheme {
+    ParallaxTheme(settings = state.settings) {
         val p = LocalPalette.current
         var library by rememberSaveable { mutableStateOf(false) }
+        var following by rememberSaveable { mutableStateOf(false) }
+        var queue by rememberSaveable { mutableStateOf(false) }
         var search by rememberSaveable { mutableStateOf(false) }
         var account by rememberSaveable { mutableStateOf(false) }
         val openAccount = { account = true }
         var settings by rememberSaveable(state.story?.seed?.url, state.url) { mutableStateOf(false) }
         val openSettings = { settings = true }
+        // Incoming Android shares must reveal the link field, even from a nested library page.
+        LaunchedEffect(state.url) {
+            if (state.url.isNotEmpty() && state.story == null) {
+                library = false
+                search = false
+                queue = false
+                following = false
+            }
+        }
         val previous = rememberSaveableStateHolder()
         BackHandler(settings) { settings = false }
         Surface(
@@ -64,6 +75,13 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                     val pages = rememberSaveableStateHolder()
                     when {
                         state.story != null -> key(state.story.seed.url) { Reader(state, act, openAccount, openSettings) }
+                        following -> pages.SaveableStateProvider("following") {
+                            FollowingPage(state, act) { following = false }
+                        }
+                        queue -> pages.SaveableStateProvider("queue") {
+                            BackHandler { queue = false }
+                            ReadingQueue(state, act) { queue = false }
+                        }
                         search -> pages.SaveableStateProvider("search") {
                             BackHandler { search = false }
                             LibrarySearchPage(state, null, act) { search = false }
@@ -71,7 +89,8 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                         library -> pages.SaveableStateProvider("library") {
                             LibraryPage(state, act, openAccount) { library = false }
                         }
-                        else -> Home(state, act, openAccount, openSettings, { library = true }, { search = true })
+                        else -> Home(state, act, openAccount, openSettings, { library = true },
+                            { search = true }, { following = true }, { queue = true })
                     }
                 }
             }
@@ -112,7 +131,7 @@ private fun HomeBar(state: State, openAccount: () -> Unit, openSettings: () -> U
 
 @Composable
 private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, openSettings: () -> Unit,
-    library: () -> Unit, search: () -> Unit) {
+    library: () -> Unit, search: () -> Unit, checkFollowing: () -> Unit, queue: () -> Unit) {
     var paste by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = state.progress.isNotBlank()
@@ -139,6 +158,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Link("Research library", library)
                     Link("Search saved articles", search)
+                    if (state.library.queue.isNotEmpty()) Link("Reading queue (${state.library.queue.size})", queue)
                 }
                 Rule()
             }
@@ -149,7 +169,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
             val following = state.history.filter { it.followed }
             if (following.isNotEmpty()) {
                 SectionTitle("Following", Modifier.padding(top = 14.dp, bottom = 6.dp))
-                Body("Open Story evolution to check for developments.")
+                if (!busy) Link("Check followed stories", checkFollowing)
                 following.forEach { story ->
                     HistoryRow(story, { act(Action.Open(story)) }, { removing = story.seed.url }, state.library[story.seed.url])
                 }
@@ -176,7 +196,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
         ParallaxSheet("On this device", "Remove from history?", { removing = null }) {
             Snippet(story.seed.title.ifBlank { story.seed.publisher })
             Spacer(Modifier.height(12.dp))
-            Body("This removes the article, all versions, comparisons, imported documents and library entries from this device.")
+            Body("This removes the article, all versions, comparisons, imported documents, highlights, notes and library entries from this device.")
             Spacer(Modifier.height(16.dp))
             Primary("Remove", { removing = null; act(Action.Delete(story)) }, Modifier.fillMaxWidth())
             Link("Cancel", { removing = null }, Modifier.fillMaxWidth())

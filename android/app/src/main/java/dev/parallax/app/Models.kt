@@ -42,6 +42,8 @@ data class State(
     val signInPhase: SignInPhase = SignInPhase.READY,
     val url: String = "",
     val story: Story? = null,
+    val openHighlight: Highlight? = null,
+    val checks: Map<String, CheckOutcome> = emptyMap(),
     val history: List<Story> = emptyList(),
     val previousVersions: List<Story> = emptyList(),
     val checkMessage: String = "",
@@ -86,7 +88,8 @@ sealed interface Action {
     data class RemovePdf(val record: PrimaryRecord) : Action
     data class ComparePdf(val record: PrimaryRecord) : Action
     data object Cancel : Action
-    data class Open(val story: Story) : Action
+    data class Open(val story: Story, val highlight: Highlight? = null) : Action
+    data class CheckFollowing(val urls: List<String>) : Action
     data class Delete(val story: Story) : Action
     data class Compare(val extraUrls: List<String> = emptyList(), val headline: String? = null) : Action
     data class Lookup(val entity: Entity) : Action

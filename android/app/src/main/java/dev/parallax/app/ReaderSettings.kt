@@ -10,22 +10,37 @@ enum class ExplanationLanguage {
         this == PORTUGUESE || (this == DEVICE && locale.language == "pt")
 }
 
+enum class Appearance {
+    DEVICE, LIGHT, DARK;
+
+    fun isDark(deviceDark: Boolean) = this == DARK || (this == DEVICE && deviceDark)
+}
+
+enum class ArticleTypeface { SERIF, SANS_SERIF }
+enum class LineSpacing { COMPACT, REGULAR, RELAXED }
+
 data class ReaderSettings(
     val preferredModel: String = "",
     val largeText: Boolean = false,
     val language: ExplanationLanguage = ExplanationLanguage.DEVICE,
-    val simplerWording: Boolean = false
+    val simplerWording: Boolean = false,
+    val appearance: Appearance = Appearance.DEVICE,
+    val typeface: ArticleTypeface = ArticleTypeface.SERIF,
+    val lineSpacing: LineSpacing = LineSpacing.REGULAR
 )
 
 // Device preferences only. Credentials and the account's model list never go here.
 internal class SettingsStore(private val preferences: SharedPreferences) {
     fun load(): ReaderSettings {
-        val language = preferences.getString("language", null)
+        val saved = preferences.all
         return ReaderSettings(
-            preferredModel = preferences.getString("model", null).orEmpty(),
-            largeText = preferences.getBoolean("largeText", false),
-            language = ExplanationLanguage.entries.find { it.name == language } ?: ExplanationLanguage.DEVICE,
-            simplerWording = preferences.getBoolean("simplerWording", false)
+            preferredModel = saved["model"] as? String ?: "",
+            largeText = saved["largeText"] == true,
+            language = ExplanationLanguage.entries.find { it.name == saved["language"] } ?: ExplanationLanguage.DEVICE,
+            simplerWording = saved["simplerWording"] == true,
+            appearance = Appearance.entries.find { it.name == saved["appearance"] } ?: Appearance.DEVICE,
+            typeface = ArticleTypeface.entries.find { it.name == saved["typeface"] } ?: ArticleTypeface.SERIF,
+            lineSpacing = LineSpacing.entries.find { it.name == saved["lineSpacing"] } ?: LineSpacing.REGULAR
         )
     }
 
@@ -35,6 +50,9 @@ internal class SettingsStore(private val preferences: SharedPreferences) {
             .putBoolean("largeText", settings.largeText)
             .putString("language", settings.language.name)
             .putBoolean("simplerWording", settings.simplerWording)
+            .putString("appearance", settings.appearance.name)
+            .putString("typeface", settings.typeface.name)
+            .putString("lineSpacing", settings.lineSpacing.name)
             .apply()
     }
 }

@@ -37,7 +37,9 @@ internal object AppUpdates {
         return "$RELEASES/tag/$TAG$version"
     }
 
-    fun latest(json: String): String {
+    fun latest(json: String): String = latest(json, includePreviews = true)
+
+    internal fun latest(json: String, includePreviews: Boolean): String {
         val rows = JSONArray(json)
         var best: String? = null
         for (index in 0 until rows.length()) {
@@ -47,6 +49,7 @@ internal object AppUpdates {
             if (!tag.startsWith(TAG)) continue
             val version = tag.removePrefix(TAG)
             if (parts(version) == null) continue
+            if (!includePreviews && ("-alpha." in version || release.opt("prerelease") == true)) continue
             val assets = release.optJSONArray("assets") ?: continue
             val apk = "parallax-$version.apk"
             val expected = "$RELEASES/download/$tag/$apk"
@@ -67,9 +70,9 @@ internal object AppUpdates {
             .callTimeout(25, TimeUnit.SECONDS).build()
     }
 
-    suspend fun check(): String = fetch(FEED.toHttpUrl())
+    suspend fun check(installed: String): String = fetch(FEED.toHttpUrl(), includePreviews = "-alpha." in installed)
 
-    internal suspend fun fetch(feed: HttpUrl): String = withCancellableCall { register ->
+    internal suspend fun fetch(feed: HttpUrl, includePreviews: Boolean = true): String = withCancellableCall { register ->
         val request = Request.Builder().url(feed).header("User-Agent", "Parallax-Android")
             .header("Accept", "application/vnd.github+json").build()
         val call = client.newCall(request)
@@ -78,7 +81,7 @@ internal object AppUpdates {
             if (response.code != 200) throw IOException("Release check failed (HTTP ${response.code}).")
             val source = response.body?.source() ?: throw IOException("Missing release feed.")
             if (source.request(MAX_BYTES + 1)) throw IOException("Release feed is too large.")
-            latest(source.readUtf8())
+            latest(source.readUtf8(), includePreviews)
         }
     }
 }

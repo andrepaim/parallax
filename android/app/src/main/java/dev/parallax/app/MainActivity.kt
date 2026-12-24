@@ -159,10 +159,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         updateHistory { save(result) }
     }
 
-    private fun open(story: Story?, versions: List<Story> = emptyList()) {
+    private fun open(story: Story?, versions: List<Story> = emptyList(), highlight: Highlight? = null) {
         work?.cancel()
         searching?.cancel()
-        state.update { it.copy(story = story, previousVersions = versions, collectionAnswer = null, search = null, checkMessage = "", documentMessage = "",
+        state.update { it.copy(story = story, openHighlight = highlight, previousVersions = versions, collectionAnswer = null, search = null, checkMessage = "", documentMessage = "",
             progress = "", error = "", answer = null, explanation = null, lookup = null, background = null) }
         if (story != null && !story.demo) {
             viewModelScope.launch {
@@ -186,10 +186,26 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 update.archive -> it.versions().takeLast(PREVIOUS_LIMIT)
                 else -> it.previousVersions
             }
-            it.copy(story = result, previousVersions = older, checkMessage = update.message, documentMessage = "",
+            it.copy(story = result, openHighlight = null, previousVersions = older, checkMessage = update.message, documentMessage = "",
                 url = if (opening) "" else it.url, answer = null, explanation = null, lookup = null, background = null)
         }
         updateHistory(if (opening) result.seed.url else null) { save(result, archive = update.archive) }
+    }
+
+    // Once a write begins, finish publishing the corresponding local state even if the
+    // reader cancels the remaining checks. Never hold the database lock during a request.
+    private suspend fun saveCheck(original: Story, outcome: CheckOutcome, result: StoryUpdate?) {
+        storage.withLock {
+            currentCoroutineContext().ensureActive()
+            val url = original.seed.url
+            if (original !in state.value.history) return
+            if (result != null) history.save(result.story, archive = result.archive)
+            val library = if (result?.archive == true) history.library() else null
+            state.update {
+                val saved = if (result == null) it.history else listOf(result.story) + it.history.filterNot { s -> s.seed.url == url }
+                it.copy(history = saved, library = library ?: it.library, checks = it.checks + (url to outcome))
+            }
+        }
     }
 
     private fun runTask(progress: String, lookup: Action.Lookup? = null, task: suspend () -> Unit) {
@@ -285,7 +301,18 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     "PDF removed from this version.")
             }
             Action.Home -> open(null)
-            is Action.Open -> open(action.story)
+            is Action.Open -> open(action.story, highlight = action.highlight)
+            is Action.CheckFollowing -> {
+                if (story != null || action.urls.isEmpty()) return
+                runTask("Checking originals…") {
+                    state.update { it.copy(checks = emptyMap()) }
+                    withContext(Dispatchers.IO) {
+                        checkFollowing(current.history, action.urls, discovery, { index, total ->
+                            state.update { it.copy(progress = "Checking original $index of $total…") }
+                        }, ::saveCheck)
+                    }
+                }
+            }
             Action.Cancel -> {
                 work?.cancel()
                 state.update { it.copy(progress = "", error = "", lookup = null) }
