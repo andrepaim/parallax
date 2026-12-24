@@ -16,7 +16,7 @@ Open a news article in Parallax. Tap a claim to compare how other publishers cov
 **Is $2 million the cost or the spending limit?** In the [offline sample](#try-an-example), the article predicts what free bus rides will cost. The council resolution says the city may spend *up to* that amount.
 
 <p align="center">
-  <a href="docs/screenshots/article.png"><img src="docs/screenshots/article.png" width="32%" alt="Article with the $2 million claim highlighted and Harbor Transit underlined"></a>
+  <a href="docs/screenshots/article.png"><img src="docs/screenshots/article.png" width="32%" alt="Article with a marker beside each claim and a count of the reports that agree, add context or differ"></a>
   <a href="docs/screenshots/compare.png"><img src="docs/screenshots/compare.png" width="32%" alt="Compare shows how three sources describe the cost, including the council’s spending limit"></a>
   <a href="docs/screenshots/ask.png"><img src="docs/screenshots/ask.png" width="32%" alt="Ask shows the original passages that distinguish the predicted cost from the spending limit"></a>
 </p>
@@ -37,7 +37,7 @@ Connect ChatGPT to **explain a passage** in English or Portuguese, **look up a n
 <p align="center">
   <a href="docs/screenshots/explain.png"><img src="docs/screenshots/explain.png" width="32%" alt="Simpler wording explains a 20% rise as 20 more Saturday rides for every 100 today"></a>
   <a href="docs/screenshots/context.png"><img src="docs/screenshots/context.png" width="32%" alt="Illustrative background on the James Webb Space Telescope with numbered NASA and ESA sources"></a>
-  <a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" width="32%" alt="Overview highlights Bay Daily’s extra detail about monthly passenger counts"></a>
+  <a href="docs/screenshots/claims.png"><img src="docs/screenshots/claims.png" width="32%" alt="Compare starts with a short summary and a list of claims"></a>
 </p>
 
 The bus story is fictional and works offline. The middle screen shows a prepared example of a web lookup for a [NASA article](https://www.nasa.gov/news-release/president-biden-reveals-first-image-from-nasas-webb-telescope/), with sources from [NASA](https://science.nasa.gov/mission/webb/) and [ESA](https://www.esa.int/missions/about-us/directorates/science/webb/webb).
@@ -46,11 +46,11 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 ## Install
 
-Parallax **1.1** is available for Android 10 and later. See the [release notes](docs/releases/1.1.0.md) for recent changes.
+Parallax **1.2** is available for Android 10 and later. See the [release notes](docs/releases/1.2.0.md) for recent changes.
 
 1. Open [GitHub Releases](https://github.com/andrepaim/parallax/releases) and select the newest stable Android release (`android-v*`). Under **Assets**, download the signed `parallax-<version>.apk`. No GitHub account is required.
 2. Open the APK on your phone. If Android asks, allow your browser or file manager to install apps from this source.
-3. Choose **Install** or **Update**. Install over the signed 1.0 app to keep your data. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
+3. Choose **Install** or **Update**. Install over the signed 1.0 or 1.1 app to keep your data. **Uninstalling erases local data.** If you installed the earlier unsigned local prototype with a different signing certificate, preserve wanted links before removing it.
 
 For future updates, open **Settings → About Parallax → Check for updates**. Stable builds check GitHub for stable Android releases with an APK. Alpha builds also include preview releases. Choose **Get** to open the release in your browser. **Release notes** opens the page for your installed version. You decide when to download and install.
 
@@ -58,14 +58,14 @@ For future updates, open **Settings → About Parallax → Check for updates**. 
 
 Tap **Explore a sample story** on Home. This fictional story about free Saturday bus rides works offline, without a ChatGPT account.
 
-1. Tap “The pilot will cost the city $2 million.” **Compare** opens with passages from three other sources. Look for “up to” in the council resolution.
-2. Choose **Coverage matrix**. Use the arrows to find the council’s report. Tap the cost cell to inspect the spending limit, then try **Gaps only**. Bay Daily has no matching passage for the ridership estimate.
-3. Return to **Compare** and open **Source connections** to see where the Metro Ledger credits the Harbor Post.
-4. Open **Perspectives → Voices**. Find Mayor Lena Ortiz. The Metro Ledger quotes her directly and Bay Daily paraphrases her. Tap each cell to read the exact wording.
+1. Tap “The pilot will cost the city $2 million.” **Compare** opens at that claim, with passages from three other sources. Look for “up to” in the council resolution.
+2. Scroll up to **Claims** and choose **Table**. Use the arrows to find the council’s report. Tap the cost cell to inspect the spending limit, then try **Gaps only**. Bay Daily has no matching passage for the ridership estimate.
+3. Choose **List** again, then open **Sources** near the end of Compare. Tap the line between The Harbor Post and Metro Ledger to see the citation and their shared owner.
+4. Open **Compare → Perspectives → Voices**. Find Mayor Lena Ortiz. The Metro Ledger quotes her directly and Bay Daily paraphrases her. Tap each cell to read the exact wording.
 5. In **Ask**, enter “Is $2 million the cost or the spending limit?” The sample matches keywords in the saved passages.
 6. In **Article**, hold the sentence about the 20% increase and choose **Simpler wording**. Tap **Done**, then **Harbor Transit** to see where the agency appears.
-7. Open **Overview** and check **What else was reported?** for Bay Daily’s detail about monthly passenger counts.
-8. Open **Compare → Story evolution**. Look for the ridership correction in Timeline, then the revised cost in What changed. In Revisions, open version 2 and read its original wording.
+7. Return to **Compare** and look under the claims at **What else was reported?** for Bay Daily’s detail about monthly passenger counts.
+8. Open **Compare → Updates**. Look for the ridership correction in Timeline, then the revised cost in What changed. In Revisions, open version 2 and read its original wording.
 9. Choose **Ask → Saved versions → Who reported the spending limit first?** Check the publication date against the date Parallax first saved that report.
 
 <details>
@@ -83,12 +83,13 @@ Tap **Explore a sample story** on Home. This fictional story about free Saturday
 
 - **Import a story.** Share a public news link from your browser as plain text, or paste it on Home. Parallax retrieves the article from its publisher. If it cannot extract the body, you can paste a headline and permitted excerpt yourself; pasted text is marked as unverified.
 - **Compare sources.** After connecting ChatGPT, open **Compare → Compare sources** and confirm. Parallax searches for other coverage of the same event, retrieves candidate pages and reviews their excerpts while you read. Cancel the operation at any time.
-- **Follow the evidence.** Select a claim in **Article** to open its evidence in **Compare**. Use **Overview** to browse claims and source links. Open the original reporting to inspect a passage in context.
+- **Follow the evidence.** In **Article**, a line in the margin marks each compared claim, and the text under it counts the matching reports. Tap either one to open that claim in **Compare**. Compare starts with a short summary and lists every claim. Tap a claim to open or close its passages, then tap a publisher to read the report. **Evidence and gaps** explains the sourcing behind the claim and what to check next.
 - **Compare perspectives.** In **Compare → Perspectives**, read headlines from at least two accessible reports. Choose **Analyze perspectives** to review what will be sent to ChatGPT. Confirm with **Send and analyze**. Saved results open offline.
-- **Scan the coverage matrix.** In **Compare**, review claims and extra details across publishers. Use the arrows to move through sources on a phone. Tap a cell to inspect the saved passage or the reason there is no quote. **Gaps only** shows rows where at least one reviewed extract was marked **Not found**. The matrix requires a readable original.
-- **Check source connections.** Open **Source connections** in Compare to inspect citations between outlets, shared wire credits and long runs of matching words. For a restricted story the check covers only the accessible reports.
+- **See all claims in a table.** In **Compare**, choose **Table** to review claims and extra details across publishers. Use the arrows to move through sources on a phone. Tap a cell to inspect the saved passage or the reason there is no quote. **Gaps only** shows rows where at least one reviewed extract was marked **Not found**. The table requires a readable original.
+- **Check the sources.** Open **Compare → Sources** for every publisher and its report, saved primary sources, and connections between outlets: citations, shared owners, wire credits and long runs of matching words. For a restricted story the check covers only the accessible reports.
 - **Add your own sources.** Choose **Add source URLs** or **Add sources** to retrieve and compare specific coverage without repeating discovery. **Compare again** starts a fresh search.
 - **Read around restrictions.** If an article is unavailable, open it at its publisher or choose **Find accessible coverage** in Compare. Parallax cannot use your publisher login and does not infer what the unavailable article says.
+- **Choose when to confirm.** Before sending text to ChatGPT, Parallax explains what the request includes. Tick **Don’t ask again** to skip this step for later comparisons, searches, publisher lookups and questions. Imported PDF text always asks first. Turn **Settings → Ask before each request** back on at any time. Disconnecting ChatGPT clears the permission.
 - **Adjust the page.** Tap **Aa** to change text size. Open **Settings → Appearance** to choose a light, dark or device theme and preview the article typeface, size and line spacing. You can also set explanation defaults in Settings. The reading history and comparisons stay on your phone.
 
 ### Analyze new links automatically
@@ -107,21 +108,22 @@ Paste an `x.com/handle/status/…` or `twitter.com/handle/status/…` link into 
 
 ### Plan your reading
 
-1. In **Research library → Reading queue**, choose **Add articles**. You can also add a story through **Reading options → Organize article**. Use **Read next** to move an item to the front. A shortcut appears on Home while the queue has stories.
-2. Long-press a saved sentence or choose **Reading options → Highlight a sentence**. Save it with an optional note. Search the **Notebook** in Research library by phrase, publisher, title or personal note. If the sentence at that position has changed, the quote is labeled **Earlier version**.
-3. In **Search saved articles**, enter words or apply filters, then choose **Save search** and give it a name. **Saved searches** reruns the filters against your current library. Deleting a collection also removes its saved searches.
+1. Tap the **Save article** icon while reading and choose **Reading queue**, or open **Library → Reading queue → Add articles**. Use **Read next** to move an item to the front.
+2. Long-press a saved sentence or choose **Reading options → Highlight a sentence**. Save it with an optional note. Search **Library → Notebook** by phrase, publisher, title or personal note. If the sentence at that position has changed, the quote is labeled **Earlier version**.
+3. In **Library → Search saved articles**, enter words or apply filters, then choose **Save search** and give it a name. **Saved searches** reruns the filters against your current library. Deleting a collection also removes its saved searches.
 
-### Build a research library
+### Build a library
 
-- Open **Research library → New collection** and choose **Manage articles** to add saved reporting. Related stories are suggested from shared words and tags on the device. Use **Reading options → Organize article** to bookmark, add comma-separated tags or assign an article to several collections. Longer articles resume at the saved scroll percentage.
+- The **Save article** icon in the reader covers bookmarks, the reading queue, collections and comma-separated tags. An article can be in several places. The icon is filled when the article is saved in any of them.
+- Open **Library → New collection** and choose **Manage articles** to add saved reporting. Related stories are suggested from shared words and tags on the device. Longer articles resume at the saved scroll percentage.
 - **Search saved articles** includes claims, reporting, publisher research, documents and earlier versions. Open a result to see the surrounding passage. Filter by collection, evidence, publisher, publication date or estimated English or Portuguese language. Search works offline.
 - Choose **Ask across stories** inside a collection. Review the question, model and selected passages before sending. Inspect the saved quotations and dates for each answer. A large collection may only fit in part.
-- Choose **Primary sources → Import PDF** in a saved story. Parallax uses Android’s picker to read up to six unencrypted text PDFs per story, each up to 10 MiB and 100 pages. It retains up to 500 passages and 32,000 characters with physical page numbers per file. Image scans need OCR elsewhere. Imported material has unverified provenance. Use **Compare PDF with story** to review the request before sending.
+- Choose **Compare → Sources → Primary sources → Import PDF** in a saved story. Parallax uses Android’s picker to read up to six unencrypted text PDFs per story, each up to 10 MiB and 100 pages. It retains up to 500 passages and 32,000 characters with physical page numbers per file. Image scans need OCR elsewhere. Imported material has unverified provenance. Use **Compare PDF with story** to review the request before sending.
 - Open **Research brief** in Reading options or a collection. Preview in English or Portuguese and export as PDF or Markdown. Choose **Share file** to pick a compatible Android app such as WhatsApp. Review sensitive excerpts first. Exported copies are separate from your library.
 
 ### Follow a developing story
 
-Choose **Follow story** from the reading menu, or **Follow** in **Compare → Story evolution**. Followed articles appear under **Following** on Home. Checks run only when you request them. Opening a saved story works offline.
+Choose **Follow story** from the reading menu, or **Follow** in **Compare → Updates**. Followed articles appear under **Following** on Home. Checks run only when you request them. Opening a saved story works offline.
 
 On Home, **Check followed stories** lets you select several originals to check together. Parallax contacts the selected publishers or X and skips pasted copies. This uses no ChatGPT requests. Cancelling stops the remaining checks and keeps completed updates.
 
@@ -130,7 +132,7 @@ On Home, **Check followed stories** lets you select several originals to check t
 - **Check original only** requests the article from its publisher. If the text changes, Parallax saves a new copy. The prior comparison and Perspectives remain available under **Revisions**. This option needs no ChatGPT account.
 - **Check with ChatGPT** searches for developments, revisits previous sources and compares accessible reports. If the reporting has changed and the previous version had Perspectives, the check includes a request to refresh that analysis. Pasted text stays as supplied. The app skips fetching its original page.
 
-**Timeline** separates publisher dates from when Parallax first saw a report in retained history. **What changed** highlights up to 12 examples between the two most recent copies, including changes to figures, new disagreements, perspectives and explicit correction notices. Tap an example to read the saved passage. **Mark as read** clears the unread indicator on followed stories.
+**Timeline** separates publisher dates from when Parallax first saw a report in retained history. **What changed** highlights up to 12 examples between the two most recent copies, including changes to figures, new differences between reports, perspectives and explicit correction notices. Tap an example to read the saved passage. **Mark as read** clears the unread indicator on followed stories.
 
 **Revisions** shows changed headlines and passages added or missing at the same address. Extraction and publisher access can vary. An absent report does not prove deletion. Open an earlier version to inspect its saved text, comparison and Perspectives offline.
 
@@ -141,16 +143,16 @@ In **Ask → Saved versions**, compare dated excerpts across the retained histor
 | Label or feature | Meaning |
 | --- | --- |
 | **Agrees** | A reviewed excerpt expresses a similar claim. |
-| **Adds context** or **Qualifies** | A reviewed passage provides additional detail or a qualification. |
-| **Differs** or **Disagrees** | A reviewed passage expresses a different or incompatible claim. |
-| **Not found in reviewed text** | The available extract does not contain a matching passage; the full article may still discuss it. |
+| **Adds context** | A reviewed passage provides additional detail or a qualification. |
+| **Differs** | A reviewed passage expresses a different or incompatible claim. |
+| **Not found** | The available extract does not contain a matching passage; the full article may still discuss it. |
 | **Unclear** | The available text does not support a confident relationship. |
 | **Not assessed** | No usable assessment was saved for this cell. Older comparisons can have fewer assessments for extra details. |
 | **Original** or **Reported here** | This passage is the starting point for the row. |
 
 These are AI-assisted judgments of the retrieved **text**, not verdicts on whether a claim is true. Reports may share the same wire source, omit context or be incorrect. Read the original sources when the distinction matters.
 
-The matrix and connection checks work locally on saved reporting. A new comparison can supply more evidence for extra details. Source connections use common English and Portuguese credit phrases and look for 14 consecutive matching words in substantial passages. This can miss paraphrases and translations or flag language from a shared public statement. A publisher count alone cannot tell you how many reporters independently verified a claim.
+The table and connection checks work locally on saved reporting. A new comparison can supply more evidence for extra details. The connection checks use common English and Portuguese credit phrases and look for 14 consecutive matching words in substantial passages. This can miss paraphrases and translations or flag language from a shared public statement. A publisher count alone cannot tell you how many reporters independently verified a claim.
 
 ### How the reports tell the story
 
@@ -165,15 +167,15 @@ The app checks that references point to saved passages and that highlighted word
 
 ## Trace claims and publishers
 
-Open the fictional sample to try these tools offline. In **Compare → Primary sources**, tap the council’s spending limit and check how it qualifies the $2 million claim. On the **Source map**, tap the line between The Harbor Post and Metro Ledger to inspect both the citation and the ownership disclosures.
+Open the fictional sample to try these tools offline. Open **Compare → Sources → Primary sources**, tap the council’s spending limit and check what it adds to the $2 million claim. Back in **Sources**, under **Connections**, tap the line between The Harbor Post and Metro Ledger to inspect both the citation and the ownership disclosures.
 
-- **Primary sources** searches for legislation, decisions, official records, research, filings, statements and interviews. Tap a match for the original claim, surrounding passage and evidence of origin. **Ask → Current story** includes saved records. Up to eight records and eight unverified links are retained per copy. Web PDFs and other unreadable results appear as leads. Import a local text PDF separately to read or compare its contents.
-- In **Article**, tap an evidence label, or choose **Compare → Evidence quality**. Inspect direct quotations, anonymous sourcing, secondary reporting, distinct firsthand accounts and missing support. Repeated claims can trace back to the same source.
-- **Overview → Publisher profiles** researches a publisher domain. Tap an owner, parent, funding source, related outlet, country, language or policy to read the saved passage. Unsubstantiated details stay unknown. Research again to refresh the profile for this copy.
-- **Compare → Source map** connects publishers by citations, matching owner disclosures, agency credits and shared wording. Choose a node or line, or use the text list below the diagram. Matching wording alone cannot establish copying.
-- **Overview → Evidence gaps** suggests follow-up questions about figures, sourcing and missing perspectives. **Find more evidence** searches for the selected claim.
+- **Sources → Primary sources** searches for legislation, decisions, official records, research, filings, statements and interviews. Tap a match for the original claim, surrounding passage and evidence of origin. **Ask → Current story** includes saved records. Up to eight records and eight unverified links are retained per copy. Web PDFs and other unreadable results appear as leads. Import a local text PDF separately to read or compare its contents.
+- Open a claim in **Compare** and choose **Evidence and gaps**. Inspect direct quotations, anonymous sourcing, secondary reporting, distinct firsthand accounts and missing support. Repeated claims can trace back to the same source.
+- In **Sources**, tap a publisher and choose **Publisher profile** to research its domain. Tap an owner, parent, funding source, related outlet, country, language or policy to read the saved passage. Unsubstantiated details stay unknown. Research again to refresh the profile for this copy.
+- **Sources → Connections** links publishers by citations, matching owner disclosures, agency credits and shared wording. Choose a node or line, or use the text list below the diagram. Matching wording alone cannot establish copying.
+- **Evidence and gaps → What to check** suggests follow-up questions about figures, sourcing and missing perspectives. **Find more evidence** searches for the selected claim.
 
-Document and publisher searches use your selected model when requested manually or enabled for new links. Evidence labels, gaps and map links are computed locally. The English and Portuguese checks may miss records or misread a passage. Verify the issuer, date and context of each match.
+Document and publisher searches use your selected model when requested manually or enabled for new links. Evidence labels, gaps and connections are computed locally. The English and Portuguese checks may miss records or misread a passage. Verify the issuer, date and context of each match.
 
 ## ChatGPT companion
 
@@ -183,7 +185,7 @@ Choose **Account → Connect ChatGPT** and finish sign-in in your browser. If yo
 - **Explain a passage** helps with terms or difficult sentences. Hold a sentence or use the reading menu; choose English or Portuguese and optionally simpler wording.
 - **Understand an entity.** Tap an underlined name to navigate local mentions. Choose **Search the web** for a short introduction with linked sources. Verify that the results refer to the right person or organization.
 - **Choose an AI model.** In Settings, refresh your available models and select a preference; **Automatic** uses the first available model. Parallax names the fallback if your preferred model disappears and retains your choice.
-- **What else was reported?** Open Overview for extra passages from other reports, alongside names and coverage notes.
+- **What else was reported?** Look below the claims in Compare for extra passages from other reports.
 
 The offline sample needs no account. AI explanations, entity matches and comparison labels can be wrong; they should not replace reading the underlying sources.
 
@@ -229,7 +231,7 @@ The debug app uses a separate application ID (`dev.parallax.app.debug`) and sign
 ## Project documentation
 
 - [Product journal](journal.html) · [Reader brief](brief.md) · [Design](DESIGN.md)
-- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/1.1.0.md)
+- [Android acceptance checks](android/acceptance.md) · [Android release workflow](.github/workflows/android-release.yml) · [Release notes](docs/releases/1.2.0.md)
 - [Source attribution](android/app/src/main/java/dev/parallax/app/account/ATTRIBUTION.md) · [Pronto reference acceptance](acceptance.md)
 
 <details>
