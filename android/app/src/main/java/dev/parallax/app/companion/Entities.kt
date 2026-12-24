@@ -58,7 +58,8 @@ private fun List<ArticleSentence>.candidates(story: Story): Map<String, EntityHi
         for (candidate in sentence.names(annotated, repeated)) {
             val key = nameKey(candidate.name)
             val prior = candidates[key]
-            if (prior == null) candidates[key] = candidate
+            // A direct description ("is a software company") outweighs a preposition ("from Acme").
+            if (prior == null || (prior.kind == "Place" && candidate.kind == "Organization")) candidates[key] = candidate
             else if (candidate.aliases.isNotEmpty()) candidates[key] = prior.copy(aliases = (prior.aliases + candidate.aliases).distinct())
         }
     }

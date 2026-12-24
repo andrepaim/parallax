@@ -134,4 +134,39 @@ class ArticleNamesTest {
         val person = entityIndex(story).first()
         assertEquals(listOf("Martin Luther King Jr", "King"), spans(story, person))
     }
+
+    @Test fun vectorwireArticleRecognizesBothCompanyMentionsEvenWithPartialComparisonHints() {
+        val seed = article(
+            "In his first interview since reinstatement, Jensen Huang says Nvidia will be a frontier AI model company — and will rent, not sell, chips where questions exist.",
+            "Nvidia is going to be a frontier AI model company, chief executive Jensen Huang said in an interview released Tuesday, his first since the board reinstated him — staking its next act on open models partners post-train into specialized systems1,2."
+        ).copy(title = "Huang: Nvidia Will Now Be a Frontier AI Model Company", publisher = "vectorwire.ai")
+        for (hints in listOf(emptyList(), listOf(EntityHint("Jensen Huang", listOf("Huang"), "Person")))) {
+            val story = Story(seed, entities = hints)
+            val result = entityIndex(story).associateBy { it.name }
+            assertEquals(mapOf("Jensen Huang" to "Person", "Nvidia" to "Organization", "AI" to "Concept"),
+                result.mapValues { it.value.kind })
+            for (entity in result.values) {
+                assertEquals(listOf(entity.name, entity.name), spans(story, entity))
+                assertEquals(listOf(0, 1), entity.mentions.map { it.sentenceIndex })
+            }
+        }
+    }
+
+    @Test fun companyDescriptionsWorkWithoutACompanyDictionary() {
+        assertEquals("Organization", names("Northwind will now be a software company.")["Northwind"])
+        assertEquals("Organization", names("Contoso is going to be a private firm.")["Contoso"])
+        assertEquals("Organization", names("A Ventos será uma empresa de tecnologia.")["Ventos"])
+        assertEquals("Organization", names("News from Acme.", "Acme is a firm based in London.")["Acme"])
+        assertEquals("Concept", names("Os modelos de IA evoluíram.")["IA"])
+        assertEquals(mapOf("Jordan Smith" to "Person"), names("Taylor will be a company director.", "Robin is going to visit a company.",
+            "Jordan Smith is a company spokesperson.", "O projeto ia mudar."))
+    }
+
+    @Test fun technicalAbbreviationsPreferFullTermsWhenPresent() {
+        val story = Story(article("AI and artificial intelligence.", "A IA e a inteligência artificial."))
+        val result = entityIndex(story).associateBy { it.name }
+        assertEquals(setOf("artificial intelligence", "inteligência artificial"), result.keys)
+        assertEquals(listOf("AI", "artificial intelligence"), spans(story, result.getValue("artificial intelligence")))
+        assertEquals(listOf("IA", "inteligência artificial"), spans(story, result.getValue("inteligência artificial")))
+    }
 }

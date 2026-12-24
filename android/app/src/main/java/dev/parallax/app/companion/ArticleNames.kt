@@ -90,10 +90,21 @@ internal fun usableAlias(value: String) =
 private fun String.acronym() = length in 2..10 && all { it.isUpperCase() || it == '.' }
 private fun String.namePart() = first().isUpperCase() && length in 2..100 && this !in ignore && lowercase() !in concepts
 
+private val technicalTerms = setOf("AI", "IA")
 private val conjunctions = setOf("and", "e")
 private val determiners = setOf("a", "o", "da", "do")
+private val copulas = setOf("is", "was", "will", "became", "é", "era", "será", "vai", "se")
 private val companyNouns = setOf("company", "firm", "agency", "startup", "empresa", "companhia", "agência", "estatal")
 private val companyVerbs = setOf("invested", "acquired", "launched", "reported", "issued", "investiu", "adquiriu", "lançou", "autorizou")
+
+// Limit the predicate to a short noun phrase. A company director is a person.
+private val companyDescription = Regex(
+    """^(?:(?:is|was|will (?:now )?be|is going to be|became|will become) (?:a|an) """ +
+        """(?:(?!(?:at|of|in|for|from|with|to) )[\p{L}-]+ ){0,4}(?:company|firm|startup|corporation)""" +
+        """|(?:é|era|será|vai ser|se tornou|vai se tornar) uma (?:empresa|companhia|startup))""" +
+        """(?=$|[.,:;!?—–)]| (?:[—–-]|(?:and|that|based|headquartered|de|que)\b))""",
+    RegexOption.IGNORE_CASE
+)
 
 internal class ArticleSentence(val article: Int, val index: Int, val text: String) {
     val words = articleWords(text)
@@ -109,6 +120,11 @@ internal class ArticleSentence(val article: Int, val index: Int, val text: Strin
         val after = words.getOrNull(end)?.text
         if (adjacent(start) && before in companyNouns) return true
         if (adjacent(end) && (after in officers || after in companyVerbs)) return true
+        if (adjacent(end) && after in copulas) {
+            val offset = words[end].start
+            val phrase = nameKey(text.substring(offset, minOf(offset + 100, text.length)))
+            if (companyDescription.containsMatchIn(phrase)) return true
+        }
         // A coordinated subject shares the verb, e.g. "Apple and Microsoft invested".
         return after in conjunctions && words.getOrNull(end + 2)?.text in companyVerbs &&
             adjacent(end) && adjacent(end + 1) && adjacent(end + 2)
@@ -148,6 +164,7 @@ internal class ArticleSentence(val article: Int, val index: Int, val text: Strin
             val short = shortForm(start, i)
             val kind = when {
                 name.length !in 2..100 || key.lowercase() in concepts -> continue
+                key in technicalTerms -> "Concept"
                 key in places -> "Place"
                 short != null || capitals.any { it in organizations } -> "Organization"
                 capitals.size > 1 && capitals.any { it in media } -> "Organization"
