@@ -62,7 +62,7 @@ internal fun ArchivedStory(story: Story, act: (Action) -> Unit, close: () -> Uni
                         if (story.documents != null) ActionRow("Saved primary sources", { documents = true })
                         if (story.perspectives != null) ActionRow("Saved perspectives", { perspectives = true })
                         if (remember(story) { story.coverageRows().isNotEmpty() }) {
-                            ActionRow("Coverage matrix", { matrix = true })
+                            ActionRow("Coverage table", { matrix = true })
                         }
                         if (story.summary.isNotBlank()) Body(story.summary, Modifier.padding(vertical = 12.dp))
                     }

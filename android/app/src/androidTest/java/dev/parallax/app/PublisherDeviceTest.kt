@@ -43,11 +43,13 @@ class PublisherDeviceTest {
         }
     }
 
-    @Test fun offlineMastheadsAndLinksOpenFromOverviewAndCompare() {
+    @Test fun offlineMastheadsReportsAndLinksShareOneSourcesPage() {
         val sample = edition(ui.activity.assets.open("edition.json").bufferedReader().use { it.readText() })
         start(sample)
-        ui.onNodeWithText("Overview").performClick()
-        tap("Publisher profiles")
+        ui.onNodeWithText("Compare").performClick()
+        tap("Sources")
+        tap("1. The Harbor Post")
+        tap("Publisher profile")
         ui.onNodeWithText("Research publisher").assertDoesNotExist()
         ui.onNodeWithText("Unknown").assertExists()
         tap("Owner")
@@ -57,10 +59,13 @@ class PublisherDeviceTest {
         tap("Bay Daily")
         ui.onNodeWithText("This example includes mastheads", substring = true).assertExists()
         button("Back from publisher profiles")
-        ui.onNodeWithText("Overview").assertIsSelected()
+        tap("3. Bay Daily")
+        tap("Read sample report")
+        ui.onNodeWithText("Fictional source").assertExists()
+        ui.onNodeWithText("Express buses are excluded", substring = true).assertExists()
+        ui.onAllNodesWithContentDescription("Close").onLast().performClick()
+        button("Close")
 
-        ui.onNodeWithText("Compare").performClick()
-        tap("Source map")
         awaitGraph()
         ui.onNodeWithContentDescription("Inspect Metro Ledger").performScrollTo()
             .assertHeightIsAtLeast(48.dp).performClick()
@@ -88,8 +93,10 @@ class PublisherDeviceTest {
             "https://example.org/sobre", "Sobre o jornal", null)
         val profile = PublisherProfile(seed.publisher, listOf(finding))
         start(Story(seed, profiles = listOf(profile)))
-        ui.onNodeWithText("Overview").performClick()
-        tap("Publisher profiles")
+        ui.onNodeWithText("Compare").performClick()
+        tap("Sources")
+        tap("1. example.org")
+        tap("Publisher profile")
         tap("Research again")
         ui.onNodeWithText("profile-model", substring = true).assertExists()
         ui.onNodeWithText("replace the saved", substring = true).assertExists()
@@ -122,7 +129,7 @@ class PublisherDeviceTest {
         val report = Article("https://example.net/b", "Ônibus", "example.net", "", listOf("Reuters reported a delay.", phrase))
         start(Story(seed, listOf(report)), 1.6f)
         ui.onNodeWithText("Compare").performClick()
-        tap("Source map")
+        tap("Sources")
         awaitGraph()
         ui.onNodeWithContentDescription("Source network").performScrollTo().performTouchInput { click(center) }
         ui.onNodeWithText("Both credit Reuters").assertExists()

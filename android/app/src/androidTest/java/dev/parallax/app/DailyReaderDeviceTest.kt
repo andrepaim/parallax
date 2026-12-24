@@ -61,7 +61,9 @@ class DailyReaderDeviceTest {
         val actions = mutableListOf<Action>()
         val queued = State(history = listOf(Story(first), Story(second)), library = Library(queue = listOf(first.url, second.url)))
         ui.setContent { Parallax(queued) { actions.add(it) } }
-        tap("Reading queue (2)")
+        ui.onNodeWithText("Library").performClick()
+        ui.onNodeWithText("2 queued").assertExists()
+        tap("Reading queue")
         tap("Read next")
         tap(first.title)
         ui.onAllNodesWithText("Remove from queue")[0].performScrollTo().performClick()

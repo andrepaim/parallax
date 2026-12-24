@@ -72,7 +72,7 @@ private fun ChangeKind.title() = when (this) {
     ChangeKind.REPORT -> "Newly seen report"
     ChangeKind.PASSAGE -> "New passage"
     ChangeKind.FIGURE -> "Changed figure"
-    ChangeKind.DISAGREEMENT -> "New disagreement"
+    ChangeKind.DISAGREEMENT -> "New difference"
     ChangeKind.PERSPECTIVE -> "New perspective"
     ChangeKind.CORRECTION -> "Correction notice"
     ChangeKind.HEADLINE -> "Changed headline"

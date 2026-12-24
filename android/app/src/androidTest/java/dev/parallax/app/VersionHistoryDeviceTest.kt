@@ -87,7 +87,8 @@ class VersionHistoryDeviceTest {
         assertEquals(Action.Open(tracked), actions.single())
         ui.onNodeWithContentDescription("Reading options").performClick()
         ui.onNodeWithText("Unfollow story").assertExists()
-        ui.onNodeWithText("Story evolution").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Close").performClick()
+        ui.onNodeWithText("Unread changes").performScrollTo().performClick()
         ui.waitUntil(5_000) { ui.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Mark as read"))
         ui.onNodeWithText("What changed").assertIsSelected()

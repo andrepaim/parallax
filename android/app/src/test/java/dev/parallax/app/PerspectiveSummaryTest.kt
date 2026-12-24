@@ -31,7 +31,7 @@ class PerspectiveSummaryTest {
         assertEquals(listOf(PassageRef(-1, 1), PassageRef(0, 1)), insights[0].references)
         assertTrue("Metro Ledger" in insights[0].text)
         assertEquals(listOf(PassageRef(-1, 0), PassageRef(1, 0)), insights[1].references)
-        assertTrue("disputes" in insights[1].text)
+        assertTrue("differs from" in insights[1].text)
         assertTrue("Mia Chen" in insights[3].text)
         assertTrue("20%" in insights[4].text)
     }
@@ -43,7 +43,7 @@ class PerspectiveSummaryTest {
         val insights = story.perspectiveSummary()
         assertEquals(listOf("Differences", "Uncertainty"), insights.map { it.title })
         assertEquals(listOf(PassageRef(-1, 0), ref), insights.first().references)
-        assertTrue("Diário qualifies" in insights.first().text)
+        assertTrue("Diário adds context to" in insights.first().text)
         assertTrue(seed.sentences.single() in insights.first().text)
         assertTrue("pode começar" in insights.last().text)
         assertEquals(listOf(ref), insights.last().references)

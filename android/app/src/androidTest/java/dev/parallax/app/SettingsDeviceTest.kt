@@ -86,10 +86,11 @@ class SettingsDeviceTest {
         val file = "test-settings"
         val preferences = context.getSharedPreferences(file, Context.MODE_PRIVATE)
         try {
-            val saved = ReaderSettings("chosen", true, ExplanationLanguage.PORTUGUESE, true)
+            val saved = ReaderSettings("chosen", true, ExplanationLanguage.PORTUGUESE, true, requests = RequestConsent.ALLOWED)
             SettingsStore(preferences).save(saved)
             assertEquals(saved, SettingsStore(preferences).load())
-            preferences.edit().putString("language", "unknown").apply()
+            preferences.edit().putString("language", "unknown").putString("requests", "unknown").apply()
+            assertEquals(RequestConsent.UNDECIDED, SettingsStore(preferences).load().requests)
             assertEquals(ExplanationLanguage.DEVICE, SettingsStore(preferences).load().language)
             SettingsStore(preferences).save(ReaderSettings())
             assertEquals(ReaderSettings(), SettingsStore(preferences).load())

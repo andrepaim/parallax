@@ -44,7 +44,7 @@ internal fun EvidenceQuality.gaps(): List<EvidenceGap> = buildList {
             it.primary != null && it.relation == Relation.QUALIFIES && numbers(it.text).keys.any(stated::containsKey)
         }
         if (qualified != null) add(EvidenceGap("What does the figure mean?",
-            "${qualified.article.publisher} repeats a figure but qualifies the claim. Check whether the number is a limit, a target, a forecast or an observed result."))
+            "${qualified.article.publisher} repeats a figure but adds context. Check whether the number is a limit, a target, a forecast or an observed result."))
     }
     val passages = listOf(original) + matches
     val unnamed = passages.filter { it.anonymous }.joinToString { it.article.publisher.ifBlank { "a saved passage" } }

@@ -100,8 +100,8 @@ class PerspectivesDeviceTest {
         button("Close").performClick()
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithText("Compare").assertIsSelected()
-        ui.onNodeWithText("Claim 2 of 3").assertExists()
-        tap("Return to passage")
+        ui.onNodeWithText("The council capped spending", substring = true).assertExists()
+        tap("Show in article")
         ui.onNodeWithText("The pilot will cost", substring = true).assertIsSelected().assertIsDisplayed()
     }
 

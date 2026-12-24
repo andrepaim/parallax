@@ -6,11 +6,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -19,81 +17,45 @@ import dev.parallax.app.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Everything saved about one claim: how strong the support is, what is missing and each passage. */
 @Composable
-internal fun EvidencePage(
-    story: Story, initialClaim: Int?, gaps: Boolean, find: (Int) -> Unit, act: (Action) -> Unit, close: () -> Unit,
-) {
-    val heading = if (gaps) "Evidence gaps" else "Evidence quality"
-    var selected by rememberSaveable(initialClaim) { mutableStateOf(initialClaim) }
-    var picker by rememberSaveable { mutableStateOf(false) }
+internal fun EvidencePage(story: Story, claimIndex: Int, find: () -> Unit, act: (Action) -> Unit, close: () -> Unit) {
     var sample by remember(story) { mutableStateOf<Article?>(null) }
     val results by key(story) {
         produceState<List<EvidenceQuality>?>(null) {
             value = withContext(Dispatchers.Default) { story.evidenceQuality() }
         }
     }
-    val rows = results.orEmpty()
-    val index = rows.indexOfFirst { it.sentenceIndex == selected }.coerceAtLeast(0)
-    val row = rows.getOrNull(index)
-    val palette = LocalPalette.current
-    Box(Modifier.fillMaxSize().background(palette.reading), contentAlignment = Alignment.TopCenter) {
+    val row = results?.firstOrNull { it.sentenceIndex == claimIndex }
+    val number = story.claims.indexOfFirst { it.sentenceIndex == claimIndex } + 1
+    Box(Modifier.fillMaxSize().background(LocalPalette.current.reading), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = close) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, if (gaps) "Back to Overview" else "Back to reader")
-                }
-                Headline(heading, size = 24)
+                IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to Compare") }
+                Headline("Evidence and gaps", size = 24)
             }
             Rule()
             if (row == null) {
-                Body(if (results == null) "Checking saved passages…" else "No readable claims in this comparison.",
+                Body(if (results == null) "Checking saved passages…" else "No readable passages for this claim.",
                     Modifier.padding(20.dp))
-            } else key(row.sentenceIndex) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp).padding(bottom = 28.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            Link("Claim ${index + 1} of ${rows.size}", { picker = true })
+            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 28.dp)) {
+                Eyebrow("Claim $number of ${story.claims.size}" + if (story.demo) " · Fictional example" else "",
+                    Modifier.padding(bottom = 10.dp))
+                BoxWithConstraints {
+                    if (maxWidth >= 720.dp * LocalDensity.current.fontScale) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                            Column(Modifier.weight(1f)) { ClaimEvidence(row, find) }
+                            Column(Modifier.weight(1f)) { MatchedPassages(row, story, act) { sample = it } }
                         }
-                        IconButton(enabled = index > 0, onClick = { selected = rows[index - 1].sentenceIndex }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous claim")
-                        }
-                        IconButton(enabled = index < rows.lastIndex, onClick = { selected = rows[index + 1].sentenceIndex }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, "Next claim")
-                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        Column { ClaimEvidence(row, find) }
+                        Column { MatchedPassages(row, story, act) { sample = it } }
                     }
-                    if (story.demo) Eyebrow("Fictional example · Saved passages", Modifier.padding(bottom = 10.dp))
-                    val claim: @Composable () -> Unit = {
-                        ClaimEvidence(row, gaps) { find(row.sentenceIndex) }
-                    }
-                    val sources: @Composable () -> Unit = {
-                        MatchedPassages(row, story, act) { sample = it }
-                    }
-                    BoxWithConstraints {
-                        if (maxWidth >= 720.dp * LocalDensity.current.fontScale) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                                Column(Modifier.weight(1f)) { claim() }
-                                Column(Modifier.weight(1f)) { sources() }
-                            }
-                        } else Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                            claim()
-                            sources()
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Body("Only saved passages count here. Matches can be mistaken, and checks for names, quotes and figures can miss context. Search leads are excluded.")
                 }
-            }
-        }
-    }
-    if (picker) {
-        ParallaxSheet(heading, "Choose a claim", { picker = false }) {
-            rows.forEachIndexed { i, item ->
-                ActionRow("${i + 1}. ${item.label}", {
-                    selected = item.sentenceIndex
-                    picker = false
-                }, item.original.text)
+                Spacer(Modifier.height(18.dp))
+                Body("Only saved passages count here. Matches can be mistaken, and checks for names, quotes and figures can miss context. Search leads are excluded.")
             }
         }
     }
@@ -101,7 +63,7 @@ internal fun EvidencePage(
 }
 
 @Composable
-private fun ClaimEvidence(row: EvidenceQuality, gaps: Boolean, find: () -> Unit) {
+private fun ClaimEvidence(row: EvidenceQuality, find: () -> Unit) {
     val p = LocalPalette.current
     val original = row.original
     Column(Modifier.fillMaxWidth().background(p.blue).padding(start = 3.dp)
@@ -111,24 +73,21 @@ private fun ClaimEvidence(row: EvidenceQuality, gaps: Boolean, find: () -> Unit)
         Eyebrow(original.attribution)
     }
     Spacer(Modifier.height(18.dp))
-    if (gaps) {
-        val issues = remember(row) { row.gaps() }
-        if (issues.isEmpty()) Body("These checks found no specific gap in the saved passages.")
-        for (issue in issues) {
-            SectionTitle(issue.title)
-            Body(issue.guidance, Modifier.padding(top = 4.dp, bottom = 14.dp))
-        }
-    } else {
-        Headline(row.label, size = 24)
-        Spacer(Modifier.height(6.dp))
-        Body(when {
-            row.supporting.isEmpty() -> "No other saved passage supports the claim as written."
-            row.corroboration.isNotEmpty() ->
-                "${row.corroboration.joinToString(" and ")} describe their own observations in different reports. These accounts are separately attributable. Publication independence remains uncertain."
-            else -> "Agreement alone can’t establish independent corroboration. Other reports may rely on the same source."
-        })
-    }
+    Headline(row.label, size = 24)
+    Spacer(Modifier.height(6.dp))
+    Body(when {
+        row.supporting.isEmpty() -> "No other saved passage supports the claim as written."
+        row.corroboration.isNotEmpty() ->
+            "${row.corroboration.joinToString(" and ")} describe their own observations in different reports. These accounts are separately attributable. Publication independence remains uncertain."
+        else -> "Agreement alone can’t establish independent corroboration. Other reports may rely on the same source."
+    })
     row.ownershipNote?.let { Body(it, Modifier.padding(top = 8.dp)) }
+    val issues = remember(row) { row.gaps() }
+    if (issues.isNotEmpty()) Headline("What to check", Modifier.padding(top = 22.dp, bottom = 10.dp), size = 24)
+    for (issue in issues) {
+        SectionTitle(issue.title)
+        Body(issue.guidance, Modifier.padding(top = 4.dp, bottom = 14.dp))
+    }
     Spacer(Modifier.height(10.dp))
     Primary("Find more evidence", find, Modifier.fillMaxWidth())
 }
@@ -143,12 +102,7 @@ private fun MatchedPassages(
     if (row.matches.isEmpty()) Body("No matching passages in the reviewed extracts.", Modifier.padding(top = 12.dp))
     for (passage in row.matches) {
         val source = passage.article
-        val relation = when (passage.relation) {
-            Relation.AGREES -> "Supports"
-            Relation.DISAGREES -> "Disputes"
-            Relation.QUALIFIES -> "Qualifies"
-            else -> "Unclear"
-        }
+        val relation = (passage.relation ?: Relation.UNCLEAR).label()
         val date = source.publicationLabel(story.savedAt) ?: "Date unknown"
         Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(source.publisher.ifBlank { "Source" })

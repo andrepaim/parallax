@@ -362,6 +362,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             Action.Disconnect -> {
                 automatic.cancelAll()
                 act(Action.Cancel)
+                // Permission belongs to the connected account. The next one starts by asking again.
+                if (current.settings.requests == RequestConsent.ALLOWED)
+                    act(Action.UpdateSettings(current.settings.copy(requests = RequestConsent.UNDECIDED)))
                 state.update { it.copy(background = null) }
                 account.disconnect()
             }

@@ -28,6 +28,7 @@ import dev.parallax.app.ArticleTypeface
 import dev.parallax.app.ExplanationLanguage
 import dev.parallax.app.LineSpacing
 import dev.parallax.app.ReaderSettings
+import dev.parallax.app.RequestConsent
 import dev.parallax.app.State
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -57,6 +58,8 @@ internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -
             })
             ModelSettings(state, act)
             Rule()
+            RequestSettings(settings, ::save)
+            Rule()
             AutomaticSettings(state) { save(settings.copy(automatic = it)) }
             Rule()
             AppearanceSettings(settings, ::save)
@@ -82,6 +85,21 @@ internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -
             AboutParallax(act)
         }
     }
+}
+
+@Composable
+private fun RequestSettings(settings: ReaderSettings, save: (ReaderSettings) -> Unit) {
+    val asking = settings.requests != RequestConsent.ALLOWED
+    Headline("ChatGPT requests", Modifier.padding(top = 24.dp, bottom = 8.dp), size = 24)
+    Row(Modifier.fillMaxWidth().toggleable(asking, role = Role.Switch) {
+        save(settings.copy(requests = if (it) RequestConsent.EACH_TIME else RequestConsent.ALLOWED))
+    }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Ask before each request", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(asking, onCheckedChange = null)
+    }
+    Body(if (asking) "Parallax explains what it will send each time you start a comparison, search, publisher lookup or question."
+        else "Comparisons, searches, publisher lookups and questions start as soon as you tap. They send headlines, links, publisher names, article excerpts (including text you pasted) and your questions to ChatGPT.")
+    Body("Imported PDF text always asks first.", Modifier.padding(top = 6.dp, bottom = 20.dp))
 }
 
 @Composable

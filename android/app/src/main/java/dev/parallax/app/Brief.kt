@@ -125,8 +125,8 @@ internal fun researchBrief(name: String, stories: List<Story>, portuguese: Boole
             lead == null -> listOfNotNull(tr("Original text unavailable.", "Texto original indisponível."), overview).joinToString(" ")
             context == null -> quote(lead)
             else -> quote(lead) + " " + when (context.relation) {
-                Relation.DISAGREES -> tr("$credit disagrees", "$credit discorda") + " — ${quote(context.text)}"
-                Relation.QUALIFIES -> tr("$credit qualifies the claim", "$credit faz uma ressalva") + " — ${quote(context.text)}"
+                Relation.DISAGREES -> tr("$credit differs", "$credit diverge") + " — ${quote(context.text)}"
+                Relation.QUALIFIES -> tr("$credit adds context", "$credit acrescenta contexto") + " — ${quote(context.text)}"
                 else -> tr("$credit also reports this.", "$credit também relata isso.")
             }
         }
@@ -134,14 +134,14 @@ internal fun researchBrief(name: String, stories: List<Story>, portuguese: Boole
         for (row in rows) {
             row.support?.let { other ->
                 val caveat = when {
-                    row.dispute != null -> tr(" · Also disputed", " · Também contestada")
-                    row.caveat != null -> tr(" · With qualifications", " · Com ressalvas")
+                    row.dispute != null -> tr(" · Another report differs", " · Outro relato diverge")
+                    row.caveat != null -> tr(" · With added context", " · Com contexto adicional")
                     else -> ""
                 }
                 supported += BriefEntry("$byline$caveat", "${quote(row.sentence)} ${other.attribution()} — ${quote(other.text)}")
             }
             for (other in row.differences) {
-                val relation = if (other.relation == Relation.DISAGREES) tr("Disagreement", "Divergência") else tr("Qualification", "Ressalva")
+                val relation = if (other.relation == Relation.DISAGREES) tr("Differs", "Diverge") else tr("Adds context", "Acrescenta contexto")
                 differences += BriefEntry("$relation · $byline", "${quote(row.sentence)} ${other.attribution()} — ${quote(other.text)}")
             }
         }
@@ -157,9 +157,9 @@ internal fun researchBrief(name: String, stories: List<Story>, portuguese: Boole
             val label = if (pdf) imported else article.publisher.excerpt(100)
             val source = listOfNotNull("${cite(article, pdf)} $label", page).joinToString(" · ")
             val relation = when (match?.relation) {
-                Relation.AGREES -> tr("Supports", "Apoia")
-                Relation.DISAGREES -> tr("Disputes", "Contesta")
-                Relation.QUALIFIES -> tr("Qualifies", "Faz ressalva a")
+                Relation.AGREES -> tr("Agrees with", "Concorda com")
+                Relation.DISAGREES -> tr("Differs from", "Diverge de")
+                Relation.QUALIFIES -> tr("Adds context to", "Acrescenta contexto a")
                 else -> null
             }
             val target = if (relation != null && match != null) " $relation $ref — ${quote(seed.sentences[match.claimIndex])}" else ""
@@ -188,8 +188,8 @@ internal fun researchBrief(name: String, stories: List<Story>, portuguese: Boole
         BriefSection(tr("Executive summary", "Resumo executivo"), summary),
         section(tr("Supported findings", "Afirmações com respaldo"), supported,
             tr("No matching passage supports a claim in this selection.", "Nenhum trecho correspondente apoia uma afirmação nesta seleção.")),
-        section(tr("Disagreements and qualifications", "Divergências e ressalvas"), differences,
-            tr("No conflicting or qualifying passages identified in the saved matches.", "Nenhuma divergência ou ressalva identificada nas correspondências salvas.")),
+        section(tr("Differences and added context", "Divergências e contexto adicional"), differences,
+            tr("No differences or added context identified in the saved matches.", "Nenhuma divergência ou contexto adicional identificado nas correspondências salvas.")),
         section(tr("Publication timeline", "Cronologia das publicações"), timeline.sortedBy { it.label.substringBefore(" · ") },
             tr("No reliable publication dates available.", "Nenhuma data de publicação confiável disponível.")),
         section(tr("Primary evidence and documents", "Evidências primárias e documentos"), records,

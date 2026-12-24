@@ -1,11 +1,13 @@
 package dev.parallax.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +43,10 @@ internal fun Passage(
     Text(annotated, color = p.readingText, style = LocalArticleStyle.current,
         modifier = modifier.fillMaxWidth().padding(bottom = 13.dp).drawBehind {
             // Paint in the gutter so returning to a sentence never reflows its text or links.
+            if (compare != null && !active) {
+                val x = if (layoutDirection == LayoutDirection.Ltr) -13.dp.toPx() else size.width + 11.dp.toPx()
+                drawRect(p.blue.copy(alpha = .55f), Offset(x, 0f), Size(2.dp.toPx(), size.height))
+            }
             if (active) {
                 val margin = 13.dp.toPx()
                 val edge = 3.dp.toPx()
@@ -59,6 +65,15 @@ internal fun Passage(
                 true
             })
         })
+}
+
+/** Sits under a claim in the article. It opens the same comparison as the sentence above it. */
+@Composable
+internal fun ClaimMark(tally: String, compare: () -> Unit) {
+    val p = LocalPalette.current
+    Text(tally, Modifier.padding(bottom = 10.dp).heightIn(min = 48.dp).clickable(role = Role.Button,
+        onClickLabel = "Compare claim", onClick = compare).wrapContentHeight(Alignment.Top),
+        color = p.blue, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable

@@ -6,7 +6,9 @@ import java.util.Locale
 
 data class Shelf(val id: Long, val name: String)
 data class ReadingMark(val bookmarked: Boolean = false, val tags: List<String> = emptyList(),
-                       val percent: Int = 0, val shelves: Set<Long> = emptySet())
+                       val percent: Int = 0, val shelves: Set<Long> = emptySet()) {
+    val organized get() = bookmarked || tags.isNotEmpty() || shelves.isNotEmpty()
+}
 data class Library(
     val shelves: List<Shelf> = emptyList(),
     val marks: Map<String, ReadingMark> = emptyMap(),

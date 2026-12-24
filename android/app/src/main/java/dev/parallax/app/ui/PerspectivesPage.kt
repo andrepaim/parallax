@@ -56,22 +56,10 @@ internal fun PerspectivesPage(state: State, act: (Action) -> Unit, openAccount: 
     }
     if (confirming && state.connected && state.progress.isEmpty()) {
         val model = state.catalog.resolve(state.settings.preferredModel) ?: "the model in Settings"
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("Analyze perspectives?", fontFamily = Newsreader) },
-            text = {
-                Body("Parallax will send the saved headlines and extracts from $count reports to ChatGPT using $model. " +
+        RequestConfirmation(state, act, "Analyze perspectives?",
+                "Parallax will send the saved headlines and extracts from $count reports to ChatGPT using $model. " +
                     "This extra request counts toward your plan. Each extract is limited to 80 sentences and 10,000 characters. Headlines are limited to 500 characters. " +
                     (if (saved) "A new analysis will replace the saved one." else "The analysis will be saved on this device."),
-                    Modifier.verticalScroll(rememberScrollState()))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    act(Action.AnalyzePerspectives)
-                }) { Text("Send and analyze") }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Not now") } }
-        )
+            "Send and analyze", dismiss = { confirming = false }) { act(Action.AnalyzePerspectives) }
     }
 }

@@ -16,7 +16,7 @@ internal fun storyForRead(article: Article, saved: List<Story>): Story {
     val previous = saved.firstOrNull { it.seed.url == article.url } ?: return Story(article)
     if (previous.seed == article) return previous
     if (!previous.hasComparison) return Story(article)
-    return previous.copy(notes = (listOf("This article changed. Showing your saved comparison. Open Story evolution to check for developments.") + previous.notes).distinct())
+    return previous.copy(notes = (listOf("This article changed. Showing your saved comparison. Open Updates in Compare to check for developments.") + previous.notes).distinct())
 }
 
 internal fun comparisonForSave(previous: Story, result: Story): Story {

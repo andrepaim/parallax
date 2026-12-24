@@ -17,7 +17,7 @@ class EvidenceQualityTest {
     @Test fun sampleResolutionIsCountedOnceWithItsExactRelationAndPassage() {
         val sample = edition(File("src/main/assets/edition.json").readText())
         val rows = sample.evidenceQuality()
-        assertEquals(listOf("Primary record disputes", "Primary record qualifies", "Primary record qualifies"),
+        assertEquals(listOf("Primary record differs", "Primary record adds context", "Primary record adds context"),
             sample.evidenceLabels().values.toList())
         assertEquals(listOf(3, 3, 2), rows.map { it.matches.size })
         rows.forEachIndexed { i, row ->
@@ -59,7 +59,7 @@ class EvidenceQualityTest {
         assertTrue(row.gaps().any { it.title == "Figures to verify" && "15%" in it.guidance })
         assertTrue(damaged.copy(seed = damaged.seed.copy(restricted = true)).evidenceQuality().isEmpty())
         val found = damaged.copy(documents = DocumentResearch(listOf(record), emptyList()))
-        assertEquals("Primary record supports", found.evidenceLabels()[1])
+        assertEquals("Primary record agrees", found.evidenceLabels()[1])
         assertTrue(found.evidenceQuality().single().gaps().none { it.title == "Figures to verify" })
     }
 

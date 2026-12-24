@@ -38,6 +38,19 @@ class CoverageTest {
             CoverageStatus.UNASSESSED), extra.cells.map { it.status })
     }
 
+    @Test fun claimResultsCountOnlyReportsWithAMatchingPassage() {
+        val story = sample
+        assertEquals(listOf("1 agrees · 2 differ", "1 agrees · 2 add context", "1 agrees · 1 adds context"),
+            story.claims.map(story::claimTally))
+        val reports = Story(seed, listOf(local, regional))
+        fun tally(vararg evidence: Evidence) = reports.claimTally(Claim(0, evidence.toList()))
+        assertEquals("2 agree", tally(Evidence(0, 0, Relation.AGREES), Evidence(1, 0, Relation.AGREES)))
+        assertEquals("1 differs", tally(Evidence(0, 0, Relation.UNCLEAR), Evidence(1, 0, Relation.DISAGREES)))
+        // Gaps, unclear results and broken references never look like agreement.
+        for (none in listOf(emptyArray(), arrayOf(Evidence(0, null, Relation.NOT_FOUND), Evidence(1, 0, Relation.UNCLEAR)),
+            arrayOf(Evidence(0, 9, Relation.AGREES)))) assertEquals("No matching passages", tally(*none))
+    }
+
     @Test fun legacyJsonRetainsRecordedUncertaintyWithoutAssumingOtherAssessments() {
         val legacy = """{
             "seed":{"url":"","publisher":"Original","publishedAt":"","title":"Old","sentences":["Work starts in July."]},

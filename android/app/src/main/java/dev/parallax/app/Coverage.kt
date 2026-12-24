@@ -10,6 +10,36 @@ internal data class CoverageRow(val label: String, val additional: Boolean, val 
     val hasGap get() = cells.any { it.status == CoverageStatus.NOT_FOUND }
 }
 
+/** The only words Parallax uses for how a passage relates to a claim. */
+internal fun Relation.label() = when (this) {
+    Relation.AGREES -> "Agrees"
+    Relation.QUALIFIES -> "Adds context"
+    Relation.DISAGREES -> "Differs"
+    Relation.NOT_FOUND -> "Not found"
+    Relation.UNCLEAR -> "Unclear"
+}
+
+internal fun CoverageStatus.label(additional: Boolean = false) = when (this) {
+    CoverageStatus.ORIGINAL -> if (additional) "Reported here" else "Original"
+    CoverageStatus.AGREES -> Relation.AGREES.label()
+    CoverageStatus.QUALIFIES -> Relation.QUALIFIES.label()
+    CoverageStatus.DISAGREES -> Relation.DISAGREES.label()
+    CoverageStatus.NOT_FOUND -> Relation.NOT_FOUND.label()
+    CoverageStatus.UNCLEAR -> Relation.UNCLEAR.label()
+    CoverageStatus.UNASSESSED -> "Not assessed"
+}
+
+/** Counts reports with a passage. Gaps and unclear results never read as agreement or conflict. */
+internal fun Story.claimTally(claim: Claim): String {
+    val counts = sources.mapIndexed { index, source -> source.assessment(index, claim.evidence).status }
+        .groupingBy { it }.eachCount()
+    return listOfNotNull(
+        counts[CoverageStatus.AGREES]?.let { if (it == 1) "1 agrees" else "$it agree" },
+        counts[CoverageStatus.QUALIFIES]?.let { if (it == 1) "1 adds context" else "$it add context" },
+        counts[CoverageStatus.DISAGREES]?.let { if (it == 1) "1 differs" else "$it differ" }
+    ).joinToString(" · ").ifEmpty { "No matching passages" }
+}
+
 private val exampleLabels = listOf("Which buses are free?", "What will it cost?", "Will ridership rise?")
 
 internal fun Story.claimLabel(index: Int): String {

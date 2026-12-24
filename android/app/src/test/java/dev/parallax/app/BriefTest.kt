@@ -29,7 +29,7 @@ class BriefTest {
         assertFalse("The vote passed." in md)
         assertFalse("PRIVATE" in md || "secret" in md || "99-99" in md)
         assertTrue("<https://press.example/story>" in md)
-        assertTrue("With qualifications" in md)
+        assertTrue("With added context" in md)
         assertEquals(listOf("Final vote", "Resolution", "Town budget"),
             brief.sections.single { it.heading == "Publication timeline" }.entries.map { it.text })
         assertEquals(4, brief.sections.last().entries.size)
@@ -93,7 +93,7 @@ class BriefTest {
         val preview = researchBrief(demo.seed.title, listOf(demo), false)
         val md = preview.markdown()
         assertTrue("fictional example" in md && "2025-06-09" in md)
-        assertTrue("Also disputed" in md && "Qualification" in md)
+        assertTrue("Another report differs" in md && "Adds context" in md)
         assertTrue(preview.sections.last().entries.all { it.link == null })
         assertEquals(4, preview.sections.last().entries.size)
     }

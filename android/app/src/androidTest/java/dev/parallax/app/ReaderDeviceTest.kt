@@ -52,41 +52,45 @@ class ReaderDeviceTest {
         text("Explore a sample story").assertExists()
     }
 
-    @Test fun coverageToolsReturnToTheSelectedClaimOffline() {
+    @Test fun compareStartsWithTheChosenClaimAndToolsReturnToItOffline() {
         tap("Explore a sample story")
         tap("The pilot will cost")
-        tap("Coverage matrix")
-        ui.onNodeWithContentDescription("Back to Compare").assertIsDisplayed()
-        ui.onNodeWithText("Gaps only").performClick()
-        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
-        ui.onNodeWithText("Compare").assertIsSelected()
-        text("Claim 2 of 3").assertExists()
+        // The open claim is on screen without scrolling past any tool.
+        ui.waitUntil(5000) { runCatching { ui.onNodeWithText("What will it cost?").assertIsDisplayed() }.isSuccess }
+        ui.onNodeWithText("What will it cost?").assertIsDisplayed().assert(hasStateDescription("Expanded"))
+        text("The council capped spending").assertIsDisplayed()
+        ui.onNodeWithText("Table").performScrollTo().performClick().assertIsSelected()
+        ui.onNodeWithText("Gaps only").performScrollTo().performClick()
+        ui.onNodeWithText("Which buses are free?").assertDoesNotExist()
+        ui.onNodeWithText("List").performScrollTo().performClick()
+        ui.onNodeWithText("What will it cost?").assert(hasStateDescription("Expanded"))
         repeat(2) {
-            val connections = text("Source connections")
-            connections.performScrollTo().assertIsDisplayed().performClick()
-            awaitText("Metro Ledger cites The Harbor Post")
+            ui.onNodeWithText("Sources").performScrollTo().performClick()
+            awaitText("Citation · Shared owner")
+            tap("Citation · Shared owner")
             text("Metro Ledger cites The Harbor Post").performScrollTo().assertIsDisplayed()
             ui.onNodeWithContentDescription("Close").performClick()
-            text("Claim 2 of 3").assertExists()
+            ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            ui.onNodeWithText("Compare").assertIsSelected()
         }
-        tap("Return to passage")
+        tap("Show in article")
         text("The pilot will cost").assertIsSelected().assertIsDisplayed()
     }
 
     @Test fun selectClaimsAndAskOffline() {
         tap("Explore a sample story")
-        text("How other sources put it").assertDoesNotExist()
+        text("Evidence and gaps").assertDoesNotExist()
         text("Express buses are excluded").assertDoesNotExist()
         tap("The pilot will cost")
         ui.onNodeWithText("Compare").assertIsSelected()
         text("may spend up to").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithContentDescription("Next claim").performScrollTo().performClick()
+        tap("Will ridership rise?")
         text("Officials expect").assertIsDisplayed()
-        text("Not found in reviewed text").performScrollTo().assertIsDisplayed()
+        text("Not found").performScrollTo().assertIsDisplayed()
         text("may spend up to").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Previous claim").performScrollTo().performClick()
+        tap("What will it cost?")
         text("may spend up to").assertExists()
-        tap("Return to passage")
+        tap("Show in article")
         ui.onNodeWithText("Article").assertIsSelected()
         text("The pilot will cost").assertIsSelected()
         text("may spend up to").assertDoesNotExist()
@@ -102,6 +106,21 @@ class ReaderDeviceTest {
         tap("Which buses are free?")
         awaitText("Express buses are excluded")
         text("may spend up to").assertDoesNotExist()
+    }
+
+    @Test fun resultsUnderAClaimOpenTheSameComparisonAsItsSentence() {
+        tap("Explore a sample story")
+        tap("1 agrees · 2 add context")
+        ui.onNodeWithText("Compare").assertIsSelected()
+        ui.onNodeWithText("What will it cost?").assert(hasStateDescription("Expanded")).performClick()
+        ui.onNodeWithText("What will it cost?").assert(hasStateDescription("Collapsed"))
+        text("may spend up to").assertDoesNotExist()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("Article").assertIsSelected()
+        text("The pilot will cost").assertIsSelected()
+        tap("Names and concepts")
+        ui.onNodeWithText("Harbor Transit").performScrollTo().performClick()
+        ui.onNodeWithText("In this article").assertExists()
     }
 
     @Test fun incomingShareRequiresReadAndRejectsMissingLink() {
@@ -171,7 +190,6 @@ class ReaderDeviceTest {
         text("Express buses are excluded").assertDoesNotExist()
         ui.onNodeWithText("Compare").performClick()
         text("Express buses are excluded").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("Overview").performClick()
         text("What else was reported?").assertExists()
         text("monthly passenger counts").performScrollTo().assertIsDisplayed()
     }

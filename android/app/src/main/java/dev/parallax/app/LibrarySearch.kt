@@ -5,8 +5,8 @@ import kotlinx.coroutines.ensureActive
 import java.time.LocalDate
 
 enum class EvidenceFilter(val label: String) {
-    ANY("Any evidence"), PRIMARY("Primary record"), PDF("Imported PDF"), DISPUTED("Disputed"),
-    QUALIFIED("Qualified"), DIRECT("Direct testimony"), ANONYMOUS("Anonymous sourcing"), UNSUPPORTED("No support")
+    ANY("Any evidence"), PRIMARY("Primary record"), PDF("Imported PDF"), DISPUTED("Differs"),
+    QUALIFIED("Adds context"), DIRECT("Direct testimony"), ANONYMOUS("Anonymous sourcing"), UNSUPPORTED("No support")
 }
 
 data class LibraryQuery(

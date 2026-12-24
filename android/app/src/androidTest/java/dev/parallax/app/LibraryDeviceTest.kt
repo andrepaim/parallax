@@ -80,7 +80,7 @@ class LibraryDeviceTest {
                         }
                     }
                 }
-                tap("Research library")
+                ui.onNodeWithText("Library").performClick()
                 tap("New collection")
                 ui.onNode(hasSetTextAction()).performTextInput("City projects")
                 tap("Create collection")

@@ -23,37 +23,38 @@ class ComparisonDeviceTest {
         return actions
     }
 
-    @Test fun overviewOpensTheCorrectClaimAndOriginal() {
+    @Test fun summaryAndClaimListOpenTheCorrectClaimAndOriginal() {
         val actions = render()
         text("The council authorized").assertDoesNotExist()
         text("Express buses are excluded").assertDoesNotExist()
         text("Council resolution").assertDoesNotExist()
-        ui.onNodeWithText("Overview").performClick()
-        text("The council authorized").assertExists()
+        ui.onNodeWithText("Compare").performClick()
+        text("The council authorized").assertIsDisplayed()
+        text("1 agrees · 2 differ").assertIsDisplayed()
+        text("Express buses are excluded").assertExists()
         tap("Officials expect")
-        ui.onNodeWithText("Compare").assertIsSelected()
-        text("Officials expect").assertExists()
-        text("Not found in reviewed text").performScrollTo().assertIsDisplayed()
+        text("Express buses are excluded").assertDoesNotExist()
+        text("Not found").performScrollTo().assertIsDisplayed()
         text("Council resolution").performScrollTo().performClick()
         assertEquals(Action.Browse("https://example.org/2"), actions.single())
     }
 
-    @Test fun pickerAndSampleSourceKeepSelectedClaim() {
+    @Test fun claimListAndSampleSourceKeepSelectedClaim() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val story = edition(context.assets.open("edition.json").bufferedReader().use { it.readText() })
         ui.setContent { Parallax(State(story = story)) { error("The sample should stay offline") } }
         ui.onNodeWithText("Compare").performClick()
-        ui.onNodeWithContentDescription("Previous claim").assertIsNotEnabled()
-        tap("Claim 1 of 3")
+        ui.onNodeWithText("Which buses are free?").assert(hasStateDescription("Expanded"))
         tap("What will it cost?")
-        text("Claim 2 of 3").assertExists()
+        ui.onNodeWithText("Which buses are free?").assert(hasStateDescription("Collapsed"))
+        ui.onNodeWithText("What will it cost?").assert(hasStateDescription("Expanded")).assertIsDisplayed()
         text("spending ceiling").assertExists()
-        tap("Bay Daily")
+        text("The council capped spending").performScrollTo().performClick()
         text("Fictional source").assertExists()
-        text("monthly passenger counts").performScrollTo().assertIsDisplayed()
+        ui.onAllNodesWithText("monthly passenger counts", substring = true).onLast().performScrollTo().assertIsDisplayed()
         ui.onNodeWithContentDescription("Close").performClick()
-        text("Claim 2 of 3").assertExists()
-        tap("Return to passage")
+        text("spending ceiling").assertExists()
+        tap("Show in article")
         ui.onNodeWithText("Article").assertIsSelected()
         text("The pilot will cost").assertIsSelected().assertIsDisplayed()
     }
@@ -102,22 +103,24 @@ class ComparisonDeviceTest {
         ui.runOnIdle { story.value = Story(seed.copy(title = "City votes on fares"),
             listOf(source), overviewEvidence = listOf(Detail(0, 0))) }
         text("Fares are waived").performScrollTo().assertIsDisplayed()
-        text("Coverage matrix").assertDoesNotExist()
-        text("Source connections").assertDoesNotExist()
+        ui.onNodeWithText("Table").assertDoesNotExist()
         val next = source.copy(publisher = "Second Post", url = "https://second.example/c")
         ui.runOnIdle { story.value = story.value.copy(sources = listOf(source, next),
             overviewEvidence = listOf(Detail(0, 0), Detail(1, 0))) }
-        text("Coverage matrix").assertDoesNotExist()
-        text("Source connections").assertExists()
+        ui.onNodeWithText("Table").assertDoesNotExist()
+        tap("Publishers, connections")
+        ui.onNodeWithText("2. Bay Daily").assertExists()
+        ui.onNodeWithText("3. Second Post").assertExists()
+        ui.onNodeWithText("Primary sources").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back to Compare").performClick()
         ui.runOnIdle { story.value = story.value.copy(sources = listOf(source),
             overviewEvidence = listOf(Detail(0, 0))) }
         text("Compare sources").assertDoesNotExist()
-        text("How other sources put it").assertDoesNotExist()
+        text("Evidence and gaps").assertDoesNotExist()
         ui.onNodeWithText("Article").performClick()
         text("Fares are waived").assertDoesNotExist()
-        ui.onNodeWithText("Overview").performClick()
-        text("What else was reported?").assertDoesNotExist()
         tap("View accessible coverage")
+        text("What else was reported?").assertDoesNotExist()
         text("Fares are waived").assertExists()
         ui.runOnIdle { story.value = Story(seed, notes = listOf("No matching reports."), overviewEvidence = emptyList()) }
         text("No matching reports.").assertExists()
@@ -125,15 +128,16 @@ class ComparisonDeviceTest {
         text("Fares are waived").assertDoesNotExist()
     }
 
-    @Test fun savedDetailsWithoutClaimsStillOpenInTheMatrix() {
+    @Test fun savedDetailsWithoutClaimsStillOpenInTheTable() {
         val seed = Article("https://example.org", "Trial", "Post", "", listOf("Fares are waived."))
         val source = seed.copy(publisher = "Ledger", sentences = listOf("The trial runs for a month."))
         val saved = Story(seed, sources = listOf(source), additions = listOf(Detail(0, 0)))
         ui.setContent { Parallax(State(story = saved)) { error("No request expected") } }
         ui.onNodeWithText("Compare").performClick()
         text("The trial runs for a month.").assertExists()
-        tap("Coverage matrix")
-        ui.onNodeWithContentDescription("Back to Compare").performClick()
+        ui.onNodeWithText("Table").performClick()
+        ui.onNodeWithText("Extra details").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("List").performScrollTo().performClick()
         text("The trial runs for a month.").assertExists()
     }
 
@@ -177,7 +181,72 @@ class ComparisonDeviceTest {
         ui.runOnIdle { screen.value = screen.value.copy(error = "Connection lost.") }
         text("Connection lost.").assertExists()
         text("Friday morning").assertExists()
-        text("Compare again").assertIsEnabled()
+        ui.onNodeWithText("Compare again").assertIsEnabled()
+    }
+
+    @Test fun permissionIsAskedOnceAndCanBeWithdrawnInSettings() {
+        val seed = Article("https://example.org/news", "Bus fares", "Post", "", listOf("The trial starts on Friday."))
+        val report = seed.copy(url = "https://example.net/b", publisher = "Daily")
+        val compared = Story(seed, listOf(report), listOf(Claim(0, listOf(Evidence(0, 0, Relation.AGREES)))))
+        val screen = mutableStateOf(State(connected = true, story = compared))
+        val requests = mutableListOf<Action>()
+        ui.setContent {
+            Parallax(screen.value) { action ->
+                if (action is Action.UpdateSettings) screen.value = screen.value.copy(settings = action.settings)
+                else if (action != Action.RefreshModels) requests.add(action)
+            }
+        }
+        fun confirm(label: String) = ui.onNode(hasText(label) and hasAnyAncestor(isDialog())).performClick()
+        ui.onNodeWithText("Compare").performClick()
+        // Backing out never records permission, even with the box ticked.
+        ui.onNodeWithText("Compare again").performScrollTo().performClick()
+        confirm("Don’t ask again")
+        confirm("Not now")
+        assertEquals(RequestConsent.UNDECIDED, screen.value.settings.requests)
+        assertTrue(requests.isEmpty())
+        // One confirmation without the box covers one request only.
+        ui.onNodeWithText("Compare again").performScrollTo().performClick()
+        confirm("Compare sources")
+        assertEquals(RequestConsent.UNDECIDED, screen.value.settings.requests)
+        ui.onNodeWithText("Compare again").performScrollTo().performClick()
+        confirm("Don’t ask again")
+        confirm("Compare sources")
+        assertEquals(RequestConsent.ALLOWED, screen.value.settings.requests)
+        ui.onNodeWithText("Compare again").performScrollTo().performClick()
+        ui.waitForIdle()
+        ui.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(List(3) { Action.Compare() }, requests)
+        ui.onNodeWithContentDescription("Reading options").performClick()
+        tap("Settings")
+        ui.onNodeWithText("Ask before each request").performScrollTo().assertIsOff().performClick().assertIsOn()
+        assertEquals(RequestConsent.EACH_TIME, screen.value.settings.requests)
+        ui.onNodeWithContentDescription("Back from settings").performClick()
+        ui.onNodeWithText("Compare again").performScrollTo().performClick()
+        ui.onNodeWithText("Don’t ask again").assertDoesNotExist()
+        confirm("Compare sources")
+        assertEquals(4, requests.size)
+    }
+
+    @Test fun importedPdfQuestionsAlwaysAsk() {
+        val seed = Article("https://example.org/news", "Bus fares", "Post", "", listOf("The trial starts on Friday."))
+        val pdf = PrimaryRecord(Article("", "Minutes.pdf", "", "", listOf("The trial was approved."), pageNumbers = listOf(1)),
+            RecordKind.IMPORTED_PDF, emptyList())
+        val screen = mutableStateOf(State(connected = true, settings = ReaderSettings(requests = RequestConsent.ALLOWED),
+            story = Story(seed, documents = DocumentResearch(listOf(pdf), emptyList()))))
+        val actions = mutableListOf<Action>()
+        ui.setContent { Parallax(screen.value) { actions.add(it) } }
+        ui.onNodeWithText("Ask").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("When?")
+        tap("Ask Parallax")
+        text("imported PDF text and page numbers").assertExists()
+        assertTrue(actions.isEmpty())
+        text("Send question").performClick()
+        assertEquals(Action.Ask("When?"), actions.single())
+        ui.runOnIdle { screen.value = screen.value.copy(story = Story(seed)) }
+        ui.onNode(hasSetTextAction()).performTextInput("Where?")
+        tap("Ask Parallax")
+        ui.waitForIdle()
+        assertEquals(Action.Ask("Where?"), actions.last())
     }
 
     @Test fun explainingARealStoryRequiresExplicitConfirmation() {

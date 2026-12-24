@@ -80,7 +80,7 @@ class NotebookDeviceTest {
                 tap("Save changes")
                 ui.onNodeWithText("Highlighted · View note").assertExists()
                 ui.onNodeWithContentDescription("Back to home").performClick()
-                tap("Research library")
+                ui.onNodeWithText("Library").performClick()
                 tap("Notebook")
                 ui.onNode(hasSetTextAction()).performTextInput("unrelated")
                 ui.onNodeWithText("No highlights match your search.").assertExists()

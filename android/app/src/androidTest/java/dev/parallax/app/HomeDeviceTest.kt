@@ -36,6 +36,43 @@ class HomeDeviceTest {
         assertEquals(listOf(Action.Read, Action.Cancel), actions)
     }
 
+    @Test fun homeAndLibraryKeepTheirPlaceAndASharedLinkReturnsHome() {
+        val story = Story(Article(url, "Bus fares", "Post", "", listOf("Fares fall on Friday.")))
+        screen.value = State(history = listOf(story), library = Library(queue = listOf(url)))
+        start()
+        ui.onNodeWithText("Home").assertIsSelected()
+        ui.onNodeWithText("Search saved articles").assertDoesNotExist()
+        ui.onNodeWithText("Library").performClick()
+        ui.onNodeWithText("Search saved articles").assertExists()
+        ui.onNodeWithText("1 queued").assertExists()
+        ui.onNodeWithText("Bookmarks").performClick()
+        ui.onNodeWithText("Open an article, tap Save", substring = true).assertExists()
+        ui.onNodeWithText("Home").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back to library").performClick()
+        // Opening and closing a story returns to the section it came from.
+        ui.runOnIdle { screen.value = screen.value.copy(story = story) }
+        ui.onNodeWithText("Fares fall on Friday.").assertExists()
+        ui.runOnIdle { screen.value = screen.value.copy(story = null) }
+        ui.onNodeWithText("1 queued").assertExists()
+        ui.runOnIdle { screen.value = screen.value.copy(url = url) }
+        ui.onNodeWithText("Home").assertIsSelected()
+        ui.onNodeWithContentDescription("Open link").assertIsEnabled()
+    }
+
+    @Test fun oneSaveActionCoversBookmarksQueueAndCollections() {
+        val story = Story(Article(url, "Bus fares", "Post", "", listOf("Fares fall on Friday.")))
+        screen.value = State(story = story, history = listOf(story), library = Library(shelves = listOf(Shelf(7, "City"))))
+        start()
+        val save = ui.onNodeWithContentDescription("Save article")
+        save.assert(hasStateDescription("Not saved")).performClick()
+        for (place in listOf("Bookmarks", "Reading queue", "City")) ui.onNodeWithText(place).performScrollTo().performClick()
+        assertEquals(listOf(LibraryEdit.Bookmark(url, true), LibraryEdit.Queue(url, true), LibraryEdit.Include(7, url, true))
+            .map { Action.Organize(it) }, actions)
+        ui.onNodeWithContentDescription("Close").performClick()
+        ui.runOnIdle { screen.value = screen.value.copy(library = Library(queue = listOf(url))) }
+        save.assert(hasStateDescription("Saved"))
+    }
+
     @Test fun localCopyNeedsAttributionAndKeepsTextOnError() {
         start()
         ui.onNodeWithText("Paste article text").performClick()

@@ -29,6 +29,7 @@ class DocumentsDeviceTest {
     @Test fun researchRequiresConsentAndSavedPassagesRemainAvailableOffline() {
         ui.setContent { Parallax(screen.value) { actions.add(it) } }
         ui.onNodeWithText("Compare").performClick()
+        tap("Sources")
         tap("Primary sources")
         tap("Find primary sources")
         ui.onNodeWithText("selected-model", substring = true).assertExists()
@@ -49,8 +50,8 @@ class DocumentsDeviceTest {
             screen.value = screen.value.copy(story = decodeStory(encodeStory(saved)), connected = false, error = "")
         }
         ui.onNodeWithText("Find primary sources").assertDoesNotExist()
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Qualifies the claim"))
-        tap("Qualifies the claim")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Adds context"))
+        tap("Adds context")
         ui.onNodeWithText(original.sentences.single()).assertExists()
         ui.onNodeWithText("Evidence of origin").performScrollTo().assertIsDisplayed()
         tap("Open original document")
@@ -59,6 +60,8 @@ class DocumentsDeviceTest {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Unverified links"))
         ui.onNodeWithText("Unverified links").assertIsDisplayed()
         ui.onNodeWithContentDescription("Back from primary sources").performClick()
+        ui.onNodeWithText("1 saved record").assertExists()
+        ui.onNodeWithContentDescription("Back to Compare").performClick()
         ui.onNodeWithText("Compare").assertIsSelected()
     }
 

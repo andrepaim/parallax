@@ -19,13 +19,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun WorkspaceFrame(title: String, back: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun WorkspaceFrame(title: String, back: String?, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, back) }
-                Headline(title, size = 24)
+                if (back != null) {
+                    IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, back) }
+                    Headline(title, size = 24)
+                } else Headline(title, Modifier.padding(start = 14.dp), size = 28)
             }
             Rule()
             content()
@@ -52,7 +54,7 @@ internal fun OrganizeSheet(story: Story, library: Library, act: (Action) -> Unit
     var creating by rememberSaveable { mutableStateOf(false) }
     var tags by rememberSaveable(url, mark.tags) { mutableStateOf(mark.tags.joinToString(", ")) }
     fun edit(change: LibraryEdit) = act(Action.Organize(change))
-    ParallaxSheet("Research library", "Organize article", close) {
+    ParallaxSheet("Library", "Save article", close) {
         if (creating) {
             NameEditor(library, null) {
                 edit(LibraryEdit.Create(it, url))
@@ -61,13 +63,11 @@ internal fun OrganizeSheet(story: Story, library: Library, act: (Action) -> Unit
             Link("Cancel", { creating = false })
         } else {
             Snippet(story.seed.title)
-            Link(if (mark.bookmarked) "Remove bookmark" else "Bookmark article", {
-                edit(LibraryEdit.Bookmark(url, !mark.bookmarked))
-            })
-            QueueLink(story, url in library.queue, act)
-            Rule()
-            SectionTitle("Collections", Modifier.padding(top = 16.dp))
+            SectionTitle("Save to", Modifier.padding(top = 16.dp, bottom = 6.dp))
+            val queued = url in library.queue
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Bookmarks", mark.bookmarked, { edit(LibraryEdit.Bookmark(url, !mark.bookmarked)) })
+                Choice("Reading queue", queued, { edit(LibraryEdit.Queue(url, !queued)) })
                 library.shelves.forEach { shelf ->
                     val member = shelf.id in mark.shelves
                     Choice(shelf.name, member, { edit(LibraryEdit.Include(shelf.id, url, !member)) })
@@ -91,7 +91,7 @@ private enum class LibrarySheet { CREATE, RENAME, REMOVE, MEMBERS }
 private enum class LibraryTool { SEARCH, ASK, BRIEF, QUEUE, NOTEBOOK }
 
 @Composable
-internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () -> Unit, close: () -> Unit) {
+internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () -> Unit, sections: @Composable () -> Unit, close: () -> Unit) {
     val library = state.library
     var id by rememberSaveable { mutableStateOf<Long?>(null) }
     val shelf = library.shelves.firstOrNull { it.id == id }
@@ -122,7 +122,7 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
         }
     }
     BackHandler { back() }
-    val title = shelf?.name ?: tag?.let { "#$it" } ?: if (bookmarkOnly) "Bookmarks" else "Research library"
+    val title = shelf?.name ?: tag?.let { "#$it" } ?: if (bookmarkOnly) "Bookmarks" else "Library"
     when (tool) {
         LibraryTool.QUEUE -> { ReadingQueue(state, act, ::back); return }
         LibraryTool.NOTEBOOK -> { NotebookPage(state, act, ::back); return }
@@ -136,79 +136,84 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
         value = if (others.isEmpty() || stories.isEmpty()) emptyList()
             else withContext(Dispatchers.Default) { relatedStories(stories, others, library) }
     }
-    WorkspaceFrame(if (scoped) "Research library" else title, if (scoped) "Back to library" else "Back to home", ::back) {
-        LazyColumn(state = if (scoped) detail else list, contentPadding = PaddingValues(20.dp)) {
-            item {
-                ReaderError(state.error)
-                if (scoped) {
-                    Eyebrow(if (shelf != null) "Collection" else "Saved articles")
-                    Headline(title, Modifier.padding(top = 6.dp), 30)
-                    Body("${stories.size} saved " + if (stories.size == 1) "story" else "stories")
-                    if (shelf != null) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Link("Manage articles", { sheet = LibrarySheet.MEMBERS })
-                            Link("Rename", { sheet = LibrarySheet.RENAME })
-                            Link("Delete collection", { sheet = LibrarySheet.REMOVE })
-                        }
-                        if (stories.isNotEmpty()) {
-                            Rule(strong = true)
-                            ActionRow("Ask across stories", { tool = LibraryTool.ASK }, "Review excerpts before sending")
-                            ActionRow("Research brief", { tool = LibraryTool.BRIEF }, "Preview, export or share")
-                            Link("Search this collection", { tool = LibraryTool.SEARCH })
-                        }
-                    }
-                } else {
-                    ActionRow("Search saved articles", { tool = LibraryTool.SEARCH }, "Claims, reports, documents and earlier versions")
-                    ActionRow("Reading queue", { tool = LibraryTool.QUEUE }, "${library.queue.size} queued")
-                    ActionRow("Notebook", { tool = LibraryTool.NOTEBOOK }, "${library.highlights.size} highlights")
-                    ActionRow("Bookmarks", { bookmarkOnly = true }, "${library.marks.values.count { it.bookmarked }} saved")
-                    Spacer(Modifier.height(20.dp))
-                    SectionTitle("Collections")
-                    Link("New collection", { sheet = LibrarySheet.CREATE })
-                    if (library.shelves.isEmpty()) Body("Group stories to compare their evidence or share a brief.")
-                }
-            }
-            if (!scoped) {
-                items(library.shelves, key = { it.id }) { collection ->
-                    val count = library.stories(collection.id, state.history).size
-                    ActionRow(collection.name, { id = collection.id }, if (count == 1) "1 story" else "$count stories")
-                }
-                item {
-                    val tags = library.marks.values.flatMap { it.tags }.distinctBy { it.folded() }.sortedBy { it.folded() }
-                    if (tags.isNotEmpty()) {
-                        SectionTitle("Tags", Modifier.padding(top = 20.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            tags.forEach { value -> Link("#$value", { tag = value }) }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            WorkspaceFrame(if (scoped) "Library" else title, if (scoped) "Back to library" else null, ::back) {
+                LazyColumn(state = if (scoped) detail else list, contentPadding = PaddingValues(20.dp)) {
+                    item {
+                        ReaderError(state.error)
+                        if (scoped) {
+                            Eyebrow(if (shelf != null) "Collection" else "Saved articles")
+                            Headline(title, Modifier.padding(top = 6.dp), 30)
+                            Body("${stories.size} saved " + if (stories.size == 1) "story" else "stories")
+                            if (shelf != null) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Link("Manage articles", { sheet = LibrarySheet.MEMBERS })
+                                    Link("Rename", { sheet = LibrarySheet.RENAME })
+                                    Link("Delete collection", { sheet = LibrarySheet.REMOVE })
+                                }
+                                if (stories.isNotEmpty()) {
+                                    Rule(strong = true)
+                                    ActionRow("Ask across stories", { tool = LibraryTool.ASK }, "Review excerpts before sending")
+                                    ActionRow("Research brief", { tool = LibraryTool.BRIEF }, "Preview, export or share")
+                                    Link("Search this collection", { tool = LibraryTool.SEARCH })
+                                }
+                            }
+                        } else {
+                            ActionRow("Search saved articles", { tool = LibraryTool.SEARCH }, "Claims, reports, documents and earlier versions")
+                            ActionRow("Reading queue", { tool = LibraryTool.QUEUE }, "${library.queue.size} queued")
+                            ActionRow("Notebook", { tool = LibraryTool.NOTEBOOK }, "${library.highlights.size} highlights")
+                            ActionRow("Bookmarks", { bookmarkOnly = true }, "${library.marks.values.count { it.bookmarked }} saved")
+                            Spacer(Modifier.height(20.dp))
+                            SectionTitle("Collections")
+                            Link("New collection", { sheet = LibrarySheet.CREATE })
+                            if (library.shelves.isEmpty()) Body("Group stories to compare their evidence or share a brief.")
                         }
                     }
-                }
-            }
-            item {
-                Spacer(Modifier.height(22.dp))
-                Rule(strong = true)
-                SectionTitle(if (scoped) "Articles" else "All saved articles", Modifier.padding(vertical = 12.dp))
-                if (stories.isEmpty()) Body(when {
-                    shelf != null && state.history.isNotEmpty() -> "Use Manage articles to add a story."
-                    bookmarkOnly -> "Choose Bookmark article in the reading menu."
-                    else -> "Open a story on Home to save it here."
-                })
-            }
-            items(stories, key = { it.seed.url }) { story ->
-                val mark = library[story.seed.url]
-                HistoryRow(story, { act(Action.Open(story)) }, { editing = story.seed.url }, mark)
-            }
-            if (shelf != null && related.isNotEmpty()) {
-                item {
-                    SectionTitle("Related stories", Modifier.padding(top = 24.dp, bottom = 8.dp))
-                    Body("Suggested from shared words and tags on this device.")
-                }
-                items(related) { suggestion ->
-                    val story = suggestion.story
-                    ActionRow(story.seed.title, { act(Action.Open(story)) }, "Shared · " + suggestion.terms.take(3).joinToString())
-                    Link("Add to ${shelf.name}", { edit(LibraryEdit.Include(shelf.id, story.seed.url, true)) })
+                    if (!scoped) {
+                        items(library.shelves, key = { it.id }) { collection ->
+                            val count = library.stories(collection.id, state.history).size
+                            ActionRow(collection.name, { id = collection.id }, if (count == 1) "1 story" else "$count stories")
+                        }
+                        item {
+                            val tags = library.marks.values.flatMap { it.tags }.distinctBy { it.folded() }.sortedBy { it.folded() }
+                            if (tags.isNotEmpty()) {
+                                SectionTitle("Tags", Modifier.padding(top = 20.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    tags.forEach { value -> Link("#$value", { tag = value }) }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Spacer(Modifier.height(22.dp))
+                        Rule(strong = true)
+                        SectionTitle(if (scoped) "Articles" else "All saved articles", Modifier.padding(vertical = 12.dp))
+                        if (stories.isEmpty()) Body(when {
+                            shelf != null && state.history.isNotEmpty() -> "Use Manage articles to add a story."
+                            bookmarkOnly -> "Open an article, tap Save and choose Bookmarks."
+                            else -> "Open a story on Home to save it here."
+                        })
+                    }
+                    items(stories, key = { it.seed.url }) { story ->
+                        val mark = library[story.seed.url]
+                        HistoryRow(story, { act(Action.Open(story)) }, { editing = story.seed.url }, mark)
+                    }
+                    if (shelf != null && related.isNotEmpty()) {
+                        item {
+                            SectionTitle("Related stories", Modifier.padding(top = 24.dp, bottom = 8.dp))
+                            Body("Suggested from shared words and tags on this device.")
+                        }
+                        items(related) { suggestion ->
+                            val story = suggestion.story
+                            ActionRow(story.seed.title, { act(Action.Open(story)) }, "Shared · " + suggestion.terms.take(3).joinToString())
+                            Link("Add to ${shelf.name}", { edit(LibraryEdit.Include(shelf.id, story.seed.url, true)) })
+                        }
+                    }
                 }
             }
         }
+        if (!scoped) sections()
     }
     state.history.firstOrNull { it.seed.url == editing }?.let { story ->
         OrganizeSheet(story, library, act) { editing = null }
@@ -217,7 +222,7 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
     when (sheet) {
         LibrarySheet.CREATE, LibrarySheet.RENAME -> {
             val rename = shelf?.takeIf { sheet == LibrarySheet.RENAME }
-            ParallaxSheet("Research library", if (rename == null) "New collection" else "Rename collection", dismiss) {
+            ParallaxSheet("Library", if (rename == null) "New collection" else "Rename collection", dismiss) {
                 NameEditor(library, rename) {
                     edit(if (rename == null) LibraryEdit.Create(it) else LibraryEdit.Rename(rename.id, it))
                     dismiss()
@@ -234,7 +239,7 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
             }
             Primary("Done", dismiss, Modifier.fillMaxWidth())
         }
-        LibrarySheet.REMOVE -> if (shelf != null) ParallaxSheet("Research library", "Delete ${shelf.name}?", dismiss) {
+        LibrarySheet.REMOVE -> if (shelf != null) ParallaxSheet("Library", "Delete ${shelf.name}?", dismiss) {
             Body("Saved searches for this collection will also be deleted. The articles stay in your library, where recent history limits still apply.")
             Primary("Delete collection", { edit(LibraryEdit.Remove(shelf.id)); dismiss(); id = null },
                 Modifier.fillMaxWidth().padding(top = 14.dp))

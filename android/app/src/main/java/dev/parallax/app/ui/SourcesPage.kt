@@ -59,7 +59,9 @@ private fun Story.mapLinks(names: List<String>): List<MapLink> {
 }
 
 @Composable
-internal fun SourceMapPage(story: Story, act: (Action) -> Unit, publisher: (String) -> Unit, close: () -> Unit) {
+internal fun SourcesPage(
+    story: Story, act: (Action) -> Unit, publisher: (String) -> Unit, records: () -> Unit, close: () -> Unit
+) {
     val names = story.researchPublishers()
     val result by produceState<List<MapLink>?>(null, story) {
         value = withContext(Dispatchers.Default) { story.mapLinks(names) }
@@ -73,36 +75,49 @@ internal fun SourceMapPage(story: Story, act: (Action) -> Unit, publisher: (Stri
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to Compare") }
-                Headline("Source map", size = 24)
+                Headline("Sources", size = 24)
             }
             Rule()
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 28.dp)) map@{
+                if (story.demo) Eyebrow("Fictional example · Saved on this device")
+                if (!story.seed.restricted) {
+                    val saved = story.documents?.records.orEmpty().size
+                    ActionRow("Primary sources", records, when (saved) {
+                        0 -> "Find public records and studies, or import a PDF"
+                        1 -> "1 saved record"
+                        else -> "$saved saved records"
+                    })
+                }
+                SectionTitle("Publishers", Modifier.padding(top = 20.dp, bottom = 4.dp))
+                Body("Tap a publisher for its reports, owner and policies.", Modifier.padding(bottom = 6.dp))
+                Rule()
+                names.forEachIndexed { index, name -> ActionRow("${index + 1}. $name", { inspect(index) }, story.titlesFrom(name)) }
+                if (names.isEmpty()) Body("No publisher identified for this story.")
+                for (report in story.sources.filter { it.publisher !in names }) {
+                    if (report.url.isNotBlank()) ActionRow(report.title.ifBlank { "Report" },
+                        { act(Action.Browse(report.url)) }, report.publisher.ifBlank { "Publisher unknown" }, external = true)
+                }
+                if (names.size < 2) return@map
+                SectionTitle("Connections", Modifier.padding(top = 24.dp, bottom = 8.dp))
                 val links = result
                 if (links == null) {
                     Body("Checking saved passages…")
                     return@map
                 }
-                if (story.demo) Eyebrow("Fictional example · Saved on this device")
-                Body(if (links.isEmpty()) "Tap a number to inspect a publisher."
-                    else "Tap a number to inspect a publisher or a line to read the evidence.")
-                if (names.size > 1) SourceGraph(names, links, inspect, openEdge)
                 if (links.isNotEmpty()) {
-                    Eyebrow("Solid lines show citations or shared ownership. Dashed lines alone show only a shared credit or wording.")
+                    SourceGraph(names, links, inspect, openEdge)
+                    Eyebrow("Solid lines show citations or shared ownership. Dashed lines alone show only a shared credit or wording.",
+                        Modifier.padding(vertical = 8.dp))
                 }
-                SectionTitle("Publishers", Modifier.padding(top = 20.dp, bottom = 4.dp))
-                names.forEachIndexed { index, name ->
-                    ActionRow("${index + 1}. $name", { inspect(index) },
-                        if (links.none { it.includes(index) }) "No connection found" else null)
-                }
-                SectionTitle("Connections", Modifier.padding(top = 20.dp, bottom = 4.dp))
                 ConnectionList(names, links, openEdge)
-                Spacer(Modifier.height(20.dp))
-                Body("Parallax checks accessible English and Portuguese passages and saved owner disclosures. Missing links can reflect incomplete information. A match alone can’t prove copying or independence.")
-                if (story.seed.restricted) Body("The original text was unavailable for passage checks.")
+                Spacer(Modifier.height(16.dp))
+                Body("Parallax checks accessible English and Portuguese passages for explicit credits and runs of 14 matching words, and compares saved owner disclosures. It can miss translations, paraphrases and uncredited sources. A match alone can’t prove copying, and a missing link can’t prove independence.")
+                if (story.seed.restricted) Body("The original text was unavailable for passage checks.", Modifier.padding(top = 8.dp))
             }
         }
     }
+    var sample by remember(story) { mutableStateOf<Article?>(null) }
     val link = edge
     val name = names.getOrNull(selected)
     when {
@@ -111,12 +126,22 @@ internal fun SourceMapPage(story: Story, act: (Action) -> Unit, publisher: (Stri
             ActionRow("Publisher profile", {
                 selected = -1
                 publisher(name)
-            }, story.profileFor(name)?.get(PublisherField.OWNER)?.let { "Owner · ${it.value}" })
+            }, story.profileFor(name)?.get(PublisherField.OWNER)?.let { "Owner · ${it.value}" } ?: "Ownership, funding and editorial policies")
+            for (report in story.reportsFrom(name)) {
+                if (story.demo) ActionRow("Read sample report", { sample = report }, report.title)
+                else if (report.url.isNotBlank()) ActionRow("Open report", { act(Action.Browse(report.url)) },
+                    report.title.ifBlank { report.url }, external = true)
+            }
             SectionTitle("Connections", Modifier.padding(top = 16.dp, bottom = 8.dp))
             result?.let { ConnectionList(names, it.filter { item -> item.includes(selected) }, openEdge) }
         }
     }
+    sample?.let { SourceSheet(it) { sample = null } }
 }
+
+private fun Story.reportsFrom(publisher: String) = (listOf(seed) + sources).filter { it.publisher == publisher }
+private fun Story.titlesFrom(publisher: String) =
+    reportsFrom(publisher).map { it.title }.filter { it.isNotBlank() && it != publisher }.joinToString(" · ")
 
 @Composable
 private fun ConnectionList(names: List<String>, links: List<MapLink>, show: (MapLink) -> Unit) {

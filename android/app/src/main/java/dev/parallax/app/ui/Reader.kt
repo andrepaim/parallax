@@ -32,18 +32,23 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.parallax.app.*
+import dev.parallax.app.R
 import dev.parallax.app.State
 import dev.parallax.app.companion.Entity
 import dev.parallax.app.companion.entityIndex
@@ -54,26 +59,33 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 
 private enum class ReaderTab(val label: String) {
-    ARTICLE("Article"), COMPARE("Compare"), OVERVIEW("Overview"), ASK("Ask")
+    ARTICLE("Article"), COMPARE("Compare"), ASK("Ask")
 }
 
-private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES, HIGHLIGHTS, ORGANIZE, PASTE_POST }
+private enum class ReaderMenu { OPTIONS, SIZE, PASSAGES, HIGHLIGHTS, NAMES, SAVE, PASTE_POST }
 
 @Composable
-private fun ReaderBar(publisher: String, showSize: Boolean, home: () -> Unit, profile: () -> Unit, open: (ReaderMenu) -> Unit) {
+private fun ReaderBar(publisher: String, showSize: Boolean, saved: Boolean?, home: () -> Unit, open: (ReaderMenu) -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = home) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to home", tint = p.ink)
         }
-        Text(publisher, Modifier.weight(1f).clickable(onClickLabel = "Publisher profile", onClick = profile)
-            .padding(vertical = 14.dp), color = p.ink, fontFamily = Inter,
+        Text(publisher, Modifier.weight(1f), color = p.ink, fontFamily = Inter,
             fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (showSize) {
             IconButton(onClick = { open(ReaderMenu.SIZE) }) {
                 Text("Aa", Modifier.clearAndSetSemantics { contentDescription = "Change reading size" },
                     color = p.ink, fontFamily = Inter, fontSize = 18.sp, maxLines = 1, letterSpacing = (-.6).sp)
+            }
+        }
+        if (saved != null) {
+            IconButton(onClick = { open(ReaderMenu.SAVE) }, modifier = Modifier.semantics {
+                stateDescription = if (saved) "Saved" else "Not saved"
+            }) {
+                Icon(painterResource(if (saved) R.drawable.ic_saved else R.drawable.ic_save), "Save article",
+                    tint = if (saved) p.blue else p.ink)
             }
         }
         IconButton(onClick = { open(ReaderMenu.OPTIONS) }) {
@@ -129,19 +141,14 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
     var selected by rememberSaveable(seed) { mutableIntStateOf(-1) }
     val initialPassage = state.openHighlight?.takeIf { it.matches(seed) }?.index
     var marked by rememberSaveable(seed) { mutableIntStateOf(initialPassage ?: -1) }
-    var research by rememberSaveable(seed) { mutableStateOf<ResearchView?>(null) }
-    var researchClaim by rememberSaveable { mutableStateOf<Int?>(null) }
-    var researchOutlet by rememberSaveable { mutableStateOf<String?>(null) }
-    fun explore(view: ResearchView, claim: Int? = null, outlet: String? = null) {
-        researchClaim = claim
-        researchOutlet = outlet
-        research = view
-    }
+    // Null means no claim is open. Sources belong to the whole story.
+    var evidenceClaim by rememberSaveable(seed) { mutableStateOf<Int?>(null) }
+    var sourcesOpen by rememberSaveable(seed) { mutableStateOf(false) }
     var brief by rememberSaveable { mutableStateOf(false) }
     var evolutionOpen by rememberSaveable { mutableStateOf(false) }
     var archived by rememberSaveable(state.previousVersions) { mutableIntStateOf(-1) }
     var perspectives by rememberSaveable(seed, story.sources) { mutableStateOf(false) }
-    var matrix by rememberSaveable(story) { mutableStateOf(false) }
+    var table by rememberSaveable { mutableStateOf(false) }
     val large = state.settings.largeText
     var menu by rememberSaveable { mutableStateOf<ReaderMenu?>(null) }
     var explaining by remember(story) { mutableStateOf<Int?>(null) }
@@ -184,14 +191,14 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         }
     }
     val compareScroll = rememberScrollState()
-    val overviewScroll = rememberScrollState()
     val askScroll = rememberScrollState()
     val scroll = when (tab) {
         ReaderTab.ARTICLE -> articleScroll
         ReaderTab.COMPARE -> compareScroll
-        ReaderTab.OVERVIEW -> overviewScroll
         ReaderTab.ASK -> askScroll
     }
+    val claimRows = remember(story) { mutableMapOf<Int, LayoutCoordinates>() }
+    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(tab, pendingJump) {
         pendingJump?.let { index ->
             if (tab == ReaderTab.ARTICLE) {
@@ -201,12 +208,22 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                     it.focus.requestFocus()
                 }
             } else if (tab == ReaderTab.COMPARE) {
-                compareScroll.scrollTo(0)
+                // Put the chosen claim at the top, whichever claim was open above it.
+                withFrameNanos { }
+                val row = claimRows[index]?.takeIf { it.isAttached }
+                val frame = viewport?.takeIf { it.isAttached }
+                if (row != null && frame != null) {
+                    compareScroll.scrollTo(compareScroll.value + frame.localPositionOf(row, Offset.Zero).y.roundToInt())
+                } else compareScroll.scrollTo(0)
             }
             pendingJump = null
         }
     }
     fun compare(index: Int) {
+        if (index == NO_CLAIM) {
+            selected = index
+            return
+        }
         if (tab != ReaderTab.COMPARE) origin = tab
         selected = index
         marked = index
@@ -228,8 +245,11 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         BriefPage(seed.title.ifBlank { seed.publisher }, listOf(story), act) { brief = false }
         return
     }
-    research?.let {
-        ResearchReader(state, it, researchClaim, researchOutlet, act, openAccount) { research = null }
+    if (sourcesOpen || evidenceClaim != null) {
+        ResearchReader(state, evidenceClaim, act, openAccount) {
+            evidenceClaim = null
+            sourcesOpen = false
+        }
         return
     }
     if (evolutionOpen) {
@@ -253,32 +273,29 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
         PerspectivesPage(state, act, openAccount) { perspectives = false }
         return
     }
-    if (matrix) {
-        BackHandler { matrix = false }
-        CoverageMatrix(story, act) { matrix = false }
-        return
-    }
     BackHandler {
         val previous = origin
         if (previous != null) navigate(previous) else act(Action.Home)
     }
     Column(Modifier.fillMaxSize().background(p.reading), horizontalAlignment = Alignment.CenterHorizontally) {
-        ReaderBar(publisher, tab == ReaderTab.ARTICLE && !seed.restricted, { act(Action.Home) },
-            { explore(ResearchView.PROFILES, outlet = seed.publisher) }, { menu = it })
+        ReaderBar(publisher, tab == ReaderTab.ARTICLE && !seed.restricted,
+            if (story.demo) null else readingMark.organized || seed.url in state.library.queue,
+            { act(Action.Home) }, { menu = it })
         ReaderTabs(tab, ::navigate)
         ReaderProgress(state.progress, act)
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll)
+        val width = if (tab == ReaderTab.COMPARE && table) 960.dp else 720.dp
+        Column(Modifier.widthIn(max = width).fillMaxSize().onGloballyPositioned { viewport = it }.verticalScroll(scroll)
             .padding(horizontal = 22.dp, vertical = 22.dp)) {
             ReaderError(state.error)
             if (tab == ReaderTab.ARTICLE) state.analysis[seed.url]?.takeIf { !it.active && it.message.isNotEmpty() }?.let {
                 Body(it.message, Modifier.padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }
             if (tab == ReaderTab.ARTICLE && story.unread) {
-                ActionRow("Unread changes", { evolutionOpen = true }, "Review in Story evolution")
+                ActionRow("Unread changes", { evolutionOpen = true }, "Review in Updates")
             }
             val metadata = listOfNotNull(
                 seed.publishedAt.substringBefore("T").takeIf { tab == ReaderTab.ARTICLE && it.isNotBlank() },
-                "Fictional example".takeIf { story.demo && tab != ReaderTab.COMPARE },
+                "Fictional example".takeIf { story.demo },
                 "X post".takeIf { seed.postAuthor != null && tab != ReaderTab.ARTICLE },
                 "Pasted copy · Text unverified".takeIf { seed.pasted }
             ).joinToString(" · ")
@@ -290,24 +307,16 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 ReaderTab.ARTICLE -> ArticleBody(story, entities, targets, marked, highlights, ::highlight, act,
                     compare = ::compare, inspect = { inspecting = it }, explain = { explaining = it },
                     choosePassage = { menu = ReaderMenu.PASSAGES }, coverage = { navigate(ReaderTab.COMPARE) },
-                    evidence = { explore(ResearchView.QUALITY, it) }, pastePost = { menu = ReaderMenu.PASTE_POST })
+                    showNames = { menu = ReaderMenu.NAMES }, pastePost = { menu = ReaderMenu.PASTE_POST })
                 ReaderTab.COMPARE -> drafts.SaveableStateProvider(tab) {
-                    ActionRow("Story evolution", { evolutionOpen = true }, when {
-                        story.unread -> "Unread changes · Review the latest version"
-                        story.followed -> "Following · Check for developments"
-                        else -> "Timeline, changes and revisions"
-                    })
-                    ResearchLinks(story) { explore(it, selected.takeIf { index -> index >= 0 }) }
-                    Comparison(state, selected, act = { action ->
-                        if (action is Action.Compare) pendingJump = selected
+                    Comparison(state, selected, table, { table = it }, act = { action ->
+                        if (action is Action.Compare) pendingJump = -1
                         act(action)
-                    }, openAccount, ::compare, showInArticle = ::showPassage,
-                        reviewSources = { navigate(ReaderTab.OVERVIEW) }, openMatrix = { matrix = true },
-                        openPerspectives = { perspectives = true })
-                }
-                ReaderTab.OVERVIEW -> Overview(story, entities, act, ::compare, { inspecting = it },
-                    { explore(ResearchView.PROFILES, outlet = it) }, { explore(ResearchView.GAPS) }) {
-                    navigate(ReaderTab.COMPARE)
+                    }, openAccount, ::compare,
+                        claimAnchor = { index -> Modifier.onGloballyPositioned { claimRows[index] = it } },
+                        showInArticle = ::showPassage, inspectEvidence = { evidenceClaim = it },
+                        openPerspectives = { perspectives = true }, openSources = { sourcesOpen = true },
+                        openUpdates = { evolutionOpen = true })
                 }
                 ReaderTab.ASK -> drafts.SaveableStateProvider(tab) {
                     Ask(state, story, act, openAccount) { navigate(ReaderTab.COMPARE) }
@@ -325,33 +334,30 @@ internal fun Reader(state: State, act: (Action) -> Unit, openAccount: () -> Unit
                 Choice("Large", large, { act(Action.UpdateSettings(state.settings.copy(largeText = true))); close() })
             }
         }
-        ReaderMenu.ORGANIZE -> OrganizeSheet(story, state.library, act, close)
+        ReaderMenu.SAVE -> OrganizeSheet(story, state.library, act, close)
         ReaderMenu.PASTE_POST -> PostPasteSheet(state, act, close)
         ReaderMenu.OPTIONS -> ParallaxSheet("Reading options", publisher, close) {
-            if (seed.url.isNotBlank() && !story.demo) {
-                ActionRow("Open original", { close(); act(Action.Browse(seed.url)) }, external = true)
-            }
-            if (savedArticle && seed.sentences.any { it.isNotBlank() }) {
-                ActionRow("Highlight a sentence", { menu = ReaderMenu.HIGHLIGHTS }, "Private notes in your notebook")
-            }
-            ActionRow("Story evolution", { close(); evolutionOpen = true },
-                if (story.unread) "Unread changes" else "Timeline, changes and revisions")
             if (!story.demo && state.progress.isBlank()) {
                 ActionRow(if (story.followed) "Unfollow story" else "Follow story",
                     { close(); act(Action.ToggleFollow) }, "Manual checks only")
             }
-            if (!story.demo) {
-                ActionRow(if (readingMark.bookmarked) "Remove bookmark" else "Bookmark article", {
-                    act(Action.Organize(LibraryEdit.Bookmark(seed.url, !readingMark.bookmarked)))
-                    close()
-                })
-                ActionRow("Organize article", { menu = ReaderMenu.ORGANIZE }, "Reading queue, collections and tags")
+            if (savedArticle && seed.sentences.any { it.isNotBlank() }) {
+                ActionRow("Highlight a sentence", { menu = ReaderMenu.HIGHLIGHTS }, "Private notes in your notebook")
             }
-            ActionRow("Research brief", { close(); brief = true }, "Preview, export or share")
-            ActionRow("Account", { close(); openAccount() })
-            ActionRow("Settings", { close(); openSettings() })
             if (!seed.restricted && seed.sentences.isNotEmpty()) {
                 ActionRow("Explain a passage", { menu = ReaderMenu.PASSAGES })
+            }
+            ActionRow("Research brief", { close(); brief = true }, "Preview, export or share")
+            if (seed.url.isNotBlank() && !story.demo) {
+                ActionRow("Open original", { close(); act(Action.Browse(seed.url)) }, external = true)
+            }
+            ActionRow("Settings", { close(); openSettings() }, "Account, model and appearance")
+        }
+        ReaderMenu.NAMES -> ParallaxSheet(publisher, "Names and concepts", close) {
+            entities.forEach { entity ->
+                val count = entity.mentions.size
+                ActionRow(entity.name, { close(); inspecting = entity },
+                    "${entity.kind} · " + if (count == 1) "1 mention" else "$count mentions")
             }
         }
         ReaderMenu.HIGHLIGHTS, ReaderMenu.PASSAGES -> {
@@ -391,7 +397,7 @@ private fun ArticleBody(
     story: Story, entities: List<Entity>, targets: List<PassageTarget>, marked: Int,
     highlights: Map<Int, Highlight>, highlight: (Int) -> Unit,
     act: (Action) -> Unit, compare: (Int) -> Unit, inspect: (Entity) -> Unit, explain: (Int) -> Unit,
-    choosePassage: () -> Unit, coverage: () -> Unit, evidence: (Int) -> Unit, pastePost: () -> Unit
+    choosePassage: () -> Unit, coverage: () -> Unit, showNames: () -> Unit, pastePost: () -> Unit
 ) {
     val seed = story.seed
     val p = LocalPalette.current
@@ -439,10 +445,7 @@ private fun ArticleBody(
         HarborIllustration()
         Spacer(Modifier.height(20.dp))
     }
-    val claims = remember(story.claims) { story.claims.mapTo(mutableSetOf()) { it.sentenceIndex } }
-    val labels by produceState(emptyMap<Int, String>(), story) {
-        value = if (claims.isEmpty()) emptyMap() else withContext(Dispatchers.Default) { story.evidenceLabels() }
-    }
+    val claims = remember(story) { story.claims.associate { it.sentenceIndex to story.claimTally(it) } }
     seed.sentences.forEachIndexed { index, sentence ->
         val target = targets[index]
         val saved = highlights[index]
@@ -454,100 +457,18 @@ private fun ArticleBody(
         if (saved != null) {
             Link(if (saved.note.isBlank()) "Highlighted · Add note" else "Highlighted · View note", { highlight(index) })
         }
-        if (index in claims) {
-            Link(labels[index]?.let { "Evidence · $it" } ?: "Review evidence", { evidence(index) })
-        }
+        claims[index]?.let { ClaimMark(it) { compare(index) } }
     }
     Rule()
     Spacer(Modifier.height(18.dp))
     val guidance = buildList {
         if (entities.isNotEmpty()) add("Tap an underlined name for context.")
-        if (claims.isNotEmpty()) add("Tap a claim to compare it.")
+        if (claims.isNotEmpty()) add("Tap a marked claim to compare it.")
         add("Hold a sentence to explain it.")
     }
     Text(guidance.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = p.detail)
+    if (entities.isNotEmpty()) Link("Names and concepts", showNames)
     if (seed.sentences.isNotEmpty()) Link("Choose a passage to explain", choosePassage)
-}
-
-@Composable
-private fun Overview(
-    story: Story, entities: List<Entity>, act: (Action) -> Unit, compare: (Int) -> Unit,
-    inspect: (Entity) -> Unit, profile: (String?) -> Unit, gaps: () -> Unit, goToCompare: () -> Unit
-) {
-    val restricted = story.seed.restricted
-    val p = LocalPalette.current
-    var sample by remember(story) { mutableStateOf<Article?>(null) }
-    Headline(when {
-        restricted -> "Reports reviewed"
-        story.hasComparison -> "At a glance"
-        else -> "Overview"
-    }, size = 32)
-    Spacer(Modifier.height(15.dp))
-    if (restricted) {
-        Body("The original article is unavailable. Only accessible reports are included.")
-        Link(if (story.hasComparison) "View accessible coverage" else "Find accessible coverage", goToCompare)
-    } else {
-        if (story.summary.isNotBlank()) {
-            Text(story.summary, color = p.readingText, fontFamily = Newsreader, fontSize = 19.sp, lineHeight = 26.sp)
-        }
-        if (story.hasComparison) {
-            AdditionalCoverage(story, act)
-        } else {
-            Body("Compare reports to see claims, additional details and source limits here.")
-            Link("Go to Compare", goToCompare)
-        }
-        if (entities.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
-            SectionTitle("Names and concepts")
-            entities.forEach { entity ->
-                val count = entity.mentions.size
-                val mentions = if (count == 1) "1 mention" else "$count mentions"
-                ActionRow(entity.name, { inspect(entity) }, "${entity.kind} · $mentions")
-            }
-        }
-        if (story.claims.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
-            SectionTitle("Jump to a claim")
-            story.claims.forEachIndexed { index, claim ->
-                val quoted = claim.evidence.count { it.sentenceIndex != null }
-                ActionRow(story.claimLabel(index), { compare(claim.sentenceIndex) },
-                    "$quoted of ${story.sources.size} sources have a passage")
-            }
-        }
-    }
-    Spacer(Modifier.height(18.dp))
-    ActionRow("Publisher profiles", { profile(null) }, "Ownership, funding and editorial policies")
-    if (story.claims.isNotEmpty()) ActionRow("Evidence gaps", gaps, "Open questions and evidence to look for")
-    if (story.notes.isNotEmpty() || restricted) {
-        Spacer(Modifier.height(22.dp))
-        SectionTitle("What to keep in mind")
-        if (restricted) {
-            Spacer(Modifier.height(10.dp))
-            Body("The reports may describe a different event. Check the dates and the publisher’s account.")
-        }
-        story.notes.forEach {
-            Spacer(Modifier.height(10.dp))
-            Body(it)
-        }
-    }
-    if (story.sources.isNotEmpty()) {
-        Spacer(Modifier.height(22.dp))
-        SectionTitle("Sources reviewed")
-        story.sources.forEach { source ->
-            val publisher = source.publisher.ifBlank { "Source" }
-            val detail = source.title.takeIf { it.isNotBlank() && it != publisher } ?: "Excerpt available"
-            if (story.demo || source.url.isNotBlank()) {
-                ActionRow(publisher, { profile(source.publisher) }, detail)
-                Link(if (story.demo) "Read sample report" else "Open original", {
-                    if (story.demo) sample = source else act(Action.Browse(source.url))
-                })
-            } else {
-                Body(publisher, Modifier.padding(vertical = 12.dp))
-                Rule()
-            }
-        }
-    }
-    sample?.let { SourceSheet(it) { sample = null } }
 }
 
 @Composable
@@ -591,7 +512,7 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     when {
         acrossTime -> {
             if (state.previousVersions.isEmpty()) {
-                Body("Only one version is saved. Open Story evolution in Compare to check for developments.")
+                Body("Only one version is saved. Open Updates in Compare to check for developments.")
                 Link("Go to Compare", goToCompare)
                 return
             }
@@ -676,24 +597,16 @@ private fun Ask(state: State, story: Story, act: (Action) -> Unit, openAccount: 
     }
     pending?.let { prompt ->
         val model = state.catalog.resolve(state.settings.preferredModel) ?: "the model in Settings"
+        val imported = story.documents?.records.orEmpty().any { it.kind == RecordKind.IMPORTED_PDF }
         val scope = if (acrossTime) "excerpts, publishers and dates from ${state.versions().size} saved versions"
-            else if (story.documents?.records.orEmpty().any { it.kind == RecordKind.IMPORTED_PDF })
+            else if (imported)
                 "saved reporting and document excerpts, including imported PDF text and page numbers"
             else if (!story.documents?.records.isNullOrEmpty()) "saved reporting and primary source excerpts"
             else "saved source excerpts"
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text("Send your question?", fontFamily = Newsreader) },
-            text = {
-                Body("“$prompt”\n\nYour question and $scope will be sent to ChatGPT ($model) to select relevant passages. " +
-                    "This may count toward your usage allowance. Check the cited reporting for context.",
-                    Modifier.verticalScroll(rememberScrollState()))
-            },
-            confirmButton = {
-                TextButton(onClick = { pending = null; send(prompt) }, enabled = !busy && state.connected) { Text("Send question") }
-            },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Not now") } }
-        )
+        if (state.connected && !busy) RequestConfirmation(state, act, "Send your question?",
+            "“$prompt”\n\nYour question and $scope will be sent to ChatGPT ($model) to select relevant passages. " +
+                "This may count toward your usage allowance. Check the cited reporting for context.",
+            "Send question", everyTime = !acrossTime && imported, dismiss = { pending = null }) { send(prompt) }
     }
 }
 

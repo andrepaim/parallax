@@ -46,10 +46,8 @@ import dev.parallax.app.account.SignInPhase
 fun Parallax(state: State, act: (Action) -> Unit) {
     ParallaxTheme(settings = state.settings) {
         val p = LocalPalette.current
-        var library by rememberSaveable { mutableStateOf(false) }
+        var section by rememberSaveable { mutableStateOf(Section.HOME) }
         var following by rememberSaveable { mutableStateOf(false) }
-        var queue by rememberSaveable { mutableStateOf(false) }
-        var search by rememberSaveable { mutableStateOf(false) }
         var account by rememberSaveable { mutableStateOf(false) }
         val openAccount = { account = true }
         var settings by rememberSaveable(state.story?.seed?.url, state.url) { mutableStateOf(false) }
@@ -57,9 +55,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         // Incoming Android shares must reveal the link field, even from a nested library page.
         LaunchedEffect(state.url) {
             if (state.url.isNotEmpty() && state.story == null) {
-                library = false
-                search = false
-                queue = false
+                section = Section.HOME
                 following = false
             }
         }
@@ -87,24 +83,42 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                         following -> pages.SaveableStateProvider("following") {
                             FollowingPage(state, act) { following = false }
                         }
-                        queue -> pages.SaveableStateProvider("queue") {
-                            BackHandler { queue = false }
-                            ReadingQueue(state, act) { queue = false }
+                        section == Section.LIBRARY -> pages.SaveableStateProvider("library") {
+                            LibraryPage(state, act, openAccount, { SectionBar(section) { section = it } }) {
+                                section = Section.HOME
+                            }
                         }
-                        search -> pages.SaveableStateProvider("search") {
-                            BackHandler { search = false }
-                            LibrarySearchPage(state, null, act) { search = false }
+                        // Not kept: skipping analysis applies to one link, so leaving Home clears that choice.
+                        else -> Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f)) {
+                                Home(state, act, openAccount, openSettings) { following = true }
+                            }
+                            SectionBar(section) { section = it }
                         }
-                        library -> pages.SaveableStateProvider("library") {
-                            LibraryPage(state, act, openAccount) { library = false }
-                        }
-                        else -> Home(state, act, openAccount, openSettings, { library = true },
-                            { search = true }, { following = true }, { queue = true })
                     }
                 }
             }
         }
         if (account) AccountSheet(state, act) { account = false }
+    }
+}
+
+private enum class Section(val label: String, val icon: Int) {
+    HOME("Home", R.drawable.ic_home), LIBRARY("Library", R.drawable.ic_library)
+}
+
+@Composable
+private fun SectionBar(current: Section, select: (Section) -> Unit) {
+    val p = LocalPalette.current
+    Column {
+        Rule()
+        NavigationBar(containerColor = p.paper, tonalElevation = 0.dp, windowInsets = WindowInsets(0, 0, 0, 0)) {
+            Section.entries.forEach { section ->
+                NavigationBarItem(selected = current == section, onClick = { select(section) },
+                    icon = { Icon(painterResource(section.icon), contentDescription = null) },
+                    label = { Text(section.label) })
+            }
+        }
     }
 }
 
@@ -140,7 +154,7 @@ private fun HomeBar(state: State, openAccount: () -> Unit, openSettings: () -> U
 
 @Composable
 private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, openSettings: () -> Unit,
-    library: () -> Unit, search: () -> Unit, checkFollowing: () -> Unit, queue: () -> Unit) {
+    checkFollowing: () -> Unit) {
     var paste by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = state.progress.isNotBlank()
@@ -184,15 +198,6 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 }
             }
             if (state.error.isNotEmpty() && !paste) ErrorMessage(state.error)
-            if (!busy) {
-                Rule()
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Link("Research library", library)
-                    Link("Search saved articles", search)
-                    if (state.library.queue.isNotEmpty()) Link("Reading queue (${state.library.queue.size})", queue)
-                }
-                Rule()
-            }
             if (state.history.isEmpty()) {
                 SampleStory { act(Action.Demo) }
                 Spacer(Modifier.height(12.dp))
@@ -379,7 +384,7 @@ private fun AccountSheet(state: State, act: (Action) -> Unit, close: () -> Unit)
         if (state.connected) {
             Body("You can compare sources and ask questions about an article.")
         } else if (phase == SignInPhase.READY) {
-            Body("Connect ChatGPT to compare reports, research documents and publishers, explain passages and ask questions. When you confirm a request or enable automatic analysis for new links, relevant headlines, dates, publisher domains, excerpts or questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
+            Body("Connect ChatGPT to compare reports, research documents and publishers, explain passages and ask questions. When you confirm or allow requests, or enable automatic analysis for new links, relevant headlines, dates, publisher domains, excerpts or questions are sent to OpenAI. These requests may count toward your subscription usage allowance.")
         }
         if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.accountMessage.isNotBlank()) {

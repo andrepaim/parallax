@@ -32,13 +32,6 @@ private fun RecordKind.label() = when (this) {
     RecordKind.IMPORTED_PDF -> "Imported PDF · Origin unverified"
 }
 
-private fun DocumentMatch.label() = when (relation) {
-    Relation.AGREES -> "Supports the claim"
-    Relation.QUALIFIES -> "Qualifies the claim"
-    Relation.DISAGREES -> "Disputes the claim"
-    Relation.UNCLEAR, Relation.NOT_FOUND -> "Unclear"
-}
-
 @Composable
 internal fun DocumentsPage(
     state: State, target: Int?, act: (Action) -> Unit, openAccount: () -> Unit, close: () -> Unit,
@@ -140,7 +133,7 @@ internal fun DocumentsPage(
                     for (match in record.matches.filter { target == null || it.claimIndex == target }) {
                         val sentence = article.sentences.getOrNull(match.sentenceIndex) ?: continue
                         item {
-                            val label = listOfNotNull(match.label(), article.pageLabel(match.sentenceIndex)).joinToString(" · ")
+                            val label = listOfNotNull(match.relation.label(), article.pageLabel(match.sentenceIndex)).joinToString(" · ")
                             ActionRow(label, { inspected = record to match }, "“$sentence”")
                         }
                     }
@@ -187,7 +180,7 @@ internal fun DocumentsPage(
             Eyebrow(story.seed.publisher)
             Snippet(story.seed.sentences[match.claimIndex], Modifier.padding(vertical = 10.dp))
             Rule()
-            SectionTitle(match.label(), Modifier.padding(top = 14.dp))
+            SectionTitle(match.relation.label(), Modifier.padding(top = 14.dp))
             val i = match.sentenceIndex
             val page = article.pageNumbers?.getOrNull(i)
             Eyebrow(article.pageLabel(i) ?: article.publisher, Modifier.padding(vertical = 6.dp))
@@ -208,19 +201,10 @@ internal fun DocumentsPage(
     if (confirming && editable && !busy && state.connected) {
         val model = state.catalog.resolve(state.settings.preferredModel) ?: "the model in Settings"
         val scope = if (claim != null) "the selected claim" else "up to 12 sentences from the original"
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("Search for primary sources?", fontFamily = Newsreader) },
-            text = {
-                Body("ChatGPT will receive the headline, date and $scope using $model. " +
-                    "Parallax may request up to eight public pages and send their titles, domains, dates and excerpts to ChatGPT for matching. " +
-                    "These requests use your plan. Your device keeps up to eight records including imported PDFs and eight unverified links for this story. New results can replace older web records.",
-                    Modifier.verticalScroll(rememberScrollState()))
-            },
-            confirmButton = {
-                TextButton(onClick = { confirming = false; act(Action.FindDocuments(target)) }) { Text("Search and compare") }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Not now") } }
-        )
+        RequestConfirmation(state, act, "Search for primary sources?",
+            "ChatGPT will receive the headline, date and $scope using $model. " +
+                "Parallax may request up to eight public pages and send their titles, domains, dates and excerpts to ChatGPT for matching. " +
+                "These requests use your plan. Your device keeps up to eight records including imported PDFs and eight unverified links for this story. New results can replace older web records.",
+            "Search and compare", dismiss = { confirming = false }) { act(Action.FindDocuments(target)) }
     }
 }

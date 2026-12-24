@@ -48,7 +48,7 @@ internal fun EvolutionPage(state: State, act: (Action) -> Unit, openAccount: () 
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to reader") }
-                Headline("Story evolution", Modifier.weight(1f), size = 24)
+                Headline("Updates", Modifier.weight(1f), size = 24)
                 if (showTop) IconButton(onClick = { list.requestScrollToItem(0) }) {
                     Icon(Icons.Default.KeyboardArrowUp, "Back to top")
                 } else Spacer(Modifier.size(48.dp))

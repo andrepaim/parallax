@@ -64,7 +64,7 @@ class EvolutionDeviceTest {
             Parallax(State(story = current, previousVersions = sample.dropLast(1))) { error("Unexpected $it") }
         }
         ui.onNodeWithText("Compare").performClick()
-        tap("Story evolution")
+        tap("Updates")
         list()
         ui.onNodeWithText("Check for developments").assertDoesNotExist()
         row("Published 2025-06-09").assertTextContains("First seen · 2025-06-12 16:00 UTC").performClick()
@@ -146,14 +146,14 @@ class EvolutionDeviceTest {
         assertEquals(1, actions.size)
     }
 
-    @Test fun readingMenuOpensLongRevisionsAndKeepsTheEarlierQuoteInContext() {
+    @Test fun updatesOpenLongRevisionsAndKeepsTheEarlierQuoteInContext() {
         val old = Article("https://example.org/story", "Roadworks", "News", "", List(15) { "Old passage $it." })
         val fresh = old.copy(sentences = List(15) { "New passage $it." })
         ui.setContent {
             Parallax(State(story = Story(fresh), previousVersions = listOf(Story(old)))) { error("Unexpected $it") }
         }
-        ui.onNodeWithContentDescription("Reading options").performClick()
-        tap("Story evolution")
+        ui.onNodeWithText("Compare").performClick()
+        tap("Updates")
         row("Revisions").performClick()
         row("Show 30 changed passages").performClick()
         row(old.sentences.last()).performClick()

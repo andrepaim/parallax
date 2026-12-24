@@ -38,7 +38,7 @@ class CoverageMatrixDeviceTest {
         var closed = false
         ui.setContent { ParallaxTheme { CoverageMatrix(story, { error("Unexpected $it") }) { closed = true } } }
         ui.onNodeWithText("Gaps only").assertDoesNotExist()
-        button("Back to Compare").performClick()
+        button("Back to saved version").performClick()
         ui.runOnIdle { assertEquals(true, closed) }
     }
 
@@ -109,8 +109,8 @@ class CoverageMatrixDeviceTest {
         ui.onNodeWithText("Report 1 of 13").assertIsDisplayed()
         repeat(reports.size) { button("Next reports").performClick() }
         button("Next reports").assertIsNotEnabled()
-        button("Claim 1, Regional transport bulletin 11, Qualifies").assertExists()
-        inspect("Claim 2, Regional transport bulletin 11, Disagrees")
+        button("Claim 1, Regional transport bulletin 11, Adds context").assertExists()
+        inspect("Claim 2, Regional transport bulletin 11, Differs")
         ui.onNodeWithText(reports.last().sentences[1]).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Open source").performScrollTo().performClick()
         assertEquals(listOf(Action.Browse(reports.last().url)), actions)

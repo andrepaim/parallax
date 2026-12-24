@@ -134,7 +134,7 @@ internal fun LibrarySearchPage(state: State, initialShelf: Long?, act: (Action) 
             for (name in listOf("", "English", "Português"))
                 Choice(name.ifEmpty { "All" }, language == name, { language = name })
         }
-        SectionTitle("Evidence quality", Modifier.padding(top = 16.dp))
+        SectionTitle("Evidence", Modifier.padding(top = 16.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EvidenceFilter.entries.forEach { Choice(it.label, evidence == it, { evidence = it }) }
         }

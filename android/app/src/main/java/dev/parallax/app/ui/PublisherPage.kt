@@ -95,24 +95,12 @@ internal fun PublisherPage(
     }
     if (confirming && state.connected && !story.demo && !busy) {
         val model = state.catalog.resolve(state.settings.preferredModel) ?: "the model in Settings"
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("Research publisher?", fontFamily = Newsreader) },
-            text = {
-                Body("Parallax sends $selected to ChatGPT for web search. Your device opens up to six public pages and sends their domains, titles, dates and up to 4,000 characters of text each to ChatGPT for analysis. " +
+        RequestConfirmation(state, act, "Research publisher?",
+                "Parallax sends $selected to ChatGPT for web search. Your device opens up to six public pages and sends their domains, titles, dates and up to 4,000 characters of text each to ChatGPT for analysis. " +
                     "Both requests use $model and count toward your plan. " +
                     if (profile == null) "Results are saved with this story on this device."
                     else "A new profile will replace the saved one, including any fields now unknown.",
-                    Modifier.verticalScroll(rememberScrollState()))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    act(Action.ResearchPublisher(selected))
-                }) { Text("Send and research") }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Not now") } }
-        )
+            "Send and research", dismiss = { confirming = false }) { act(Action.ResearchPublisher(selected)) }
     }
 }
 

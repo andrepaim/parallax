@@ -39,9 +39,9 @@ internal fun Story.perspectiveSummary(): List<PerspectiveInsight> {
             ?: matches.firstOrNull { it.relation == Relation.QUALIFIES }
         val agreements = matches.filter { it.relation == Relation.AGREES }
         val agreement = agreements.firstOrNull { it.original != difference?.original } ?: agreements.firstOrNull()
-        agreement?.let { add(it.insight("Common ground", "supports")) }
+        agreement?.let { add(it.insight("Common ground", "agrees with")) }
         difference?.let {
-            add(it.insight("Differences", if (it.relation == Relation.DISAGREES) "disputes" else "qualifies"))
+            add(it.insight("Differences", if (it.relation == Relation.DISAGREES) "differs from" else "adds context to"))
         }
 
         val recurring = findings.frames.filter {
