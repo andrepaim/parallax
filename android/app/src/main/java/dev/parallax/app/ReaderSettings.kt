@@ -46,6 +46,15 @@ data class ReaderSettings(
 
 // Device preferences only. Credentials and the account's model list never go here.
 internal class SettingsStore(private val preferences: SharedPreferences) {
+    // Shares can open another reader in a different Android task. Both use the same account.
+    fun observeRequests(changed: (RequestConsent) -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "requests" || key == null) changed(load().requests)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     fun load(): ReaderSettings {
         val saved = preferences.all
         return ReaderSettings(

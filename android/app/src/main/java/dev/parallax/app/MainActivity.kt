@@ -115,6 +115,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
 
     init {
+        addCloseable(preferences.observeRequests { requests ->
+            state.update { it.copy(settings = it.settings.copy(requests = requests)) }
+        })
         viewModelScope.launch {
             account.connection.collect { connection ->
                 if (state.value.connected && !connection.connected) automatic.cancelAll()

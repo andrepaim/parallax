@@ -1,12 +1,16 @@
 package dev.parallax.app
 
+import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.parallax.app.account.ModelCatalog
 import dev.parallax.app.ui.Parallax
+import dev.parallax.app.ui.RequestConfirmation
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -95,5 +99,44 @@ class SettingsDeviceTest {
             SettingsStore(preferences).save(ReaderSettings())
             assertEquals(ReaderSettings(), SettingsStore(preferences).load())
         } finally { context.deleteSharedPreferences(file) }
+    }
+
+    @Test fun twoReadersShareConfirmationChangesAndAccountResets() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val preferences = SettingsStore(app.getSharedPreferences("parallax-settings", Context.MODE_PRIVATE))
+        val original = preferences.load()
+        ui.runOnIdle {
+            val first = ViewModelStore()
+            val second = ViewModelStore()
+            try {
+                val factory = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+                val a = ViewModelProvider(first, factory)[ReaderModel::class.java]
+                val b = ViewModelProvider(second, factory)[ReaderModel::class.java]
+                a.act(Action.UpdateSettings(original.copy(requests = RequestConsent.ALLOWED)))
+                assertEquals(RequestConsent.ALLOWED, b.state.value.settings.requests)
+                b.act(Action.UpdateSettings(original.copy(requests = RequestConsent.EACH_TIME)))
+                assertEquals(RequestConsent.EACH_TIME, a.state.value.settings.requests)
+                b.act(Action.UpdateSettings(original.copy(requests = RequestConsent.ALLOWED)))
+                // Exercise the preference reset used on disconnect without touching the account.
+                a.act(Action.UpdateSettings(original.copy(requests = RequestConsent.UNDECIDED)))
+                assertEquals(RequestConsent.UNDECIDED, b.state.value.settings.requests)
+            } finally {
+                first.clear()
+                second.clear()
+                preferences.save(original)
+            }
+        }
+    }
+
+    @Test fun permissionGrantedElsewhereDoesNotSendAnOpenPrompt() {
+        var sent = false
+        ui.setContent {
+            RequestConfirmation(screen.value, {}, "Compare", "Confirm this request", "Send",
+                dismiss = {}, send = { sent = true })
+        }
+        ui.onNodeWithText("Confirm this request").assertExists()
+        ui.runOnIdle { screen.value = State(settings = ReaderSettings(requests = RequestConsent.ALLOWED)) }
+        ui.onNodeWithText("Confirm this request").assertExists()
+        ui.runOnIdle { assertEquals(false, sent) }
     }
 }

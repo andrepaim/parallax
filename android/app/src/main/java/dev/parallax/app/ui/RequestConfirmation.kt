@@ -32,7 +32,9 @@ internal fun RequestConfirmation(
     everyTime: Boolean = false, dismiss: () -> Unit, send: () -> Unit
 ) {
     val consent = state.settings.requests
-    if (consent == RequestConsent.ALLOWED && !everyTime) {
+    // A choice in another task must not send a request whose dialog is already open.
+    val allowedAtOpen = rememberSaveable { consent == RequestConsent.ALLOWED }
+    if (allowedAtOpen && consent == RequestConsent.ALLOWED && !everyTime) {
         LaunchedEffect(Unit) {
             dismiss()
             send()
@@ -40,7 +42,7 @@ internal fun RequestConfirmation(
         return
     }
     val offer = consent == RequestConsent.UNDECIDED && !everyTime
-    var skip by rememberSaveable { mutableStateOf(false) }
+    var skip by rememberSaveable(offer) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(title, fontFamily = Newsreader) },
@@ -61,7 +63,7 @@ internal fun RequestConfirmation(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (skip) act(Action.UpdateSettings(state.settings.copy(requests = RequestConsent.ALLOWED)))
+                if (offer && skip) act(Action.UpdateSettings(state.settings.copy(requests = RequestConsent.ALLOWED)))
                 dismiss()
                 send()
             }) { Text(confirm) }
