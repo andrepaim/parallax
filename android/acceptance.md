@@ -58,3 +58,8 @@
 55. With a test account or fixtures, paste a new public article and open it. Watch Compare, Perspectives, primary sources and publisher profiles populate. Check a new X URL through Android sharing. Verify no analysis on entering a link alone, opting out for one link, reopening a saved URL, pasted text, PDF import or a sample.
 56. Return Home during analysis, add a second link and cancel one. Confirm the right article keeps its completed work, retains its history order and has no artificial revision. Delete a queued story, change tasks, switch model or disconnect and verify cancelled work cannot restore deleted data. Confirm signed-out links remain readable and do not start on a later sign-in.
 57. Simulate empty comparison results, a restricted headline, unavailable X posts, missing records, a failed publisher, cancellation and exhausted allowance. Check the progress and final status, that independent tasks can still complete, and that errors never display provider response bodies.
+
+### Article names
+
+58. Open an article offline containing “OpenAI CEO Sam Altman visited London.” and “Altman spoke.” Tap OpenAI, Sam Altman and Altman separately. Check the organization and person have separate sheets, the person lists both mentions and CEO stays plain. Refresh with shorter text and check for stale links.
+59. Check “A Organização Mundial da Saúde (OMS) publicou os dados.” with nonbreaking spaces, emoji and a later OMS. Verify accurate underlines and navigation across saved reports. Confirm a surname shared by two people stays plain and that URLs, handles, email addresses and restricted text have no links.

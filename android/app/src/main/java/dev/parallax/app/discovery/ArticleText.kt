@@ -78,6 +78,18 @@ internal object ArticleText {
         return Article(link, headline.trim().take(500), PublicWeb.publisher(link), "", parts, pasted = true)
     }
 
+    // BreakIterator can split "Dr. J. K. O’Neill" and "U.S. Department" at every dot.
+    private val namePrefix = Regex("""(?:^|\s)(?:Dr|Dra|Mr|Mrs|Ms|Sr|Sra|Prof|\p{Lu})\.$""")
+    private val agencyPrefix = Regex("""(?:U\.S\.|U\.K\.)\s+(?:Department|Supreme|Bank|Ministry|Court|Embassy)\b""")
+
+    private fun continuesName(text: String, end: Int): Boolean {
+        if (end == text.length || !text[end].isUpperCase()) return false
+        val before = text.substring(maxOf(0, end - 12), end).trimEnd()
+        if (!before.endsWith('.')) return false
+        return namePrefix.containsMatchIn(before) ||
+            agencyPrefix.containsMatchIn(before + " " + text.substring(end, minOf(text.length, end + 12)))
+    }
+
     internal fun sentences(text: String): List<String> {
         val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
         iterator.setText(text)
@@ -85,9 +97,11 @@ internal object ArticleText {
         var start = iterator.first()
         var end = iterator.next()
         while (end != BreakIterator.DONE) {
-            val sentence = text.substring(start, end).trim()
-            if (sentence.isNotEmpty()) result.add(sentence)
-            start = end
+            if (!continuesName(text, end)) {
+                val sentence = text.substring(start, end).trim()
+                if (sentence.isNotEmpty()) result.add(sentence)
+                start = end
+            }
             end = iterator.next()
         }
         return result

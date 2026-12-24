@@ -181,7 +181,7 @@ Choose **Account → Connect ChatGPT** and finish sign-in in your browser. If yo
 
 - **Ask** finds passages in saved reporting that address your question, or says the available text cannot answer. The app displays the corresponding source text instead of generated quotations.
 - **Explain a passage** helps with terms or difficult sentences. Hold a sentence or use the reading menu; choose English or Portuguese and optionally simpler wording.
-- **Understand an entity.** Tap an underlined name to navigate local mentions. Choose **Search the web** for a short introduction with linked sources. Verify that the results refer to the right person or organization.
+- **Understand an entity.** Tap an underlined name to see mentions in the article and other saved reports. Parallax recognizes names offline in English and Portuguese, groups unambiguous surnames and acronyms, and uses any names supplied by an existing comparison. Recognition can miss names or misclassify them. Choose **Search the web** for a short introduction with linked sources. Verify that the results refer to the right person or organization.
 - **Choose an AI model.** In Settings, refresh your available models and select a preference; **Automatic** uses the first available model. Parallax names the fallback if your preferred model disappears and retains your choice.
 - **What else was reported?** Open Overview for extra passages from other reports, alongside names and coverage notes.
 
