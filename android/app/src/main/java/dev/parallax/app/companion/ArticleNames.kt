@@ -30,8 +30,9 @@ internal fun articleWords(text: String): List<ArticleWord> = buildList {
 
 internal val connectors = setOf("of", "the", "da", "de", "do", "das", "dos", "e", "and", "van", "von", "del", "la")
 private val officers = setOf("CEO", "CFO", "COO", "CTO", "CMO", "CIO")
+private val royalTitles = setOf("King", "Queen", "Prince", "Princess")
 private val titles = officers + setOf(
-    "President", "Vice-President", "Mayor", "Dr", "Mr", "Ms", "Mrs", "Prime", "Minister", "Governor",
+    "President", "Vice", "Vice-President", "Mayor", "Dr", "Mr", "Ms", "Mrs", "Prime", "Minister", "Governor",
     "Senator", "Director", "Professor", "Judge", "Chief", "Executive", "Officer", "Chairman", "Secretary",
     "Presidente", "Vice-presidente", "Prefeito", "Prefeita", "Ministro", "Ministra", "Dra", "Senador",
     "Senadora", "Governador", "Governadora", "Deputado", "Deputada", "Diretor", "Diretora", "Repórter"
@@ -43,7 +44,9 @@ private val ignore = titles + setOf(
     "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
     "O", "Os", "Um", "Uma", "Nos", "Nas", "Em", "Na", "No", "De", "Da", "Do", "Segundo", "Para",
     "Por", "Ele", "Ela", "Após", "Já", "Mas", "Com", "E", "Ao", "À", "Nesta", "Neste", "Que", "Como",
-    "S.A.", "D.C.", "BREAKING", "NEWS", "READ", "MORE", "HERE", "LEIA", "MAIS", "VEJA", "TAMBÉM"
+    "S.A.", "D.C.", "NEWS", "MORE", "HERE", "MAIS", "TAMBÉM",
+    "Breaking", "Read", "Watch", "Leia", "Veja", "Confira", "Saiba", "Assista",
+    "BREAKING", "READ", "WATCH", "LEIA", "VEJA", "CONFIRA", "SAIBA", "ASSISTA"
 )
 private val organizations = setOf(
     "Agency", "Transit", "Ministry", "Bank", "Council", "University", "Association", "Foundation", "Institute",
@@ -53,6 +56,8 @@ private val organizations = setOf(
     "Pagamentos", "Fundação", "Associação", "Grupo", "União", "Organização", "Secretaria", "Prefeitura", "Governo",
     "Partido", "Comissão", "Federação", "Companhia", "Polícia", "Comitê", "Congresso", "Senado"
 )
+private val media = setOf("Times", "Post", "Journal", "News", "Tribune", "Press", "Herald", "Jornal", "Folha", "Gazeta")
+private val landmarks = setOf("Palace", "Palácio", "Mountain", "River", "Airport", "Aeroporto", "Praça", "Avenida")
 private val placeMarkers = setOf("in", "em", "na", "no", "near", "from", "visited", "visitou")
 private val places by lazy {
     val portuguese = Locale.forLanguageTag("pt-BR")
@@ -62,7 +67,13 @@ private val places by lazy {
             add(country.getDisplayCountry(Locale.ENGLISH))
             add(country.getDisplayCountry(portuguese))
         }
-        addAll(listOf("São Paulo", "Rio de Janeiro", "Brasília", "Lisboa", "Lisbon", "New York", "New York City",
+        addAll(listOf(
+            "Acre", "Alagoas", "Amapá", "Amazonas", "Bahia", "Ceará", "Distrito Federal", "Espírito Santo",
+            "Goiás", "Maranhão", "Mato Grosso", "Mato Grosso do Sul", "Minas Gerais", "Pará", "Paraíba", "Paraná",
+            "Pernambuco", "Piauí", "Rio de Janeiro", "Rio Grande do Norte", "Rio Grande do Sul", "Rondônia",
+            "Roraima", "Santa Catarina", "São Paulo", "Sergipe", "Tocantins"
+        ))
+        addAll(listOf("Brasília", "Lisboa", "Lisbon", "New York", "New York City",
             "London", "Londres", "Paris", "San Francisco", "Washington", "US", "USA", "UK", "EUA", "U.S.", "U.K."))
     }
 }
@@ -121,6 +132,7 @@ internal class ArticleSentence(val article: Int, val index: Int, val text: Strin
             val start = i++
             val first = words[start]
             if (start in annotated || !first.text.namePart()) continue
+            if (first.text in royalTitles && adjacent(i) && words[i].text.namePart()) continue
             val capitals = mutableListOf(first.text)
             while (capitals.size < 8 && adjacent(i)) {
                 var next = i
@@ -138,6 +150,9 @@ internal class ArticleSentence(val article: Int, val index: Int, val text: Strin
                 name.length !in 2..100 || key.lowercase() in concepts -> continue
                 key in places -> "Place"
                 short != null || capitals.any { it in organizations } -> "Organization"
+                capitals.size > 1 && capitals.any { it in media } -> "Organization"
+                capitals.size > 1 && capitals.any { it in landmarks } -> "Place"
+                capitals.size == 2 && first.text.acronym() && capitals.last() in places -> "Organization"
                 capitals.size > 1 && capitals.all { it.acronym() } -> continue
                 key.acronym() || (capitals.size == 1 && companyContext(start, i)) -> "Organization"
                 previous in placeMarkers && adjacent(start) -> "Place"

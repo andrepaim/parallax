@@ -66,6 +66,7 @@ class ArticleNamesTest {
 
     @Test fun wireLabelsUrlsEmailAndRestrictedTextStayUnlinked() {
         assertTrue(names("BREAKING NEWS: READ MORE HERE.", "LEIA MAIS: VEJA TAMBÉM.",
+            "Leia Mais: Veja Também. Read More. Breaking News.",
             "São os detalhes. On Friday, June 6.", "O governo afirmou que houve mudanças.").isEmpty())
         val story = Story(article("Maya Chen spoke. Read https://news.example/Chen or email Chen@NASA.gov.",
             "Follow @Chen or visit www.example.com/NASA."), listOf(article("Chen spoke.").copy(restricted = true)))
@@ -116,5 +117,21 @@ class ArticleNamesTest {
         assertEquals(listOf("International Monetary Fund", "IMF", "IMF"), spans(story, fund))
         assertEquals("Person", result["Ana Matos"]?.kind)
         assertEquals(1, result["Ana Matos"]?.mentions?.size)
+    }
+
+    @Test fun mediaOutletsLandmarksAndStatesAreNotPeople() {
+        val result = names("The New York Times reported from Buckingham Palace.",
+            "A CNN Brasil ouviu moradores de Minas Gerais e Santa Catarina.")
+        assertEquals("Organization", result["New York Times"])
+        assertEquals("Organization", result["CNN Brasil"])
+        for (place in listOf("Buckingham Palace", "Minas Gerais", "Santa Catarina")) {
+            assertEquals(place, "Place", result[place])
+        }
+    }
+
+    @Test fun personalSuffixIsNotAnAlias() {
+        val story = Story(article("Martin Luther King Jr. attended.", "King returned."))
+        val person = entityIndex(story).first()
+        assertEquals(listOf("Martin Luther King Jr", "King"), spans(story, person))
     }
 }

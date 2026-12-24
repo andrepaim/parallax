@@ -8,12 +8,17 @@ import dev.parallax.app.Story
 data class Mention(val sentenceIndex: Int, val start: Int, val end: Int)
 data class Entity(val name: String, val kind: String, val mentions: List<Mention>, val related: List<Detail>)
 
+private val suffixes = setOf("Jr", "Sr", "Júnior", "Filho", "Neto", "II", "III", "IV")
+
 private fun EntityHint.forms(): List<String> = buildList {
     add(nameKey(name))
     addAll(aliases.take(12).filter(::usableAlias).map(::nameKey))
     val parts = articleWords(name).map { it.text }.filterNot { it in connectors }
     if (parts.size >= 2) {
-        if (kind == "Person" && usableAlias(parts.last())) add(parts.last())
+        if (kind == "Person") {
+            val surname = parts.drop(1).lastOrNull { it !in suffixes }
+            if (surname != null && usableAlias(surname) && !surname.endsWith('.')) add(surname)
+        }
         if (kind == "Organization" || kind == "Concept") {
             val initials = parts.map { it.first().uppercaseChar() }.joinToString("")
             if (usableAlias(initials)) add(initials)
