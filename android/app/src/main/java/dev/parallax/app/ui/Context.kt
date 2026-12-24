@@ -40,8 +40,8 @@ internal fun Passage(
             }
         }
     }
-    Text(annotated, color = p.readingText, style = LocalArticleStyle.current,
-        modifier = modifier.fillMaxWidth().padding(bottom = 13.dp).drawBehind {
+    // Names load after the text and rebuild it. Handling taps outside it keeps a press that is under way.
+    Box(modifier.fillMaxWidth().padding(bottom = 13.dp).drawBehind {
             // Paint in the gutter so returning to a sentence never reflows its text or links.
             if (compare != null && !active) {
                 val x = if (layoutDirection == LayoutDirection.Ltr) -13.dp.toPx() else size.width + 11.dp.toPx()
@@ -64,7 +64,9 @@ internal fun Passage(
                 explain()
                 true
             })
-        })
+        }) {
+        Text(annotated, Modifier.fillMaxWidth(), color = p.readingText, style = LocalArticleStyle.current)
+    }
 }
 
 /** Sits under a claim in the article. It opens the same comparison as the sentence above it. */
