@@ -44,7 +44,7 @@ jobs:
           compression-level: 0
 
   publish:
-    name: Verify, sign and publish alpha
+    name: Verify, sign and publish Android release
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -79,7 +79,7 @@ jobs:
           base="parallax-${GITHUB_REF_NAME#android-v}"
           git archive --format=tar.gz --prefix="$base/" -o "dist/$base-source.tar.gz" HEAD
           (cd dist && sha256sum "$base.apk" "$base-source.tar.gz" > SHA256SUMS)
-      - name: Publish verified prerelease
+      - name: Publish verified release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -88,6 +88,8 @@ jobs:
           tag="$GITHUB_REF_NAME"
           version="${tag#android-v}"
           notes="docs/releases/$version.md"
+          preview=false
+          if [[ "$version" == *-alpha.* ]]; then preview=true; fi
           assets=("dist/parallax-$version.apk" "dist/parallax-$version-source.tar.gz" dist/SHA256SUMS)
           test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
@@ -97,8 +99,8 @@ jobs:
             fi
             gh release upload "$tag" --clobber "${assets[@]}"
           else
-            gh release create "$tag" --verify-tag --draft --prerelease \
+            gh release create "$tag" --verify-tag --draft --prerelease="$preview" \
               --title "Parallax $version" --notes-file "$notes" "${assets[@]}"
           fi
-          gh release edit "$tag" --draft=false --prerelease --title "Parallax $version" --notes-file "$notes"
+          gh release edit "$tag" --draft=false --prerelease="$preview" --title "Parallax $version" --notes-file "$notes"
           gh release view "$tag" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

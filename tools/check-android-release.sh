@@ -5,8 +5,8 @@ tag=${1:?Specify the Android release tag}
 apk=${2:-}
 version=$(sed -n 's/^parallaxVersionName=//p' android/gradle.properties)
 code=$(sed -n 's/^parallaxVersionCode=//p' android/gradle.properties)
-if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[1-9][0-9]*$ || $tag != "android-v$version" || ! $code =~ ^[1-9][0-9]*$ ]]; then
-  echo "Expected an alpha tag matching android/gradle.properties and a positive version code." >&2
+if [[ ! $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-alpha\.[1-9][0-9]*)?$ || $tag != "android-v$version" || ! $code =~ ^[1-9][0-9]*$ ]]; then
+  echo "Expected a stable or alpha tag matching android/gradle.properties and a positive version code." >&2
   exit 1
 fi
 test -s "docs/releases/$version.md"
