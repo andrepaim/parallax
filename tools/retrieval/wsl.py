@@ -174,7 +174,7 @@ The rules cannot establish independent reporting. Unfilled slots stay empty.</p>
         name = report["trial"]
         index = {r["id"]: r for r in report["rows"]}
         parts.append(f'<h2>{report["topic"].title()} · {escape(name)}</h2>')
-        parts.append("<table><tr><th>First 10</th><th>Shown</th><th>Read</th><th>Matches</th><th>Events</th><th>Records</th></tr>")
+        parts.append("<table><tr><th>First 10</th><th>Shown</th><th>Read</th><th>Matches</th><th>Events</th><th>Verified</th></tr>")
         names = {"A": "Codex" if name == "codex" else "ChatGPT", "B": "TinyFish",
                  "D": "Alternating", "D readable": "Readable from first 20"}
         for lane, score in report["scores"]["10"].items():
@@ -204,7 +204,7 @@ The rules cannot establish independent reporting. Unfilled slots stay empty.</p>
     return "\n".join(parts) + "</html>"
 
 
-def rank(directory, trials, cache):
+def rank(directory, trials, cache, keep=False):
     if not trials:
         raise ValueError("Supply --live or --saved")
     directory.mkdir(mode=0o700, exist_ok=True)
@@ -213,7 +213,9 @@ def rank(directory, trials, cache):
         raise ValueError("Use an owner-only output directory")
     reports = []
     with TemporaryDirectory(dir=directory) as tmp:
-        folder = cache or Path(tmp)
+        folder = cache or (directory / "articles" if keep else Path(tmp))
+        if keep and folder.exists():
+            raise ValueError("Refusing to reuse an existing cache")
         if not cache:
             fetch_articles(folder, trials)
         articles = {}
@@ -243,14 +245,16 @@ def main():
     replay.add_argument("directory", type=Path)
     replay.add_argument("--live", type=Path)
     replay.add_argument("--saved", type=Path, nargs="+", default=[])
-    replay.add_argument("--offline-cache", type=Path, help="Require existing reader and document outcomes")
+    modes = replay.add_mutually_exclusive_group()
+    modes.add_argument("--keep-cache", action="store_true", help="Retain private article bodies for review")
+    modes.add_argument("--offline-cache", type=Path, help="Require existing reader and document outcomes")
     args = parser.parse_args()
     os.umask(0o077)
     if args.action == "capture":
         capture(args.directory, args.codex, args.key_file)
     else:
         trials = list(local_trial(args.live)) if args.live else []
-        rank(args.directory, trials + list(saved_trials(args.saved)), args.offline_cache)
+        rank(args.directory, trials + list(saved_trials(args.saved)), args.offline_cache, args.keep_cache)
 
 
 if __name__ == "__main__":

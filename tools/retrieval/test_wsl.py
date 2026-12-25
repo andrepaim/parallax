@@ -70,8 +70,10 @@ class DesktopTest(unittest.TestCase):
         url = bcb.BANK + "/detalhenoticia/21352/nota"
         rows = wsl.candidates([[None, url]], [])
         result = curate.rank(wsl.CASES["copom"], rows, {uid(url): dict(id=uid(url), url=url, status="pdf")},
-                             [dict(record=bcb.MEETING, ids=[uid(url)])])
-        self.assertEqual(result["scores"]["5"]["D"]["records"], [bcb.MEETING])
+                             [dict(record=bcb.MEETING, status="unverified", ids=[uid(url)])])
+        self.assertEqual(result["scores"]["5"]["D"]["discovered"], [bcb.MEETING])
+        self.assertEqual(result["scores"]["5"]["D"]["records"], [])
+        self.assertEqual(curate.event("pix", DAY, "forum pix", "x "*130 + "29a reuniao do forum pix"), "Nov 26")
         self.assertEqual(result["ranked"], [])
         self.assertEqual(rows[1]["D"], 2)
         for form in ["nº", "n.º", "n°"]:

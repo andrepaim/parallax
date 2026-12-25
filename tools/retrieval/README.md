@@ -66,6 +66,6 @@ python3 wsl.py capture "$trial/live" --codex "$HOME/codex.json" --run-free
 python3 wsl.py rank "$trial" --live "$trial/live"
 ```
 
-To replay exports use `--saved /private/parallax-lab-*.json` with or without `--live`. Rank shares one JVM read per canonical URL across trials, keeps each list separate and removes temporary bodies on exit. For an existing complete reader and BCB cache use `--offline-cache /private/articles`. Review `index.html` locally. The private `report.json` retains the URLs, ranks, title, screening decisions and record verification outcomes. Delete private outputs after review.
+To replay exports use `--saved /private/parallax-lab-*.json` with or without `--live`. Rank shares one JVM read per canonical URL across trials, keeps each list separate and removes temporary bodies on exit. Add `--keep-cache` to retain the private articles directory for temporary review. For an existing complete reader and BCB cache use `--offline-cache /private/articles`. Review `index.html` locally. The private `report.json` retains the URLs, ranks, title, screening decisions and record verification outcomes. Delete private outputs after review.
 
 This is a [calibration exercise](../../docs/plans/wsl-retrieval.md). Manually selected Codex results and event-specific rules cannot qualify a provider for other topics.

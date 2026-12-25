@@ -45,11 +45,13 @@ def event(case, day, title, body):
                               title)):
             return "Dec 9"
     elif case == "pix" and re.search(r"\bpix\b", lead):
-        forum = re.search(r".{0,100}\bforum pix\b.{0,100}", title + " " + body)
-        if (day >= "2026-11-26" and forum
-                and (re.search(r"\b(29a? (reuniao|plenaria)|26 (de novembro|11))\b", forum[0])
-                     or (day <= "2026-11-27" and re.search(r"\b26\b", forum[0])))):
-            return "Nov 26"
+        text = title + " " + body
+        if day >= "2026-11-26":
+            for forum in re.finditer(r"\bforum pix\b", text):
+                around = text[max(0, forum.start()-100):forum.end()+100]
+                if (re.search(r"\b(29a? (reuniao|plenaria)|26 (de novembro|11))\b", around)
+                        or (day <= "2026-11-27" and re.search(r"\b26\b", around))):
+                    return "Nov 26"
         if day >= "2026-09-18" and re.search(
                 r"\b(resolucao (bcb )?(n ?o? )?587|contas? salario|cobranca hibrida|"
                 r"marcacao de fraude|excluidas do sistema pix)\b", lead):
@@ -94,6 +96,7 @@ def preference(row):
 
 
 def rank(topic, rows, articles, documents):
+    verified = {doc["record"] for doc in documents if doc["status"] == "verified"}
     records = {key: doc["record"] for doc in documents for key in doc["ids"]}
     for row in rows:
         key = row["id"]
@@ -145,7 +148,8 @@ def rank(topic, rows, articles, documents):
         items = [index[k] for k in keys]
         matched = [r for r in items if r["event"]]
         return dict(shown=len(keys), readable=sum(r["status"] == "readable" for r in items),
-                    records=sorted({r["record"] for r in items if "record" in r}),
+                    discovered=sorted({r["record"] for r in items if "record" in r}),
+                    records=sorted({r["record"] for r in items if r.get("record") in verified}),
                     stories=len({r.get("duplicate_of", r["id"]) for r in matched}),
                     events=sorted({r["event"] for r in matched}))
 
