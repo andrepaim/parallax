@@ -89,3 +89,7 @@ Check that declining grouping sends nothing. Cancel while grouping, then disconn
 ## Followed topics preview
 
 Save a topic, reopen offline, check its dates and links, pause and resume it. Review a refresh with a rolling date window. Decline and confirm nothing runs. Save an unchanged check, a changed article and a partial result. A missing article stays in the list. Delete the topic and verify separately saved stories remain.
+
+## Today preview
+
+Save two topics that share one dated report. Open Today while offline. Check that the shared URL appears once and both topics are listed in its explanation. Mark it read, toggle unread filtering, and check that a newly observed edit becomes unread. Mute and unmute a topic. Share an article into Today and verify that the link field opens.

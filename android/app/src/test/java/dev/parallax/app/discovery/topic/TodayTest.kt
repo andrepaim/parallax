@@ -1,0 +1,32 @@
+package dev.parallax.app.discovery.topic
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class TodayTest {
+    private val link = TopicItem("https://example.org/a", "News", "example.org", "2025-01-01",
+        "first", "New report", 1, 3)
+    private val edit = link.copy(url = "https://example.org/b", change = "Text changed", changed = 2)
+    private val check = TopicCheck(3, 2, 1, 1, false, "2025-01-01", "2025-01-01")
+    private val topic = FollowedTopic("a", "Transport", "en", "US", 1, 1, listOf(link, edit), listOf(check))
+
+    @Test fun localFeedHidesPausedAndMutedAndExplainsSharedLinks() {
+        val other = topic.copy(id = "b", checks = listOf(check.copy(partial = true)))
+        val items = today(listOf(topic, other, topic.copy(paused = true), topic.copy(muted = true)))
+        assertEquals(2, items.size)
+        assertEquals(2, items.first().topics.size)
+        assertTrue(items.first().partial)
+        assertEquals(edit, items.first().report)
+        assertEquals(link, today(listOf(topic), chronological = true).first().report)
+    }
+
+    @Test fun markReadOnlyAffectsTheInspectedText() {
+        val latest = edit.copy(changed = 5, fingerprint = "second")
+        val rows = listOf(topic, topic.copy(id = "b", items = listOf(latest)))
+        val old = rows.markRead(edit, true)
+        assertTrue(today(old).first().unread)
+        val updated = old.markRead(latest, true)
+        assertFalse(today(updated).last().unread)
+        assertTrue(today(updated.markRead(latest, false)).first().unread)
+    }
+}

@@ -339,6 +339,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             is Action.PauseTopic -> editTopics({ rows -> rows.map {
                 if (it.id == action.id) it.copy(paused = action.paused) else it
             } })
+            is Action.MarkTopicRead -> editTopics({ rows -> rows.markRead(action.item, action.read) })
+            is Action.MuteTopic -> editTopics({ rows -> rows.map {
+                if (it.id == action.id) it.copy(muted = action.muted) else it
+            } })
             is Action.RemoveTopic -> editTopics({ rows -> rows.filterNot { it.id == action.id } })
             is Action.SearchTopic -> if (story == null) topics.start(action)
             Action.CancelTopic -> topics.cancel()

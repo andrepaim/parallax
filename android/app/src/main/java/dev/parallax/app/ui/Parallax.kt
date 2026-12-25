@@ -47,6 +47,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
     ParallaxTheme(settings = state.settings) {
         val p = LocalPalette.current
         var section by rememberSaveable { mutableStateOf(Section.HOME) }
+        var today by rememberSaveable { mutableStateOf(false) }
         var following by rememberSaveable { mutableStateOf(false) }
         var account by rememberSaveable { mutableStateOf(false) }
         val openAccount = { account = true }
@@ -57,6 +58,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
             if (state.url.isNotEmpty() && state.story == null) {
                 section = Section.HOME
                 following = false
+                today = false
             }
         }
         val previous = rememberSaveableStateHolder()
@@ -83,6 +85,9 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                         state.explore != null -> pages.SaveableStateProvider("topics") {
                             ExplorePage(state, state.explore, act, openAccount)
                         }
+                        today -> pages.SaveableStateProvider("today") {
+                            TodayPage(state, act) { today = false }
+                        }
                         following -> pages.SaveableStateProvider("following") {
                             FollowingPage(state, act) { following = false }
                         }
@@ -94,7 +99,7 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                         // Not kept: skipping analysis applies to one link, so leaving Home clears that choice.
                         else -> Column(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(1f)) {
-                                Home(state, act, openAccount, openSettings) { following = true }
+                                Home(state, act, openAccount, openSettings, { today = true }) { following = true }
                             }
                             SectionBar(section) { section = it }
                         }
@@ -157,7 +162,7 @@ private fun HomeBar(state: State, openAccount: () -> Unit, openSettings: () -> U
 
 @Composable
 private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, openSettings: () -> Unit,
-    checkFollowing: () -> Unit) {
+    openToday: () -> Unit, checkFollowing: () -> Unit) {
     var paste by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = state.progress.isNotBlank()
@@ -192,6 +197,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 Rule()
                 ActionRow("Explore a topic", { focus.clearFocus(); act(Action.ExploreTopics) },
                     "Preview · Search public reporting with ChatGPT")
+                if (state.follows.isNotEmpty()) ActionRow("Today", openToday, "Changes in your followed topics")
             }
             val pending = state.analysis.filterValues { it.active }
             pending.entries.firstOrNull()?.let { (url, status) ->
