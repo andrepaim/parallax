@@ -1,8 +1,8 @@
 # RFC · Follow a topic, investigate an event
 
-**Status** — Draft for discussion\
+**Status** — Draft • Monid trial complete, paired ChatGPT comparison pending\
 **Baseline** — [Parallax 1.2 for Android](../releases/1.2.0.md)\
-**Decision requested** — Should Parallax run a short retrieval test outside the app, and build an on-demand topic pilot only if the results are good enough?
+**Decision requested** — Should we carry TinyFish forward into a matched test with ChatGPT and keep the Android pilot conditional on the ten-topic results?
 
 ## 1. Proposal
 
@@ -11,6 +11,8 @@ Let a reader start with a question, a topic or a regional trend. Search public r
 The unit of reading is an **event**. A topic can contain many events. One event can appear under several topics. A claim can have many citations that trace back to a single interview. The interface should make those distinctions visible.
 
 Work in English and Brazilian Portuguese, with priority on Brazilian coverage. Before adding any app interface, test whether topic searches return distinct events that Parallax can read. Compare ChatGPT web search, Monid news and a combined ChatGPT + Monid search on the same topics. Measure separately what social search adds. Put the simplest configuration that meets the criteria behind a replaceable search interface and reuse the current comparison tools on an article the reader selects. Evaluate the quality of the resulting investigations before investing in background monitoring or a new home screen.
+
+**[Two-topic trial](#monid-trial-results)** — Monid’s free TinyFish news search returned direct publisher links. Parallax could read 15 of 20 distinct results across Copom and Pix. Use TinyFish for the next Monid news test. The trial leaves the choice between ChatGPT, Monid and a combined search open.
 
 ### What success looks like
 
@@ -98,12 +100,18 @@ Order Today by requested corrections first, then material updates to followed ev
 ### Group copies before counting support
 
 1. Coalesce matching platform IDs and canonical URLs. Preserve meaningful query parameters. A changed body at the same URL creates a new version.
-2. Detect substantial text overlap, credited wire stories, quoted posts and repeated links. Track a common origin even when publishers or languages differ. Retain each publisher's attribution.
+2. Before AI analysis, collapse identical social text across different IDs into one lead. Keep each permalink and timestamp where permitted. Preserve added commentary or corrections as distinct contributions. Detect substantial text overlap, credited wire stories, quoted posts and repeated links. Track a common origin even when publishers or languages differ. Retain each publisher's attribution.
 3. Compare people and organizations, action, object, place and event time. A shared name or topic alone is insufficient. A proposal, a vote and a launch can be related without being interchangeable.
 4. Require agreement on the central occurrence before merging. Use named entities and time windows to shortlist candidates. Where permitted, ask the model to select matching passage IDs and explain uncertainty. Reject missing references. Avoid merging two unrelated events through a single roundup article.
 5. Allow the reader to split a group or attach a missing report. Preserve the choice through refreshes and offer undo. Record why the grouping changed.
 
 Independence is claim-specific. Two outlets may quote the same resolution yet conduct separate interviews about cost. Count their evidence for the vote once. Keep the interviews separate where the passages support that distinction. If origin is uncertain, say so.
+
+### Check dates and official records separately
+
+Keep publication or upload time, event date, effective date and retrieval time in separate fields. Record the source passage and precision for each known date. Check the publication window locally when a provider only supports rolling dates. Then check when the reported action occurred. A recent upload can describe an old meeting. A proposal can have several planned start dates. Label forecasts, decisions and implementation separately. Keep uncertain dates visible and out of time-sensitive counts until resolved.
+
+Give original records a separate place beside the ranked reports. Use the issuer, meeting or instrument number and date to look up the relevant document within the approved request budget. Check the actual text, including scope, exceptions and effective dates. Show the official link and access status even if the reader cannot extract it. Keep follow-up retrieval costs and results separate from the original news ranking.
 
 ### Evidence policy
 
@@ -146,14 +154,15 @@ Use additive storage changes. Leave 1.2 story records, highlights, article follo
 
 ## 6. Providers, quotas and failure handling
 
-Two sources are candidates for discovery. The ChatGPT web search already in Parallax needs no new account, credential or vendor, so Monid has to improve on it to justify the added work. The following is a documentation review of Monid. No authenticated calls, commercial agreement or measured coverage are assumed. Confirm the live catalog, schemas, terms and costs before enabling a route.
+Two sources are candidates for discovery. The ChatGPT web search already in Parallax needs no new account, credential or vendor, so Monid has to improve on it to justify the added work. The [trial](#monid-trial-results) exercised three authenticated Monid search routes outside the app. Confirm the live catalog, schemas, permitted uses and costs again before enabling any route in Android.
 
 | Need | Candidate | What to validate |
 | --- | --- | --- |
 | News, existing route | [ChatGPT web search](../../android/app/src/main/java/dev/parallax/app/account/SubscriptionProvider.kt), used today to find coverage of one article. | Whether it can cover a topic with several events. The [discovery study](../../README.md#coverage-and-limitations) measured single-article searches, with a median of 34.2 seconds. Check recency, repeatability and allowance use. |
-| Public discussions and video | [Monid Free Social API](https://monid.ai/lp/free-social-api) lists Reddit, TikTok and YouTube search, comments and selected transcripts. | Test Reddit and YouTube with structured results and permitted transcripts. Check recency, pagination, stable IDs, language and location filters. Defer TikTok. |
-| X posts | [Monid's X search guide](https://monid.ai/blog/guides/twitter-advanced-search) documents `/free/x/search` with up to 20 results. The linked social landing page omits X, and other Monid pages describe X search as paid per call. | Keep X out of the test and the pilot until the route and its price are confirmed in an actual workspace. Then check ordering and completeness. Keep paste-a-link support independent. |
-| News, new route | [Monid News catalog](https://monid.ai/tools/news) lists Google News search by topic, language and country. | Check first whether results contain publisher addresses. Google News links often lead to an intermediate page without an HTTP redirect, and [PublicWeb](../../android/app/src/main/java/dev/parallax/app/discovery/PublicWeb.kt) follows only HTTP redirects. If publisher addresses are unavailable, this route cannot supply Compare. Measure readable coverage and duplication separately from result count. |
+| News, tested candidate | Monid provider `tinyfish`, endpoint `/free/search` with `domain_type=news`. | Check readable publisher links, date accuracy, duplicate origins and the value of a second page under an equal call budget. |
+| Public discussions and video | [Monid Free Social API](https://monid.ai/lp/free-social-api) lists Reddit, TikTok and YouTube search, comments and selected transcripts. | The trial used `sft` routes `/free/reddit/search` and `/free/youtube/search`. Check dates and repeated posts locally. Test permitted transcripts, pagination and locale coverage separately. Defer TikTok. |
+| X posts | [Monid's X search guide](https://monid.ai/blog/guides/twitter-advanced-search) documents `/free/x/search` with up to 20 results. The linked social landing page omits X, and other Monid pages describe X search as paid per call. | The live catalog listed the free route. Verify its contract, price, limits and results before including X in any pilot. Then check ordering and completeness. Keep paste-a-link support independent. |
+| News, untested paid alternative | [Monid News catalog](https://monid.ai/tools/news) lists Google News search by topic, language and country. | Check first whether results contain publisher addresses. Google News links often lead to an intermediate page without an HTTP redirect, and [PublicWeb](../../android/app/src/main/java/dev/parallax/app/discovery/PublicWeb.kt) follows only HTTP redirects. If publisher addresses are unavailable, this route cannot supply Compare. Measure readable coverage and duplication separately from result count. |
 | Regional interest | [Google Trends regional feeds](https://support.google.com/trends/answer/3076011?hl=en) | Confirm access and reuse terms. Label this as search interest and keep it distinct from social activity. |
 | Original records | Existing [document discovery](../../android/app/src/main/java/dev/parallax/app/DocumentDiscovery.kt) and reader-supplied links | Verify the issuer, scope and supporting passage. Unreadable records remain leads. |
 
@@ -161,9 +170,35 @@ Each adapter should expose supported operations, filters, current availability, 
 
 Use a fixed list of reviewed endpoints and validate responses against their expected schemas. A provider change should require only a new adapter and its contract tests. Keep discovery, retrieval, AI analysis and storage independent enough to turn each off.
 
+### TinyFish request through Monid
+
+Use Monid’s [inspect API](https://docs.monid.ai/api/inspect.html) to check the provider, endpoint, input schema, quota and price. Send the following body to [`POST https://api.monid.ai/v1/run`](https://docs.monid.ai/api/run.html) for the Copom search. The endpoint field selects a tool inside Monid. Authentication belongs to the HTTP client.
+
+```json
+{
+  "provider": "tinyfish",
+  "endpoint": "/free/search",
+  "input": {
+    "queryParams": {
+      "query": "Copom decisão Selic 9 dezembro 2026",
+      "domain_type": "news",
+      "location": "BR",
+      "language": "pt",
+      "after_date": "2026-12-08",
+      "before_date": "2026-12-25",
+      "page": 0
+    }
+  }
+}
+```
+
+For Pix, substitute `Pix novas regras Banco Central segurança 2026` and set `after_date` to `2026-08-31`. Use the same phrases for social search in `input.body.query` with `limit=10`. Check completion, provider status and reported cost before reading TinyFish’s `output.results`. Surface failures and partial responses explicitly. Keep the returned position, URL, publisher, title and date where available. Validate each URL through the reader. Never treat the snippet as a verified passage.
+
 ### Example budget
 
-The [social offer](https://monid.ai/lp/free-social-api) advertises 50 calls per hour and 200 per day across free social tools, with a wider limit of 300 free calls per day. Treat these as shared workspace limits and check current rules. The [news listing](https://monid.ai/tools/news) quotes $0.00015 per call for one Google News route. Other routes can have different billing units.
+The trial catalog quoted $0 per call for TinyFish `/free/search` with 30 calls per minute and 500 per hour per workspace. Track these windows separately from social quotas. Stop if free access expires, pricing is uncertain or the quota runs out. Never fall back automatically to `/search` or a paid news tool.
+
+The [social offer](https://monid.ai/lp/free-social-api) advertises 50 calls per hour and 200 per day across free social tools, with a wider limit of 300 free calls per day. Treat these as shared workspace limits and check current rules. The [news listing](https://monid.ai/tools/news) quotes $0.00015 per call for Litescrape’s Google News route. Other routes can have different billing units.
 
 | Illustrative workload | Calculation | Result |
 | --- | --- | --- |
@@ -171,13 +206,14 @@ The [social offer](https://monid.ai/lp/free-social-api) advertises 50 calls per 
 | One synchronized check | 5 topics × 4 networks × 2 pages | 40 calls in the hour |
 | Remaining free social capacity under these assumptions | 200 − 160 daily and 50 − 40 during a check hour | 40 daily, 10 in that hour |
 | News discovery | 5 topics × 4 checks/day × 2 pages | 40 calls/day |
-| News search over 30 days | 40 × 30 × $0.00015 | $0.18 |
+| TinyFish at the observed free rate | 40 × 30 × $0 | $0 within quota |
+| Paid Google News alternative over 30 days | 40 × 30 × $0.00015 | $0.18 |
 
 This example excludes AI requests, transcripts, comments, additional language queries, retries, other workspace activity and hosting. One extra query per network per topic per check would add 80 calls a day even at one page each. It would exceed the illustrated free social allowance.
 
 Searching in both English and Portuguese doubles the social workload to 320 calls a day and 80 in a synchronized check. Both figures exceed the advertised free limits. Bilingual monitoring would need fewer checks, networks or pages.
 
-Default the paid limit to zero. Show the maximum calls by provider and estimated charges before starting. Track ChatGPT requests separately from Monid charges. Reserve the upper bound before each call in a shared local ledger, reconcile reported usage and conservatively count uncertain outcomes. Enforce daily and hourly limits across app tasks. Other clients may spend the same workspace balance. Provider-enforced limits take precedence. Stop paid work if the rate or remaining budget cannot be determined.
+Default the paid limit to zero. Show the maximum calls by provider and estimated charges before starting. Track ChatGPT requests separately from Monid charges. Reserve the upper bound before each call in a shared local ledger, reconcile reported usage and conservatively count uncertain outcomes. Enforce applicable per-minute, hourly and daily limits across app tasks. Other clients may spend the same workspace balance. Provider-enforced limits take precedence. Stop paid work if the rate or remaining budget cannot be determined.
 
 ### Execution and recovery
 
@@ -225,7 +261,46 @@ Use ten topics. A **focused** topic asks about one event. A **broad** topic shou
 | Dengue vaccination in Brazil | Broad | State and national figures, or different weeks, treated as contradictions. |
 | Amazon deforestation figures | Broad | Different monitoring systems or periods treated as the same measurement. |
 
-#### Start with a two-topic trial
+#### Monid trial results
+
+**25 December 2026, 20:55–20:57 UTC.** Three rounds × two topics × three routes produced **18 successful searches at a reported total of $0**. Each call returned ten items. No paid route ran. Timings below are median API times across three calls per topic and route. They exclude catalog inspection, article fetching, extraction and review.
+
+**News.** The harness fetched each distinct URL once and ran Parallax 1.2’s compiled Kotlin article extractor on the JVM. Readability was reused across rounds. The counts below held in every round. A tracked event means a readable article described the occurrence. Its eligibility for Compare still depends on source independence.
+
+| Topic | Readable at 5 / 10 / 20 | Links about tracked events at 10 | Tracked events at 5 / 10 / 20 | Median API time |
+| --- | --- | --- | --- | --- |
+| Copom decision, 9–24 December | 4 / 6 / 6 | 5 | 1 / 1 / 1 | 2.90 s |
+| Pix rules, 1 September–24 December | 5 / 9 / 9 | 8 | 3 / 3 / 3 | 2.08 s |
+
+Only page zero was requested. Positions 11–20 were empty. Of 20 distinct URLs, four failed extraction and one was restricted.
+
+- **Copom.** The central bank index at rank 1 required JavaScript. Rank 2 reported the 9 December decision to hold Selic at 13.75%. Rank 10 was a readable forecast published before the vote. Several publishers relied on the same reporting or announcement.
+- **Pix.** Rank 1 covered the 18 September regulatory package and rank 3 covered the 3 September receipt and dispute changes. Rank 4 described the 2027 proposals presented at the November forum. Requiring an explicit forum reference moves the first match to rank 8 and reduces coverage at five to two events. Fix that definition before the next run. Rank 7 covered a separate December measure whose scope was narrower in the body than in the headline. It earned no credit toward the three tracked events.
+- **Original records.** Neither topic yielded a readable primary record in the news results. Separate checks in the earlier diagnostic reached the [meeting 283 statement](https://www.bcb.gov.br/api/servico/sitebcb/copom/comunicados_detalhes?nro_reuniao=283) through the bank’s JSON API and the [Pix forum slides](https://www.bcb.gov.br/content/estabilidadefinanceira/pix/Forum_Pix_Plenaria/20261126-Forum_Pix.pdf) through PDF extraction. These checks earned no news credit. Test both paths separately and verify the underlying Pix instruments.
+
+**Social.** Both routes requested ten results. Reddit used `sort=relevance` with `postedWithin=this-month` for Copom and `postedWithin=this-year` for Pix. YouTube used relevance. The counts use the UTC publication day within the windows above. They measure date fit only.
+
+| Network | Copom in window at 5 / 10 | Pix in window at 5 / 10 | Median API time, Copom / Pix |
+| --- | --- | --- | --- |
+| Reddit | 4 / 8 | 5 / 7 | 6.20 s / 2.84 s |
+| YouTube | 4 / 8 | 2 / 6 | 3.72 s / 4.25 s |
+
+Eleven of 40 distinct social IDs fell outside the windows. Three of the first five Pix Reddit posts had identical text. A 9 December video discussed the November Copom meeting. A Reddit question about a rumored Pix threshold illustrates a lead to investigate. Screening covered metadata, text and descriptions. Transcripts and linked claims remain unverified. Keep social leads in Explore and require evidence of incremental value before including either network in the pilot.
+
+**Repeatability.** All three rounds returned identical rankings by canonical news URL and native social ID. Pairwise Jaccard scores were 1.0 for rounds 1–2, 1–3 and 2–3 at every measured cutoff, including the tracked news event sets. Cache state was unknown. Repeat at longer intervals to check freshness.
+
+**Offline merge diagnostic.** The Parallax ChatGPT gateway had no authenticated session. Configurations A and D below remain untested. A separate Google News RSS check yielded zero readable articles from 33 distinct intermediary URLs. The paid Monid Google News route remains untested. An earlier web search used longer queries more than five hours before Monid. Replaying those lists in alternating order illustrates displacement only. It cannot establish which provider performs better.
+
+| First ten results, every round | Earlier web search | TinyFish news | Offline merge |
+| --- | --- | --- | --- |
+| Copom readable links / tracked events | 3 / 1 | 6 / 1 | 6 / 1 |
+| Pix readable links / tracked events | 2 / 2 | 9 / 3 | 6 / 3 |
+
+The merge started with web for Copom and TinyFish for Pix. It brought the 3 September event into the first ten Pix results compared with web alone. It added no tracked event over TinyFish at any cutoff. At 20 all lists covered the same tracked events. The Copom statement lead stayed first. Pix reference links moved from ranks 3, 4, 5 and 9 to 6, 8, 10 and 18. The forum slides fell off the first page. No readable primary record was gained or lost, leaving the safeguard untested.
+
+**Next experiment.** Keep the raw ranking for scoring. Independently replay a version that promotes readable, distinct reports and shows critical documents separately. Account for extra fetches and include a known readable official record to test displacement. Run the matched ChatGPT and TinyFish protocol below with a connected Parallax session, a common query and equal budgets. Have a second reviewer check reporting origins. These two topics contribute no formal passes toward selection.
+
+#### Complete the paired two-topic trial
 
 Run one focused and one broad topic end to end before the full test. Use the trial to settle query wording, the number of calls and the review procedure, and to measure how long a review takes. Its results do not count toward any threshold. If a trial topic stays in the list of ten, collect it again.
 
@@ -242,7 +317,7 @@ Freeze the topic, region, lookback window, event definitions and primary query l
 | Configuration | Input to review | Question |
 | --- | --- | --- |
 | A · ChatGPT web search | Use the existing gateway with a topic query. Keep distinct cited URLs in first-citation order. | How much can Parallax discover with the reader's existing connection? |
-| B · Monid news | Use the selected news endpoint in provider order after checking terms and publisher URLs. | Which events and original reports does a dedicated news search find? |
+| B · Monid news | Use TinyFish news in provider order after rechecking terms, free pricing and publisher URLs. | Which events and original reports does a dedicated news search find? |
 | C · Monid social | Review Reddit and YouTube separately using the structured data described below. | Which checkable leads are missing from the news results? |
 | D · ChatGPT + Monid news | Merge the same A and B results offline. Keep the provider and original position of each hit. | Does combining providers improve the first page enough to justify both searches? |
 
@@ -347,7 +422,7 @@ The sequence below is a planning proposal. This document requests a decision on 
 
 | Candidate milestone | Deliverable | Condition for proceeding |
 | --- | --- | --- |
-| Before 1.3 | Two-topic trial, then the retrieval test, with no app changes | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
+| Before 1.3 | Complete the paired trial, then run the ten-topic test outside the app | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
 | 1.3 | Explore pilot and comparison handoff | A news configuration passes the retrieval and selection rules. For Monid, confirm route access, permitted uses, on-device sign-in and budget controls. |
 | 1.4–1.5 | Multi-source event pages, claim citations and origin groups | Pilot meets its acceptance criteria. Compare retains and groups dependent reports. Grounding and independence tests pass before presenting synthesized claims. |
 | 1.6–1.7 | Followed topics, incremental checks and Today | Demonstrate bounded refresh costs, reliable cancellation and useful changes between runs. |
