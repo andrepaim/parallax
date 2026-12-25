@@ -1,4 +1,5 @@
 """Read only the frozen trial's Banco Central targets, when actually discovered."""
+from http.client import HTTPException
 from html.parser import HTMLParser
 import json
 from pathlib import Path
@@ -61,7 +62,7 @@ def verify(name, data):
         if not data.startswith(b"%PDF-"):
             raise ValueError("Unexpected PDF format")
         result = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve())],
-                                input=data, capture_output=True, check=True, timeout=18)
+                                input=data, capture_output=True, check=True, timeout=18, env={})
         text = result.stdout.decode()
         if "Fórum Pix" not in text or "26 de novembro de 2026" not in text:
             raise ValueError("Unexpected forum")
@@ -97,7 +98,7 @@ def fetch(name):
         if len(data) > limit:
             raise ValueError("Too large")
         info.update(characters=verify(name, data), status="verified")
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, HTTPException, subprocess.SubprocessError) as exc:
         info.update(status="unverified", error=type(exc).__name__)
     return dict(info, seconds=round(time.monotonic()-start, 3))
 
@@ -106,7 +107,7 @@ def documents(case, rows, cache, offline=False):
     from collect import save
     result = []
     for name in TARGETS[case]:
-        found = [r for r in rows if identify(r["url"]) == name]
+        found = [r for r in rows if r["url"] and identify(r["url"]) == name]
         if not found:
             result.append(dict(record=name, status="absent", ids=[]))
             continue

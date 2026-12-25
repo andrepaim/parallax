@@ -57,8 +57,26 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(len(rows[0]["positions"]), 4)
         self.assertEqual(rows[0]["B"], 1)
         for invalid in ("http://example.org", "https://name@example.org", URL+"?token=secret"):
-            with self.assertRaises(ValueError):
-                wsl.candidates([[invalid]], [])
+            rejected, safe = wsl.candidates([[invalid, URL]], [])
+            self.assertIsNone(rejected["url"])
+            self.assertEqual(safe["A"], 2)
+            self.assertFalse(wsl.valid_url(invalid))
+
+    def test_record_failure_and_rank(self):
+        from http.client import IncompleteRead
+        with patch("urllib.request.build_opener") as opener:
+            opener.return_value.open.side_effect = IncompleteRead(b"")
+            self.assertEqual(bcb.fetch(bcb.MEETING)["status"], "unverified")
+        url = bcb.BANK + "/detalhenoticia/21352/nota"
+        rows = wsl.candidates([[None, url]], [])
+        result = curate.rank(wsl.CASES["copom"], rows, {uid(url): dict(id=uid(url), url=url, status="pdf")},
+                             [dict(record=bcb.MEETING, ids=[uid(url)])])
+        self.assertEqual(result["scores"]["5"]["D"]["records"], [bcb.MEETING])
+        self.assertEqual(result["ranked"], [])
+        self.assertEqual(rows[1]["D"], 2)
+        for form in ["nº", "n.º", "n°"]:
+            title = curate.normalize(f"Pix Resolução BCB {form} 587")
+            self.assertEqual(curate.event("pix", DAY, title, ""), "Sep 18")
 
     def test_events_and_copies(self):
         titles = ["Pix contas-salário", "Pix Resolução BCB 587", "Pix Fórum Pix em 26 de novembro",

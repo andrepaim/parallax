@@ -36,6 +36,13 @@ def read_key(path):
 
 
 def valid_url(url):
+    try:
+        return isinstance(url, str) and bool(valid_https(url))
+    except ValueError:
+        return False
+
+
+def valid_https(url):
     u = urlsplit(url)
     private = {"key", "token", "api_key", "auth", "password", "signature", "access_token"}
     return (len(url) <= 4096 and u.scheme == "https" and u.hostname and u.username is None
@@ -78,8 +85,12 @@ def capture(directory, codex, key_file):
                 start = time.monotonic()
                 result = collect.parse("news", collect.post(
                     "run", collect.request(topic, "news", n), api_key=key))
-                if result["status"] != "ok" or not all(valid_url(x["url"]) for x in result["items"]):
+                if result["status"] != "ok":
                     raise ValueError("Invalid news response")
+                for item in result["items"]:
+                    if not valid_url(item["url"]):
+                        item.clear()
+                        item.update(url=None, rejected=True)
                 entry.update(result, seconds=round(time.monotonic()-start, 3))
                 collect.save(path, entry)
                 print(case, n, len(entry["items"]), "links, USD 0", flush=True)
@@ -120,9 +131,11 @@ def candidates(left, right):
         ranks = {}
         for page, urls in enumerate(pages):
             for pos, url in enumerate(urls, 1):
-                if not valid_url(url):
-                    raise ValueError("Unsafe candidate URL")
-                key = uid(url)
+                if valid_url(url):
+                    key = uid(url)
+                else:
+                    # Keep a placeholder in the baseline. Never store or fetch the URL.
+                    key, url = f"rejected-{lane}-{page}-{pos}", None
                 rank = ranks.setdefault(key, len(ranks)+1)
                 if rank <= 20:
                     row = pool.setdefault(key, dict(id=key, url=url, positions=[]))
@@ -133,7 +146,7 @@ def candidates(left, right):
 
 def fetch_articles(folder, trials):
     folder.mkdir(mode=0o700, exist_ok=True)
-    urls = {r["id"]: r["url"] for _, _, a, b in trials for r in candidates(a, b)}
+    urls = {r["id"]: r["url"] for _, _, a, b in trials for r in candidates(a, b) if r["url"]}
     pending = [json.dumps(dict(id=k, url=v)) for k, v in urls.items()
                if not (folder / (k+".json")).exists()]
     print(f"WSL reader: {len(urls)} URLs, {len(pending)} new", flush=True)
@@ -161,13 +174,13 @@ The rules cannot establish independent reporting. Unfilled slots stay empty.</p>
         name = report["trial"]
         index = {r["id"]: r for r in report["rows"]}
         parts.append(f'<h2>{report["topic"].title()} · {escape(name)}</h2>')
-        parts.append("<table><tr><th>First 10</th><th>Shown</th><th>Read</th><th>Matches</th><th>Events</th></tr>")
+        parts.append("<table><tr><th>First 10</th><th>Shown</th><th>Read</th><th>Matches</th><th>Events</th><th>Records</th></tr>")
         names = {"A": "Codex" if name == "codex" else "ChatGPT", "B": "TinyFish",
                  "D": "Alternating", "D readable": "Readable from first 20"}
         for lane, score in report["scores"]["10"].items():
             parts.append(f'<tr><td>{names.get(lane, lane)}</td><td>{score["shown"]}</td>'
                          f'<td>{score["readable"]}</td><td>{score["stories"]}</td>'
-                         f'<td>{len(score["events"])}</td></tr>')
+                         f'<td>{len(score["events"])}</td><td>{len(score["records"])}</td></tr>')
         parts.append("</table><h3>Banco Central · official records</h3><aside>")
         for doc in report["documents"]:
             label = escape(doc["record"])
@@ -185,7 +198,7 @@ The rules cannot establish independent reporting. Unfilled slots stay empty.</p>
         parts.append("</ol><details><summary>Review exclusions</summary><ul>")
         for r in report["rows"]:
             if "rank" not in r and "record" not in r:
-                label = r.get("title") or urlsplit(r["url"]).hostname
+                label = r.get("title") or (urlsplit(r["url"]).hostname if r["url"] else "Rejected URL")
                 parts.append(f'<li>{escape(label)} · {escape(r["reason"])}</li>')
         parts.append("</ul></details>")
     return "\n".join(parts) + "</html>"
@@ -208,7 +221,7 @@ def rank(directory, trials, cache):
             rows = candidates(left, right)
             for row in rows:
                 key = row["id"]
-                if key not in articles:
+                if row["url"] and key not in articles:
                     articles[key] = json.loads((folder / (key+".json")).read_text())
             docs = bcb.documents(case, rows, folder, offline=bool(cache))
             result = curate.rank(CASES[case], rows, articles, docs)

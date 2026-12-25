@@ -51,11 +51,11 @@ def event(case, day, title, body):
                      or (day <= "2026-11-27" and re.search(r"\b26\b", forum[0])))):
             return "Nov 26"
         if day >= "2026-09-18" and re.search(
-                r"\b(resolucao (bcb )?(n[o]? )?587|contas? salario|cobranca hibrida|"
+                r"\b(resolucao (bcb )?(n ?o? )?587|contas? salario|cobranca hibrida|"
                 r"marcacao de fraude|excluidas do sistema pix)\b", lead):
             return "Sep 18"
         if day >= "2026-09-03" and re.search(
-                r"\b((in|instrucao normativa) (bcb )?(n[o]? )?774|anexar documentos|"
+                r"\b((in|instrucao normativa) (bcb )?(n ?o? )?774|anexar documentos|"
                 r"publicidade (em |nos )?comprovantes|comprovantes.{0,90}publicidade)\b", lead):
             return "Sep 3"
     return ""
@@ -97,6 +97,9 @@ def rank(topic, rows, articles, documents):
     records = {key: doc["record"] for doc in documents for key in doc["ids"]}
     for row in rows:
         key = row["id"]
+        if not row["url"]:
+            row.update(status="rejected", reason="rejected", event="")
+            continue
         article = articles[key]
         if article["id"] != key or uid(article["url"]) != key:
             raise ValueError("Reader cache mismatch")
@@ -142,6 +145,7 @@ def rank(topic, rows, articles, documents):
         items = [index[k] for k in keys]
         matched = [r for r in items if r["event"]]
         return dict(shown=len(keys), readable=sum(r["status"] == "readable" for r in items),
+                    records=sorted({r["record"] for r in items if "record" in r}),
                     stories=len({r.get("duplicate_of", r["id"]) for r in matched}),
                     events=sorted({r["event"] for r in matched}))
 

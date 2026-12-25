@@ -6,7 +6,7 @@ Search first, read the union of up to 20 links per provider, group likely copies
 
 ## First ten results
 
-Each count is a dated, readable match under the same event rules, counting overlapping articles once within the cutoff. A is Codex web on the fresh run and Android ChatGPT citations on the saved runs. B is TinyFish. D alternates the two lists. The filter takes up to ten readable links from D's first twenty. Curated considers both full inputs. A short list leaves missing slots empty.
+Each count is a dated, readable match under the same event rules, counting overlapping articles once within the cutoff. A is Codex web on the fresh run and Android ChatGPT citations on the saved runs. B is TinyFish. D alternates the two lists. The filter takes up to ten readable links from D's first twenty. Curated considers both full inputs. A short list leaves missing slots empty. Official links occupy raw slots and earn no news credit even when verified. The private scorecard counts distinct records at each cutoff separately. Curated moves them to a separate section before filling the news slots.
 
 | Run | Topic | A | B | D | Filter | Curated | Verified records |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
