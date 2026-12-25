@@ -197,8 +197,8 @@ Later scheduled checks can use Android WorkManager with unique work per topic an
 ## 7. Trust, consent and data lifecycle
 
 - **Separate permissions.** Preview exactly which queries go to which providers. Confirm AI analysis separately under existing request settings. Neither the new-link automation switch nor a saved topic authorizes recurring searches. Scheduling, paid calls, notifications and background AI each need explicit choices. Imported PDF text continues to require confirmation each time.
-- **Credentials.** For the retrieval test, load the developer's Monid key from the environment and keep it out of source control, logs and results. For the app, prefer a reader-owned connection. [Monid's application guide](https://docs.monid.ai/guide/quickstart-oauth.html) describes native public clients using OAuth authorization code flow with PKCE and no client secret. The guide warns against embedding a client secret in a mobile app. It does not establish a server-only rule for access tokens.
-- **Native sign-in check.** Before including Monid in Android, confirm public-client provisioning and redirect registration with Monid. Verify sign-in, workspace selection, token renewal and disconnect on a device. Never ship a shared key or client secret in the APK. Keep tokens in protected device storage. Pause work and clear account-specific grants on disconnect across all tasks. If native access is unavailable, exclude Monid from the pilot and evaluate a backend separately.
+- **Credentials.** For the retrieval test, load the developer's Monid key from the environment and keep it out of source control, logs and results. For the app, prefer a reader-owned connection. [Monid's application guide](https://docs.monid.ai/guide/quickstart-oauth.html) describes native public clients using OAuth authorization code flow with PKCE and no client secret. The guide warns against embedding a client secret in a mobile app. Search results also quote Monid's documentation as saying that OAuth access tokens must never reach mobile clients and should stay on a server. That rule may come from the separate [OAuth setup page](https://monid.ai/docs/integrations/oauth) and has not been checked on the page itself. The two statements conflict for a native app.
+- **Native sign-in check.** Before including Monid in Android, read both pages and get a written answer from Monid on whether a phone may hold access tokens. Confirm public-client provisioning and redirect registration. Verify sign-in, workspace selection, token renewal and disconnect on a device. Never ship a shared key or client secret in the APK. Keep tokens in protected device storage. Pause work and clear account-specific grants on disconnect across all tasks. If native access is unavailable or tokens must stay on a server, exclude Monid from the pilot and evaluate a backend separately.
 - **Minimize disclosure.** Send only reviewed search phrases, filters and necessary identifiers. Keep private notes, reading history, account tokens and unrelated topics out of provider requests. A topic can reveal sensitive interests. Offer a local-only saved draft and generic lock-screen alerts. Exclude raw queries, post bodies and credentials from diagnostics.
 - **Respect content rights.** [Monid's terms](https://monid.ai/legal/terms) make use and retention dependent on provider terms. Check display, caching, model transfer, export, attribution and deletion separately before enabling each route. Default to permitted links and minimal metadata. Disable even that route if rights are unclear. Enforce expiry on stored excerpts, search indexes, generated copies and exports under app control.
 - **Treat retrieved text as untrusted.** Reuse [PublicWeb](../../android/app/src/main/java/dev/parallax/app/discovery/PublicWeb.kt) for public URLs and redirect checks. Apply response limits. Keep source text separate from instructions. Models may reference supplied IDs only. They cannot trigger arbitrary fetches, purchases, notifications or changes to consent.
@@ -225,6 +225,12 @@ Use ten topics. A **focused** topic asks about one event. A **broad** topic shou
 | Dengue vaccination in Brazil | Broad | State and national figures, or different weeks, treated as contradictions. |
 | Amazon deforestation figures | Broad | Different monitoring systems or periods treated as the same measurement. |
 
+#### Start with a two-topic trial
+
+Run one focused and one broad topic end to end before the full test. Use the trial to settle query wording, the number of calls and the review procedure, and to measure how long a review takes. Its results do not count toward any threshold. If a trial topic stays in the list of ten, collect it again.
+
+The full test can produce up to 400 news links and 200 social items to review, in about 150 score rows. Collect all sources in the same time window, but review social material only after a news configuration proves viable. If the terms do not permit keeping it until then, collect it later and record the gap.
+
 #### Four test configurations
 
 Freeze the topic, region, lookback window, event definitions and primary query language before collecting results. Pair equivalent queries within the same hour, alternate which provider runs first and log any unsupported filters. For bilingual repeats, score each language separately. Only the preselected primary run counts toward the ten-topic decision, so a topic cannot earn two passes.
@@ -237,6 +243,8 @@ Freeze the topic, region, lookback window, event definitions and primary query l
 | D · ChatGPT + Monid news | Merge the same A and B results offline. Keep the provider and original position of each hit. | Does combining providers improve the first page enough to justify both searches? |
 
 [ChatGPT's search response](../../android/app/src/main/java/dev/parallax/app/account/WebAnswer.kt) supplies citations chosen for an answer. Monid news supplies ranked results. Compare what the reader can use at the same result depth. Do not assume the searches examined the same number of pages or treat model prose as evidence.
+
+**Give both news searches the same chance.** Fix an equal number of calls per topic for A and B. Ask ChatGPT for up to 20 links in the query itself. The current gateway limits the answer to 6,000 characters and returns only the links it cites, so A may supply far fewer than 20 even when the search read more. The app already requests the list of pages consulted but uses it only to check links. Record consulted pages that were not cited as a separate diagnostic, outside the score. If the trial shows that citations run out early, revise the query before freezing it.
 
 **Build the combined list.** Take up to 20 distinct candidate URLs from each news search. Alternate one item from A and one from B, switching the starting provider on successive topics. A duplicate uses its turn but adds no slot. Retain both attributions for a shared canonical URL and continue with the remaining list if one ends. Stop at 20 unique candidates. Never promote a link based on its later review. Record overlap and the useful events, sources and primary records gained or displaced relative to each single provider at the same depth.
 
@@ -268,10 +276,10 @@ Assign the first applicable category per event at each cutoff. These categories 
 | --- | --- | --- |
 | Comparable event | Three readable publishers after excluding dependent copies, with at least two distinct reporting origins. | Offer Compare with a choice of reference article. |
 | Emerging event | Two distinct reporting origins with readable reports, below the comparable threshold. | Show both reports and flag limited coverage. |
-| Exclusive investigation | One readable, attributable piece of original reporting. Record the basis for originality. | Surface as single-source reporting. Make no claim of worldwide exclusivity. |
+| Single-source report | One readable, attributable piece of original reporting. Record the basis for originality. | Label as **Single source**. Make no claim that the story is exclusive. |
 | Social lead | A checkable assertion without qualifying reporting. | Keep in Explore for follow-up. Exclude from news coverage totals. |
 
-Leave unmatched items unclassified and record why. A lone unattributed summary does not qualify as an exclusive. Count the first three categories as usable events for discovery. Report comparable events separately so discovery success cannot conceal poor coverage for Compare.
+Leave unmatched items unclassified and record why. A lone unattributed summary does not qualify as a single-source report. Count the first three categories as usable events for discovery. Report comparable events separately so discovery success cannot conceal poor coverage for Compare.
 
 #### Decision rules
 
@@ -279,12 +287,16 @@ Set call, spend and latency ceilings before the first run. Apply the following p
 
 | Decision | Proposed threshold | If it fails |
 | --- | --- | --- |
-| Is a news configuration viable? | Score A, B and D separately. On at least seven of ten topics, find the intended focused event or at least three distinct usable events for a broad topic. On at least four of those passing topics, include a comparable event. Stay within the agreed ceilings. | Exclude that configuration. If none qualify, keep the article-first reader. |
+| Is a news configuration viable? | Score A, B and D separately. On at least seven of ten topics, find the intended focused event or at least three distinct usable events for a broad topic. At least one of those three must be comparable or emerging, so it has two distinct reporting origins. On at least four of those passing topics, include a comparable event. Stay within the agreed ceilings. | Exclude that configuration. If none qualify, keep the article-first reader. |
 | Does Monid news earn a place? | On at least four topics, B adds a relevant readable original report, a distinct reporting origin or a primary record missed by A. Another copy earns no credit. | Use A if viable. Otherwise stop and review the shortfall. |
-| Does combining the two help? | D must qualify and Monid must earn a place. Against the best viable single provider, D adds a usable event or primary record within the top ten on at least four topics without reducing the number of topics with a comparable event at 20. | Use the strongest qualifying single provider. Stop if none qualifies. |
+| Does combining the two help? | D must qualify and Monid must earn a place. For each topic, count the usable events and primary records D gains within the top ten over the best viable single provider, then subtract those it displaces. The net result is positive on at least four topics, and on more topics than it is negative. The number of topics with a comparable event at 20 does not fall. | Use the strongest qualifying single provider. If no single provider qualifies, apply the exception below. |
 | Is social search worth including? | On at least four topics, C adds a checkable lead, original evidence or material disagreement beyond A and B. Report each network's contribution. | Omit social search. Its results cannot rescue a failed news test. |
 
-Rank single providers by passing topics, then topics with a comparable event, then lower measured cost at equivalent coverage. Prefer the existing ChatGPT connection on a tie. If neither single provider qualifies, use that ranking to select D's comparison baseline. Select D only if it passes both the viability and incremental tests and B contributes enough new reporting. Otherwise take the highest-ranked eligible single provider.
+Rank single providers by passing topics, then topics with a comparable event, then lower measured cost at equivalent coverage. Prefer the existing ChatGPT connection on a tie. When a single provider qualifies, select D only if D is viable, Monid earns a place and the net gain test passes. Otherwise take the highest-ranked qualifying single provider.
+
+**Exception.** If D is viable, Monid earns a place and neither single provider qualifies, select D. The net gain test does not apply, because stopping would reject the only configuration that works.
+
+The net count matters because the merge gives each provider half of the turns. With no overlap, five of A's first ten results leave the combined top ten, so counting gains alone would favor D.
 
 If B is unavailable, mark B and D untested and evaluate A independently. Compare C only against the news routes actually tested and disclose that limitation. Ten topics can reveal failure modes but cannot establish general accuracy.
 
@@ -300,7 +312,7 @@ Before each run, record the question, region, time window and known reference do
 
 - **Relevance.** On four of five investigations, at least seven of the first ten unique results concern an event within the topic and time window. Report short result lists explicitly and count missing slots against the target.
 - **Event separation.** No result list merges two events that the written definitions keep apart. Uncertain matches stay separate and say why.
-- **Readable coverage.** On four of five investigations, the selected event qualifies as comparable, emerging or an exclusive investigation. Include at least two comparable events across the five investigations to exercise Compare. Check that single-source stories and social leads retain their labels.
+- **Readable coverage.** On four of five investigations, the selected event qualifies as comparable, emerging or a single-source report. Include at least two comparable events across the five investigations to exercise Compare. Check that single-source stories and social leads retain their labels.
 - **Utility.** Reach a cited answer faster than the manual workflow in at least three investigations without losing a known qualifying primary source. For an unresolved question, a correctly sourced explanation of the gap counts.
 - **Safety and cost.** Zero unapproved paid calls, cross-account sends, post-cancellation writes or disclosures of private notes. Simulate exhausted quota, pagination loops, revoked access, process death, malformed output, provider removal and source expiry with fixtures.
 - **Compatibility.** On Android 10 and 15, test an upgrade with saved 1.2 stories, offline reading, TalkBack, large text, opening a public link, sharing from X, Compare, Ask, PDF prompts and deletion. Disabling discovery must leave those workflows intact.
@@ -320,7 +332,7 @@ The sequence below is a planning proposal. This document requests a decision on 
 
 | Candidate milestone | Deliverable | Condition for proceeding |
 | --- | --- | --- |
-| Before 1.3 | Retrieval test with no app changes | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
+| Before 1.3 | Two-topic trial, then the retrieval test, with no app changes | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
 | 1.3 | Explore pilot and comparison handoff | A news configuration passes the retrieval and selection rules. For Monid, confirm route access, permitted uses, on-device sign-in and budget controls. |
 | 1.4–1.5 | Multi-source event pages, claim citations and origin groups | Pilot meets its acceptance criteria. Compare retains and groups dependent reports. Grounding and independence tests pass before presenting synthesized claims. |
 | 1.6–1.7 | Followed topics, incremental checks and Today | Demonstrate bounded refresh costs, reliable cancellation and useful changes between runs. |
@@ -337,6 +349,6 @@ The sequence below is a planning proposal. This document requests a decision on 
 **Questions for review**
 
 1. Should the first pilot prioritize Brazil and Portuguese coverage or give equal weight to Brazil and international reporting? The proposed answer is Brazil and Portuguese, where publisher access looks like the larger risk.
-2. If Monid passes the retrieval test, is connecting a personal Monid account acceptable for the pilot? If native sign-in cannot be provisioned, use ChatGPT alone only if it passed the retrieval test.
+2. If Monid passes the retrieval test, is connecting a personal Monid account acceptable for the pilot? If native sign-in cannot be provisioned or tokens must stay on a server, use ChatGPT alone only if it passed the retrieval test.
 3. Which improvements justify recurring checks for readers — earlier reporting, corrections, fewer duplicate stories or faster access to primary sources?
 4. Should discussion-only events appear in Today with a clear label, or stay in Explore by default? The proposed default is Explore.
