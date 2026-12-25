@@ -1,10 +1,10 @@
 # Parallax Lab on the USB-connected Galaxy S22
 
-## Handoff for Codex CLI
+## Repeating the trial
 
-The user authorized installing and testing the paired ChatGPT and Monid search benchmark on their S22. Work on `test/paired-retrieval-apk`, based on the topic RFC branch at `70a899f`. Read `AGENTS.md` and check `git status -sb`. Preserve local changes. Do the setup, build, installation, launch and verification yourself. Ask the owner to handle on-device USB trust, account login, entering their key, and the displayed run consent. Do not ask them to type a secret into chat or a shell.
+The [25 December trial](docs/plans/paired-s22-2026-12-25.md) completed three rounds. Keep new runs independent of those results and the [ten-topic Monid screen](docs/plans/retrieval-2026-12-25/README.md).
 
-The cloud worker had no attached USB device. Physical installation, real login and paired results are outstanding. The [previous ten-topic screen](docs/plans/retrieval-2026-12-25/README.md) tested Monid alone. The next question is whether combining fresh ChatGPT citations and TinyFish news improves the first page without displacing critical records.
+Use an owner-authorized test device. Read `AGENTS.md`, check `git status -sb` and preserve local changes. The owner handles USB trust, login, key entry and each displayed run consent on the phone. Never request a secret in chat or a shell.
 
 **Use the standalone Lab APK.** It has a separate package, `dev.parallax.app.lab`, and private account storage. The ordinary Parallax app, its sign-in, saved articles and settings must stay intact. Do not uninstall apps, clear data, change security policy, enable network ADB, publish a release or merge to main. The lab build uses a local debug signing key. Keep the same signing key for updates. No production signing material is needed.
 
@@ -83,6 +83,10 @@ For Linux adb with a Linux-attached device replace the staging block with `"$adb
 5. Tap **Save results**, choose the phone's **Downloads** folder and retain the generated filename. Save each round before starting another. Exports include URLs and public queries, model, timings, rankings and access status. They exclude account credentials, raw AI answers and article text. Treat the export as private and review before sharing.
 6. For the RFC repeatability check run rounds 2 and 3 separately within an hour after the owner confirms each run. The first provider switches in round 2. Merge order stays fixed. Confirm the model stays the same. All 10 topics is a separate optional series with 20 ChatGPT requests, 20 free news searches, one inspection and up to 400 article fetches. Leave that series for after the paired smoke test.
 
+If only Copom completed, save that export first. For a fresh Pix pair, select **Retry Pix only** with the same round, model and readability setting. The owner reviews **1 topic** and approves two more ChatGPT requests, two free TinyFish searches, one price check and up to 40 article fetches. Account for the interrupted calls separately. Save the retry under its generated name. Pass both files to `phone_report.py` alongside the other rounds. The reader checks the pair order and rejects missing, overlapping or mismatched results. Keep the entire series within the original hour.
+
+Lab keeps the first 32 citation annotations in text order when a completed ChatGPT response has 33–64. A page with a truncated list records the excess count in `omittedCitations`. Report this alongside the measured counts. The 20 distinct candidate limit per provider is unchanged.
+
 ## 5. Retrieve and evaluate the results
 
 List only the lab's exports. Pull each selected file to a private directory outside Git. In WSL with Windows adb.exe use a Windows destination path. Avoid reading unrelated downloads.
@@ -99,6 +103,6 @@ cmp "$stage/$name" "$private/$name" && rm "$stage/$name" && rmdir "$stage"
 python3 "$repo/tools/retrieval/phone_report.py" "$private/$name"
 ```
 
-For Linux adb use a private Linux destination directly. If Downloads is managed by a different provider, let the owner select the export explicitly. Do not erase the phone's copy. The report reader is offline. Give it three paths to compare repeatability. Keep A and B page positions for each link. Compare first 5, 10 and 20, flag short lists and report readable URLs gained or displaced by D. Inspect important primary records separately. Review article evidence, event dates, original reporting and reposts using the [RFC](docs/plans/topic-discovery-rfc.md#8-retrieval-test-pilot-and-decision-criteria). Readability alone cannot establish independent corroboration. Do not pool rounds, merge in the old Monid-only results, or declare formal provider approval from two topics.
+For Linux adb use a private Linux destination directly. If Downloads is managed by a different provider, let the owner select the export explicitly. Do not erase the phone's copy. The report reader is offline. Pass every export for the three rounds, including any matching Pix retry, to compare repeatability. Keep A and B page positions for each link. Compare first 5, 10 and 20, flag short lists and report readable URLs gained or displaced by D. Inspect important primary records separately. Review article evidence, event dates, original reporting and reposts using the [RFC](docs/plans/topic-discovery-rfc.md#8-retrieval-test-pilot-and-decision-criteria). Readability alone cannot establish independent corroboration. Do not pool rounds, merge in the old Monid-only results, or declare formal provider approval from two topics.
 
 Report device model, install and launch outcomes, tests actually run, completed topics, model, measured counts, failures and remaining blockers. Keep raw files private. If a code fix is required, make the smallest change on the test branch, run the affected tests and reinstall with the same signer. Stop at a validated test build and findings. See the [1.3 plan](docs/plans/1.3.md) for later release criteria.

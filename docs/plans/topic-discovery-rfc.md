@@ -1,8 +1,8 @@
 # RFC · Follow a topic, investigate an event
 
-**Status** — Draft • Ten-topic Monid screen below threshold, paired ChatGPT comparison pending\
+**Status** — Draft • Paired S22 trial complete • No provider qualified for Explore\
 **Baseline** — [Parallax 1.2 for Android](../releases/1.2.0.md)\
-**Decision requested** — Should we run the paired ChatGPT comparison and a separate query refinement study before selecting a pilot provider?
+**Decision requested** — Should we test a separate view for official records and refine broad queries before the matched ten-topic study?
 
 ## 1. Proposal
 
@@ -12,9 +12,11 @@ The unit of reading is an **event**. A topic can contain many events. One event 
 
 Work in English and Brazilian Portuguese, with priority on Brazilian coverage. Before adding any app interface, test whether topic searches return distinct events that Parallax can read. Compare ChatGPT web search, Monid news and a combined ChatGPT + Monid search on the same topics. Measure separately what social search adds. Put the simplest configuration that meets the criteria behind a replaceable search interface and reuse the current comparison tools on an article the reader selects. Evaluate the quality of the resulting investigations before investing in background monitoring or a new home screen.
 
-**[Two-topic trial](#monid-trial-results)** — Monid’s free TinyFish news search returned direct publisher links. Parallax could read 15 of 20 distinct results across Copom and Pix. Use TinyFish for the next Monid news test. The trial leaves the choice between ChatGPT, Monid and a combined search open.
+**[Initial Monid trial](#monid-trial-results)** — Monid’s free TinyFish news search returned direct publisher links. Parallax could read 15 of 20 distinct results across Copom and Pix. That result led to a larger TinyFish test.
 
-**[Ten-topic validation](retrieval-2026-12-25/README.md)** — The full Monid screen found 150 readable pages among 200 links. Five topics met the coverage rule and two supported Compare, below the required seven and four. Social screening produced three candidate leads on three topics. The Android gateway was unavailable, so A and D remain untested. The [1.3 plan](1.3.md) keeps Explore conditional on a qualifying news route.
+**[Ten-topic validation](retrieval-2026-12-25/README.md)** — The full Monid screen found 150 readable pages among 200 links. Five topics met the coverage rule and two supported Compare, below the required seven and four. Social screening produced three candidate leads on three topics. This series tested Monid alone. The [1.3 plan](1.3.md) keeps Explore conditional on a qualifying news route.
+
+**[Paired S22 trial](#paired-s22-results)** — In all six matched comparisons, combining ChatGPT citations with TinyFish returned fewer readable links in the first ten than TinyFish alone. The merge also displaced all three critical Pix document links in one round. Keep the article reader as the default. Test official document access and ranking changes separately before choosing a provider.
 
 ### What success looks like
 
@@ -235,7 +237,7 @@ Later scheduled checks can use Android WorkManager with unique work per topic an
 ## 7. Trust, consent and data lifecycle
 
 - **Separate permissions.** Preview exactly which queries go to which providers. Confirm AI analysis separately under existing request settings. Neither the new-link automation switch nor a saved topic authorizes recurring searches. Scheduling, paid calls, notifications and background AI each need explicit choices. Imported PDF text continues to require confirmation each time.
-- **Credentials.** For the retrieval test, load the developer's Monid key from the environment and keep it out of source control, logs and results. For the app, prefer a reader-owned connection. [Monid's application guide](https://docs.monid.ai/guide/quickstart-oauth.html) describes native public clients using OAuth authorization code flow with PKCE and no client secret. The guide warns against embedding a client secret in a mobile app. The separate [OAuth setup page, section 5](https://monid.ai/docs/integrations/oauth) explicitly directs applications to keep access tokens on the server and away from mobile clients. PKCE alone does not settle where a token may be held.
+- **Credentials.** The desktop harness reads a developer key from the environment. The isolated [Android Lab](../../S22-TEST.md) takes a transient key in a masked field on the phone for each approved run. Keep keys out of source control, logs and results. For the app, prefer a reader-owned connection. [Monid's application guide](https://docs.monid.ai/guide/quickstart-oauth.html) describes native public clients using OAuth authorization code flow with PKCE and no client secret. The guide warns against embedding a client secret in a mobile app. The separate [OAuth setup page, section 5](https://monid.ai/docs/integrations/oauth) explicitly directs applications to keep access tokens on the server and away from mobile clients. PKCE alone does not settle where a token may be held.
 - **Native sign-in check.** Before including Monid in Android, get a written answer from Monid on whether a phone may hold access tokens. Confirm public-client provisioning and redirect registration. Verify sign-in, workspace selection, token renewal and disconnect on a device. Never ship a shared key or client secret in the APK. Keep tokens in protected device storage. Pause work and clear account-specific grants on disconnect across all tasks. If native access is unavailable or tokens must stay on a server, exclude Monid from the pilot and evaluate a backend separately.
 - **Minimize disclosure.** Send only reviewed search phrases, filters and necessary identifiers. Keep private notes, reading history, account tokens and unrelated topics out of provider requests. A topic can reveal sensitive interests. Offer a local-only saved draft and generic lock-screen alerts. Exclude raw queries, post bodies and credentials from diagnostics.
 - **Respect content rights.** [Monid's terms](https://monid.ai/legal/terms) make use and retention dependent on provider terms. Check display, caching, model transfer, export, attribution and deletion separately before enabling each route. Default to permitted links and minimal metadata. Disable even that route if rights are unclear. Enforce expiry on stored excerpts, search indexes, generated copies and exports under app control.
@@ -244,7 +246,7 @@ Later scheduled checks can use Android WorkManager with unique work per topic an
 
 ## 8. Retrieval test, pilot and decision criteria
 
-### Step 1. Retrieval test, with no app changes
+### Step 1. Retrieval test outside the production app
 
 Use the [retrieval harness](../../tools/retrieval/README.md) to extend the [December discovery study](../../README.md#coverage-and-limitations). It answers one question. Can a topic search supply distinct events with enough readable reporting for Parallax to compare?
 
@@ -291,7 +293,7 @@ Eleven of 40 distinct social IDs fell outside the windows. Three of the first fi
 
 **Repeatability.** All three rounds returned identical rankings by canonical news URL and native social ID. Pairwise Jaccard scores were 1.0 for rounds 1–2, 1–3 and 2–3 at every measured cutoff, including the tracked news event sets. Cache state was unknown. Repeat at longer intervals to check freshness.
 
-**Offline merge diagnostic.** The Parallax ChatGPT gateway had no authenticated session. Configurations A and D below remain untested. A separate Google News RSS check yielded zero readable articles from 33 distinct intermediary URLs. The paid Monid Google News route remains untested. An earlier web search used longer queries more than five hours before Monid. Replaying those lists in alternating order illustrates displacement only. It cannot establish which provider performs better.
+**Offline merge diagnostic.** This earlier diagnostic had no authenticated Parallax session. It did not test A or D. A separate Google News RSS check yielded zero readable articles from 33 distinct intermediary URLs. The paid Monid Google News route remains untested. An earlier web search used longer queries more than five hours before Monid. Replaying those lists in alternating order illustrates displacement only. It cannot establish which provider performs better.
 
 | First ten results, every round | Earlier web search | TinyFish news | Offline merge |
 | --- | --- | --- | --- |
@@ -300,9 +302,28 @@ Eleven of 40 distinct social IDs fell outside the windows. Three of the first fi
 
 The merge started with web for Copom and TinyFish for Pix. It brought the 3 September event into the first ten Pix results compared with web alone. It added no tracked event over TinyFish at any cutoff. At 20 all lists covered the same tracked events. The Copom statement lead stayed first. Pix reference links moved from ranks 3, 4, 5 and 9 to 6, 8, 10 and 18. The forum slides fell off the first page. No readable primary record was gained or lost, leaving the safeguard untested.
 
-**Next experiment.** Keep the raw ranking for scoring. Independently replay a version that promotes readable, distinct reports and shows critical documents separately. Account for extra fetches and include a known readable official record to test displacement. Run the matched ChatGPT and TinyFish protocol below with a connected Parallax session, a common query and equal budgets. Have a second reviewer check reporting origins. These two topics contribute no formal passes toward selection.
+#### Paired S22 results
 
-#### Complete the paired two-topic trial
+**25 December 2026, 22:36–23:10 UTC.** [Parallax Lab](../../S22-TEST.md) ran three rounds each of Copom and Pix on a Galaxy S22 Ultra with Android 16 and `gpt-6.3-astra`. The [frozen topics](../../tools/retrieval/topics.csv) used Portuguese and BR targeting. Each completed pair used two ChatGPT requests (A) and two TinyFish searches through Monid (B). The combined list (D) reused those links offline. Round 2 reversed request order. The merge always started with A for Copom and B for Pix.
+
+**Readable links among the first ten** · Each row gives one matched pair. Gains and losses count readable URLs entering and leaving the first page when D replaces B.
+
+| Topic | Round | ChatGPT | TinyFish | Combined | Gained | Displaced |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Copom | 1 | 4 | 6 | 4 | 0 | 2 |
+| Copom | 2 | 5 | 6 | 5 | 1 | 2 |
+| Copom | 3 | 3 | 6 | 4 | 0 | 2 |
+| Pix | 1 | 5 | 8 | 7 | 2 | 3 |
+| Pix | 2 | 5 | 8 | 5 | 1 | 4 |
+| Pix | 3 | 7 | 8 | 7 | 3 | 4 |
+
+**First-page tradeoff.** D gained up to two readable links over A but lost one to three against B in every pair. At 20, D still trailed B in all six pairs. TinyFish returned identical URL rankings across the three rounds for each topic. Cache state was unknown. Explicit November forum coverage appeared in the first ten for B in three rounds and for A and D in one round each. All three lists reached all three tracked Pix events at 20 in every round. This is evidence of event mentions. Independent reporting still needs review.
+
+**Critical records.** The Copom statement remained in the first five for all three configurations. Unreadable central bank pages occupied six, five and six of D’s first ten Copom slots. In Pix round 3, A found IN 774, Resolution 587 and the November forum slides at ranks 15, 17 and 20. All three fell out of D’s top 20. The phone could read none of the four target documents, so the loss of links is separate from the score for readable records. A readable CNI reaction to Copom also fell from A7 to D13 in round 3.
+
+**Decision.** Keep D experimental. Test a separate section for original documents, including permitted official JSON and PDF access, and replay an alternative ranking for readable, distinct reports. Preserve the original ranks and measure extra fetches. Include a known readable critical document as a control. Compare broad-query variants in a separate series, then collect all ten topics afresh under equal budgets. The [trial tables and run history](paired-s22-2026-12-25.md) cover all cutoffs, two interrupted Pix attempts, cost and review limits. No trial observations count toward the selection thresholds.
+
+#### Paired two-topic trial protocol
 
 Run one focused and one broad topic end to end before the full test. Use the trial to settle query wording, the number of calls and the review procedure, and to measure how long a review takes. Its results do not count toward any threshold. If a trial topic stays in the list of ten, collect it again.
 
@@ -424,7 +445,7 @@ The sequence below is a planning proposal. The first ten-topic screen leaves pro
 
 | Candidate milestone | Deliverable | Condition for proceeding |
 | --- | --- | --- |
-| Before 1.3 | Complete the paired trial and repeat the ten-topic test with both providers | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
+| Before 1.3 | Test document access and query variants, then run the matched ten-topic study | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
 | 1.3 | Explore pilot and comparison handoff | A news configuration passes the retrieval and selection rules. For Monid, confirm route access, permitted uses, on-device sign-in and budget controls. |
 | 1.4–1.5 | Multi-source event pages, claim citations and origin groups | Pilot meets its acceptance criteria. Compare retains and groups dependent reports. Grounding and independence tests pass before presenting synthesized claims. |
 | 1.6–1.7 | Followed topics, incremental checks and Today | Demonstrate bounded refresh costs, reliable cancellation and useful changes between runs. |
