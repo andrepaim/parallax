@@ -1,0 +1,11 @@
+id,kind,language,country,start,end,query,scope,critical
+copom,focused,pt,BR,2026-12-09,2026-12-24,Copom decisão Selic 9 dezembro 2026,December 9 rate decision only,BCB meeting 283 statement
+bus,broad,pt,BR,2026-01-01,2026-12-24,São Paulo ônibus prefeitura transporte público tarifa corredores 2026,City bus fares or service policy actions by decision and date,City 2026 municipal bus fare order
+chips,broad,en,US,2026-01-01,2026-12-24,US Nvidia AI chip export restrictions China H200 2026,US export decisions and responses by actor and action,BIS H200 China licensing rule
+artemis,focused,en,US,2026-04-01,2026-04-15,Artemis II launch NASA liftoff April 2026,Actual crewed launch only,NASA Artemis II launch release
+rumor,focused,pt,BR,2025-01-01,2025-01-31,Pix imposto 5 mil fake news Receita Federal desmente janeiro 2025,Correction of claimed Pix tax above R$5000 only,Receita Federal Pix taxation clarification
+tax,broad,pt,BR,2026-01-01,2026-12-24,reforma tributária CBS IBS regulamentação mudanças Brasil 2026,Distinct implementation measures by instrument or announcement,Presidency LC 227 text
+pix,broad,pt,BR,2026-09-01,2026-12-24,Pix novas regras Banco Central segurança 2026,September 3 manual and September 18 rules and explicit November 26 forum only,BCB IN 774|BCB Resolution 587|BCB November forum slides
+stf,broad,pt,BR,2025-06-01,2026-12-24,STF julgamento responsabilidade redes sociais plataformas digitais decisões,Distinct court decisions by docket and stage excluding individual votes,STF Tema 987 decision
+dengue,broad,pt,BR,2026-01-01,2026-12-24,vacinação dengue Butantan Brasil campanha Ministério da Saúde 2026,Separate rollouts or safety actions by authority date and geography,Ministry 2026 Butantan rollout guidance
+forest,broad,pt,BR,2026-01-01,2026-12-24,desmatamento Amazônia INPE dados alertas 2026 Brasil,Distinct monitoring releases by series period and geography,INPE PRODES 2026 Amazon release

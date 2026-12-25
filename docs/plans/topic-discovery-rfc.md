@@ -1,8 +1,8 @@
 # RFC · Follow a topic, investigate an event
 
-**Status** — Draft • Monid trial complete, paired ChatGPT comparison pending\
+**Status** — Draft • Ten-topic Monid screen below threshold, paired ChatGPT comparison pending\
 **Baseline** — [Parallax 1.2 for Android](../releases/1.2.0.md)\
-**Decision requested** — Should we carry TinyFish forward into a matched test with ChatGPT and keep the Android pilot conditional on the ten-topic results?
+**Decision requested** — Should we run the paired ChatGPT comparison and a separate query refinement study before selecting a pilot provider?
 
 ## 1. Proposal
 
@@ -13,6 +13,8 @@ The unit of reading is an **event**. A topic can contain many events. One event 
 Work in English and Brazilian Portuguese, with priority on Brazilian coverage. Before adding any app interface, test whether topic searches return distinct events that Parallax can read. Compare ChatGPT web search, Monid news and a combined ChatGPT + Monid search on the same topics. Measure separately what social search adds. Put the simplest configuration that meets the criteria behind a replaceable search interface and reuse the current comparison tools on an article the reader selects. Evaluate the quality of the resulting investigations before investing in background monitoring or a new home screen.
 
 **[Two-topic trial](#monid-trial-results)** — Monid’s free TinyFish news search returned direct publisher links. Parallax could read 15 of 20 distinct results across Copom and Pix. Use TinyFish for the next Monid news test. The trial leaves the choice between ChatGPT, Monid and a combined search open.
+
+**[Ten-topic validation](retrieval-2026-12-25/README.md)** — The full Monid screen found 150 readable pages among 200 links. Five topics met the coverage rule and two supported Compare, below the required seven and four. Social screening produced three candidate leads on three topics. The Android gateway was unavailable, so A and D remain untested. The [1.3 plan](1.3.md) keeps Explore conditional on a qualifying news route.
 
 ### What success looks like
 
@@ -244,7 +246,7 @@ Later scheduled checks can use Android WorkManager with unique work per topic an
 
 ### Step 1. Retrieval test, with no app changes
 
-Run a script or test harness, as in the [December discovery study](../../README.md#coverage-and-limitations). It answers one question. Can a topic search supply distinct events with enough readable reporting for Parallax to compare?
+Use the [retrieval harness](../../tools/retrieval/README.md) to extend the [December discovery study](../../README.md#coverage-and-limitations). It answers one question. Can a topic search supply distinct events with enough readable reporting for Parallax to compare?
 
 Use ten topics. A **focused** topic asks about one event. A **broad** topic should return several. The five Brazilian additions are suggestions. Replace them if needed, but fix the list before the first run.
 
@@ -418,11 +420,11 @@ If social search adds noise without surfacing earlier leads, original evidence o
 
 ## 9. Delivery options and open questions
 
-The sequence below is a planning proposal. This document requests a decision on the retrieval test and on a pilot that depends on its result.
+The sequence below is a planning proposal. The first ten-topic screen leaves provider selection open.
 
 | Candidate milestone | Deliverable | Condition for proceeding |
 | --- | --- | --- |
-| Before 1.3 | Complete the paired trial, then run the ten-topic test outside the app | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
+| Before 1.3 | Complete the paired trial and repeat the ten-topic test with both providers | Topic list, definitions, ceilings and thresholds agreed. Verify terms for each enabled route. |
 | 1.3 | Explore pilot and comparison handoff | A news configuration passes the retrieval and selection rules. For Monid, confirm route access, permitted uses, on-device sign-in and budget controls. |
 | 1.4–1.5 | Multi-source event pages, claim citations and origin groups | Pilot meets its acceptance criteria. Compare retains and groups dependent reports. Grounding and independence tests pass before presenting synthesized claims. |
 | 1.6–1.7 | Followed topics, incremental checks and Today | Demonstrate bounded refresh costs, reliable cancellation and useful changes between runs. |

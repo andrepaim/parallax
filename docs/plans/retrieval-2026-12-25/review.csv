@@ -1,0 +1,151 @@
+topic,id,event,origin,report,primary,lead,reason
+copom,969b9779a86c23ae,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,588a0117599a81ff,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,da7c0d9f8ef698d1,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,07e14b1909e58c1e,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,80f1c2874c365e72,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,826bf6636f9ff948,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,48041a5eac8c4f73,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,8c8a9637fcfa7fb1,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,93e19e6ed5249fd5,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,693e2bc8a15eaf73,hold,,,,,Shared source or insufficient evidence of original reporting
+copom,7539458257df2b46,hold,estado,,,,Estadao survey of 75 forecasters and syndicated coverage
+copom,dfd7e93ae4ea012b,hold,estado,,,,Estadao survey of 75 forecasters and syndicated coverage
+copom,c4fb3ff67d15ee69,hold,estado,,,,Estadao survey of 75 forecasters and syndicated coverage
+copom,f3767c7769607165,hold,pegn,,,,Named economist analysis of credit effects
+copom,6d2527a4ee6b3e41,hold,otempo,,,,Local reporting on Fecomercio MG reaction
+copom,b24fa70ab34e919e,,,,,,Forecast before vote
+bus,f5a041a7b57d7f30,staff,estado,,,,Earlier mayor interview with Estadao and copies
+bus,8ae7ad270f22434c,staff,estado,,,,Earlier mayor interview with Estadao and copies
+bus,88a637d7a80c3542,staff,estado,,,,Earlier mayor interview with Estadao and copies
+bus,e5c5c43b19af6ecc,staff,estado,,,,Earlier mayor interview with Estadao and copies
+bus,0abbcb38960945cb,staff,estado,,,,Earlier mayor interview with Estadao and copies
+bus,e8929819e08361fa,staff,estado,,,,Earlier mayor interview with Estadao and copies
+bus,b39a1ddfb97b5739,staff,,,,,Shared source or insufficient evidence of original reporting
+bus,7dd3bfb15e40f202,staff,,,,,Shared source or insufficient evidence of original reporting
+bus,4e59bbbe6bc836cc,staff,,,,,Shared source or insufficient evidence of original reporting
+bus,f86d83bd36d6f1a7,staff,,,,,Shared source or insufficient evidence of original reporting
+bus,a4aa1cfbb3cf6d2f,staff,,,,,Question to SPTrans went unanswered. No additional evidence for the staffing change
+bus,7da84d09649620ac,credit,diario,,,,Local trade desk traced supplemental credit and budget committee action
+bus,9509ccccb1a00d12,,,,,,Interview about undecided future fare
+bus,d92b7b29775c65ad,spend,estado,,,,December 22 account of 2026 subsidy spending and mayor interview
+bus,7f36425903606a49,budget,uol,,,,Official gazette review of 2027 authorization
+chips,0dffa63f2e78b4b1,disclosure,,,,,Shared source or insufficient evidence of original reporting
+chips,0e0d2e27b69c44c0,disclosure,reuters,,,,Named Reuters reporters on House licensing release and company response
+chips,f4dd934cbf02b7c3,bill,bbc,,,,BBC World Service interview on impact of new controls
+chips,f309ca7adcd6e32b,bill,,,,,Shared source or insufficient evidence of original reporting
+chips,b6a5f26bd38b7b75,treasury,cnbc,,,,Same Treasury policy interview carried in AP and secondary coverage
+chips,b287760c864e13f1,treasury,cnbc,,,,Same Treasury policy interview carried in AP and secondary coverage
+chips,cde7f5a4f7fa11ed,treasury,cnbc,,,,Same Treasury policy interview carried in AP and secondary coverage
+chips,dda70960baa0e515,,,,,,Background or market consequences without a separately established policy action
+chips,7c1413d3cda1e214,,,,,,Background or market consequences without a separately established policy action
+chips,96721aa5415365a7,,,,,,Background or market consequences without a separately established policy action
+chips,84a90b6efcaeb8d2,h200,ap,,,,Nvidia response to AP on licensing rule
+chips,aab18be4403fe4c5,h200,,,,,Shared source or insufficient evidence of original reporting
+chips,dd9fb2866725edc0,h200,cfr,,,,Independent cap calculation against estimated sales
+artemis,a9688bd6079b31a7,launch,,,,,Shared source or insufficient evidence of original reporting
+artemis,1a2aeecf893f0560,launch,,,,,Shared source or insufficient evidence of original reporting
+artemis,68a22d5e86fe4609,launch,,,,,Shared source or insufficient evidence of original reporting
+artemis,48670cfb75171b10,launch,,,,,Shared source or insufficient evidence of original reporting
+artemis,659135416668c7fe,launch,,,,,Shared source or insufficient evidence of original reporting
+artemis,4a5922b3a1cd554a,launch,npr,,,,Launch and control room observations
+artemis,091843da1a0ce86f,launch,,,NASA Artemis II launch release,,NASA release gives site time crew and mission
+artemis,f60b3cd619c20d2d,launch,cbs,,,,CBS crew interview and launch coverage
+artemis,08c1f154dc749347,launch,space,,,,Space.com launch dispatch from Florida
+artemis,2b5e8a35691b4596,launch,guardian,,,,Live launch observation and spectator reporting
+artemis,0d91f03602005272,,,,,,Subsequent flight maneuver
+artemis,b42ed575f4d1851f,,,,,,Subsequent flight maneuver
+rumor,cf112d6093d6d00a,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,a4d4fb8d06ca97e2,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,213761c0ce967e53,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,e8614adca30e7850,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,3afe65be863c91e4,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,3ec7fa6b4469d969,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,a30f8c4cffa641c6,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,91ca097eca519198,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,8d0904c7312ebf95,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,2b6ff8adcf7ae0c1,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,a339686473a1b01b,correction,,,,,Shared source or insufficient evidence of original reporting
+rumor,866382093fdd5659,correction,agenciabrasil,,,,Examination of reporting thresholds and earlier monitoring rules
+rumor,903a712529ebaf07,correction,g1,,,,Same expert review of misleading messages by Fato ou Fake
+rumor,4ccc0d3dcae3e730,correction,g1,,,,Same expert review of misleading messages by Fato ou Fake
+rumor,1b76ba09e66926cd,,,,,,Revocation or disclosure obligations are separate claims
+rumor,3c16c69cf1b37edd,,,,,,Revocation or disclosure obligations are separate claims
+rumor,59d4136a8208c85b,,,,,,Revocation or disclosure obligations are separate claims
+rumor,a08bf04866b25024,correction,,,Receita Federal Pix taxation clarification,,Receita directly refutes the alleged fee in its scam warning
+tax,b85431a4d671507b,decree,bma,,,,Article-level comparison of amended provisions
+tax,e25c56674a2f0684,decree,,,,,Shared source or insufficient evidence of original reporting
+tax,baeb16f0c5ce5218,decree,,,,,Shared source or insufficient evidence of original reporting
+tax,e6e444de9a9ff763,decree,,,,,Shared source or insufficient evidence of original reporting
+tax,0d2680762e8a3520,decree,,,,,Shared source or insufficient evidence of original reporting
+tax,5ee5ea8f2dc84b86,decree,,,,,Shared source or insufficient evidence of original reporting
+tax,7a211b05d553e1d9,decree,,,,,Shared source or insufficient evidence of original reporting
+tax,71a61a2fdb2b87ad,decree,,,,,Shared source or insufficient evidence of original reporting
+tax,f97c2595e611a4e4,decree,cbic,,,,Sector analysis of residential deductions and construction impacts
+tax,8e9f9fe211d6b465,acts,bp,,,,Breakdown of five joint acts in December 21 gazette
+tax,1e9d6f6bd89e6a76,senate,agenciabrasil,,,,Reporting on Senate vote and rapporteur reasoning
+tax,b2f32756c8530423,fields,,,,,Shared source or insufficient evidence of original reporting
+tax,1fc1cf5fa2a64dff,simples,,,,,Shared source or insufficient evidence of original reporting
+tax,d03e209689783e13,simples,,,,,Shared source or insufficient evidence of original reporting
+tax,b2fbb71ad6a326cf,postponement,,,,,Shared source or insufficient evidence of original reporting
+tax,2fb5a9e71f660e38,option,,,,,Shared source or insufficient evidence of original reporting
+pix,3faa6cd0b9538012,resolution,,,,,Shared source or insufficient evidence of original reporting
+pix,40c78482901bc0f8,resolution,,,,,Shared source or insufficient evidence of original reporting
+pix,d6169429178aa9b7,resolution,,,,,Shared source or insufficient evidence of original reporting
+pix,65f9ac6c8d0a30f6,resolution,,,,,Shared source or insufficient evidence of original reporting
+pix,148f6506abe25db3,resolution,g1,,,,Bylined breakdown of multiple effective dates
+pix,0945d84117fb2b41,manual,g1,,,,Named reporters trace manual version 7.4 and its effective date
+pix,3024b4d8aaef7233,forum,ebc,,,,Forum coverage and dependent copies of Agencia Brasil
+pix,a3b895f9a1b214f8,forum,ebc,,,,Forum coverage and dependent copies of Agencia Brasil
+pix,893867ad84ea9939,forum,ebc,,,,Forum coverage and dependent copies of Agencia Brasil
+pix,b6d9f19e72cf02ba,forum,ebc,,,,Forum coverage and dependent copies of Agencia Brasil
+pix,1e8359a74acad21e,forum,ebc,,,,Forum coverage and dependent copies of Agencia Brasil
+pix,b3d84b0ab17e02b9,forum,ebc,,,,Forum coverage and dependent copies of Agencia Brasil
+pix,3942096ad66ba33e,,,,,,Outside predefined instruments or lacks explicit forum attribution
+pix,b891bb6e04884376,,,,,,Outside predefined instruments or lacks explicit forum attribution
+pix,614665181d751a7e,,,,,,Outside predefined instruments or lacks explicit forum attribution
+pix,98fc480323c23342,,,,,,Outside predefined instruments or lacks explicit forum attribution
+pix,7f6a3fd78f5b3575,,,,,,Outside predefined instruments or lacks explicit forum attribution
+stf,8b9d931d92500344,,,,,,Schedule vote preview or political reaction
+stf,3a18df0ca3247de1,,,,,,Schedule vote preview or political reaction
+stf,da2229c1d618843a,,,,,,Schedule vote preview or political reaction
+stf,603f3dda956a0f66,,,,,,Schedule vote preview or political reaction
+stf,dcfa7ffb182aeed7,,,,,,Schedule vote preview or political reaction
+stf,760fa79f46242497,,,,,,Schedule vote preview or political reaction
+stf,5fa82dbbbadc99c2,,,,,,Schedule vote preview or political reaction
+stf,1df40de80a6f9148,,,,,,Schedule vote preview or political reaction
+stf,05711cbbbbde72e7,appeals,globo,,,,Report on completed June 2026 ruling and compliance deadline
+stf,5c48002287234870,appeals,,,,,Shared source or insufficient evidence of original reporting
+stf,92ab09d1d2a9e711,judgment,globo,,,,TV Globo coverage of scope and exceptions in final 2025 thesis
+stf,de2b52992aca24ed,judgment,globo,,,,TV Globo coverage of scope and exceptions in final 2025 thesis
+stf,4469c0082f0a50eb,judgment,,,,,Shared source or insufficient evidence of original reporting
+stf,bba8ac3363b3d743,judgment,,,,,Shared source or insufficient evidence of original reporting
+dengue,6b22e88feb7783c8,pilot,,,Ministry 2026 Butantan rollout guidance,,Ministry pilot eligibility and city rollout instructions
+dengue,764ded6f6444ff34,pause,,,,,Shared source or insufficient evidence of original reporting
+dengue,9c715bd271d5da01,pause,,,,,Shared source or insufficient evidence of original reporting
+dengue,acb72ee2171b921b,pause,,,,,Shared source or insufficient evidence of original reporting
+dengue,d30f281d407395f5,pause,briefing,,,,Coverage of minister briefing including uncertainty of causation
+dengue,bcb58b1b06635f70,national,,,,,Shared source or insufficient evidence of original reporting
+dengue,9432c6d87cda01d5,national,,,,,Shared source or insufficient evidence of original reporting
+dengue,9ff18840b3f99c4b,national,ebc,,,,Reporting on February launch and minister remarks
+dengue,11068c6998a92ff7,sp,,,,,Shared source or insufficient evidence of original reporting
+dengue,77c8fcbb25180816,sp,,,,,Shared source or insufficient evidence of original reporting
+dengue,967fde49ec977bde,sp,,,,,Shared source or insufficient evidence of original reporting
+dengue,b2fb02d101daae25,sp,g1,,,,Local reporting on state delivery schedule and eligibility
+dengue,881d5575c199b9fe,pilot,oglobo,,,,Report on initial municipalities and coverage projections
+dengue,0ac2ac5bd3cdcd7d,,,,,,Scheduled pilot activity
+dengue,8f3adc9230fdcf63,,,,,,Scheduled pilot activity
+forest,7d5831fef82dbf2c,jan,ebc,,,,August through January DETER comparison
+forest,c77be2ef4d743160,jan,,,,,Shared source or insufficient evidence of original reporting
+forest,a6c079183de2c96c,jul,climate,,,,July cycle analysis uses same Observatorio do Clima work
+forest,8572bdad5a58255b,jul,climate,,,,July cycle analysis uses same Observatorio do Clima work
+forest,5adf454d733f79f6,jul,,,,,Shared source or insufficient evidence of original reporting
+forest,60ec4e191adc559b,half,g1,,,,First half series comparison by g1
+forest,8a78528478550f03,half,g1,,,,First half series comparison by g1
+forest,5fb5a5fed57e8411,half,,,,,Shared source or insufficient evidence of original reporting
+forest,5e47e7445c5c725a,half,,,,,Shared source or insufficient evidence of original reporting
+forest,ff6330a000ee461b,,,,,,Heat spots are a separate metric
+forest,72fecb8815184763,prodes,,,INPE PRODES 2026 Amazon release,,INPE 2026 annual Amazon release
+forest,fc24f4768e4083cd,prodes,,,,,Shared source or insufficient evidence of original reporting
+forest,8257d12eae4d847a,may,,,,,Shared source or insufficient evidence of original reporting
+forest,3a0c0e1e4e756629,oct,revista,,,,October comparison against historic monthly series
