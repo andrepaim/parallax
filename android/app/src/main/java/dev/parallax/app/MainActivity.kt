@@ -82,6 +82,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     val account = Account(app) { state.value.settings.preferredModel }
     private val history = History(app)
     private val storage = Mutex()
+    private val journal = TopicJournal.shared(app)
     private val discovery = Discovery(account::search, account::complete)
     private val topics = TopicSession(viewModelScope, state, { account.generation },
         { prompt, session -> account.topicSearch(prompt, session) }, discovery::read, account::groupReports)
@@ -135,7 +136,28 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     signInPhase = connection.phase, catalog = connection.catalog) }
             }
         }
+        viewModelScope.launch {
+            try {
+                journal.load()
+                journal.topics.collect { rows -> state.update { it.copy(follows = rows) } }
+            } catch (e: Exception) {
+                ensureActive()
+                fail("Could not load followed topics. Saved articles are still available.")
+            }
+        }
         updateHistory {}
+    }
+
+    private fun editTopics(transform: (List<FollowedTopic>) -> List<FollowedTopic>, done: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                journal.update(transform)
+                done()
+            } catch (_: Exception) {
+                ensureActive()
+                fail("Could not save this change. Check your followed topics and available storage.")
+            }
+        }
     }
 
     fun fail(message: String) = state.update { it.copy(error = message) }
@@ -285,6 +307,34 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         when (action) {
             Action.ExploreTopics -> if (story == null && current.progress.isBlank()) topics.open()
             Action.CloseTopics -> topics.close()
+            is Action.SaveTopic -> {
+                val plan = current.explore ?: return
+                val run = plan.run ?: return
+                if (plan.session != account.generation || action.revision != run.revision || plan.stored != null) return
+                val now = System.currentTimeMillis()
+                editTopics({ rows ->
+                    val previous = rows.singleOrNull { it.matches(run.query) }
+                    require(previous == action.previous)
+                    val next = observe(run, previous, now)
+                    listOf(next) + rows.filterNot { it.id == next.id }
+                }) {
+                    state.update {
+                        val live = it.explore
+                        if (live?.run?.revision != run.revision) it else it.copy(
+                            explore = live.copy(stored = "Check saved in Library"), error = "")
+                    }
+                }
+            }
+            is Action.RevisitTopic -> {
+                val follow = current.follows.singleOrNull { it.id == action.id && !it.paused } ?: return
+                val query = follow.query(java.time.LocalDate.now(java.time.ZoneOffset.UTC))
+                topics.open(TopicDraft(query.phrase, query.start.toString(), query.end.toString(),
+                    query.language, query.region, query.searches))
+            }
+            is Action.PauseTopic -> editTopics({ rows -> rows.map {
+                if (it.id == action.id) it.copy(paused = action.paused) else it
+            } })
+            is Action.RemoveTopic -> editTopics({ rows -> rows.filterNot { it.id == action.id } })
             is Action.SearchTopic -> if (story == null) topics.start(action)
             Action.CancelTopic -> topics.cancel()
             is Action.GroupReports -> if (story == null) topics.group(action.revision)

@@ -15,6 +15,7 @@ data class TopicDraft(
 data class Explore(
     val session: Long, val run: TopicRun? = null,
     val draft: TopicDraft? = null, val selection: Set<String> = emptySet(),
+    val stored: String? = null,
     val grouping: Boolean = false, val groups: List<EventGroup>? = null,
     val beforeSplit: List<EventGroup>? = null, val groupMessage: String? = null,
     val reference: String? = null, val also: List<String> = emptyList(),
@@ -31,9 +32,9 @@ internal class TopicSession(
 ) {
     private var revision = 0L
     private var job: Job? = null
-    fun open() {
+    fun open(draft: TopicDraft? = null) {
         close()
-        state.update { it.copy(explore = Explore(generation())) }
+        state.update { it.copy(explore = Explore(generation(), draft = draft), error = "") }
     }
     fun close() {
         revision++

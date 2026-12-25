@@ -1,0 +1,77 @@
+package dev.parallax.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.parallax.app.Action
+import dev.parallax.app.State
+import dev.parallax.app.discovery.topic.*
+import dev.parallax.app.formatSavedAt
+
+@Composable
+internal fun SaveTopic(state: State, run: TopicRun, act: (Action) -> Unit) {
+    val saved = state.explore?.stored
+    val prior = state.follows.firstOrNull { it.matches(run.query) }
+    when {
+        saved != null -> Body(saved)
+        run.query.days() > 366 -> Body("To follow a topic, use a window of up to 366 days.")
+        prior?.paused == true -> Body("Resume this topic in Library to save a new check.")
+        prior == null && state.follows.size >= 12 -> Body("You follow 12 topics. Remove one in Library to add another.")
+        else -> {
+            var confirm by remember(run.revision, prior) { mutableStateOf(false) }
+            Secondary(if (prior == null) "Follow this topic" else "Save this check", { confirm = true }, Modifier.fillMaxWidth())
+            if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+                title = { Text("Save on this device?") },
+                text = { Body("Save the query, search settings, check counts and dated report links, titles, publishers and text fingerprints. Anyone using this reader can see them. Keep up to 40 links and 12 checks per topic. Each refresh needs your approval.") },
+                confirmButton = { TextButton(onClick = {
+                    confirm = false
+                    act(Action.SaveTopic(run.revision, prior))
+                }) { Text("Save check") } },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        }
+    }
+}
+
+@Composable
+internal fun FollowedTopics(state: State, act: (Action) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ActionRow("Followed topics", { open = true }, "${state.follows.size} saved · manual checks")
+    if (!open) return
+    ParallaxSheet("Library", "Followed topics", { open = false }) {
+        if (state.follows.isEmpty()) Body("Search in Explore, then choose Follow this topic to keep a local record.")
+        for (topic in state.follows) key(topic.id) {
+            val latest = topic.checks.first()
+            Rule()
+            Headline(topic.phrase, size = 23)
+            Body("${topic.language} · ${topic.region} · ${topic.days} days · ${topic.searches} searches")
+            Body("Last saved ${formatSavedAt(latest.time)}" + if (latest.partial) " · Partial results" else "")
+            Body("${latest.newCount} new · ${latest.changedCount} changed · ${latest.count} dated reports")
+            if (!topic.paused) Secondary("Review new search", {
+                open = false
+                act(Action.RevisitTopic(topic.id))
+            }, Modifier.fillMaxWidth())
+            var expanded by remember { mutableStateOf(false) }
+            Link(if (expanded) "Hide reports" else "Saved links and checks", { expanded = !expanded })
+            if (expanded) {
+                for (check in topic.checks) Body("${formatSavedAt(check.time)} · ${check.count} reports" +
+                    if (check.partial) " · Partial" else "")
+                for (item in topic.items) ActionRow(item.title, { act(Action.Browse(item.url)) },
+                    "${item.publisher} · ${item.date} · ${item.change}", external = true)
+            }
+            Link(if (topic.paused) "Resume" else "Pause", { act(Action.PauseTopic(topic.id, !topic.paused)) })
+            var remove by remember { mutableStateOf(false) }
+            Link("Delete topic", { remove = true })
+            if (remove) AlertDialog(onDismissRequest = { remove = false },
+                title = { Text("Delete this topic?") },
+                text = { Body("Remove all saved links and checks for this topic. Articles saved in the reader stay in Library.") },
+                confirmButton = { TextButton(onClick = {
+                    remove = false
+                    act(Action.RemoveTopic(topic.id))
+                }) { Text("Delete") } },
+                dismissButton = { TextButton(onClick = { remove = false }) { Text("Cancel") } })
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}

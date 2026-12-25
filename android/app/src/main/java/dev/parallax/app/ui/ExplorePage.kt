@@ -27,7 +27,7 @@ internal fun ExplorePage(state: State, explore: Explore, act: (Action) -> Unit, 
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Link(if (editing && run != null) "Results" else "Home", back)
+            Link(if (editing && run != null) "Results" else "Back", back)
             Eyebrow("Explore · Preview")
         }
         Rule()
@@ -74,7 +74,7 @@ private fun TopicForm(state: State, explore: Explore, act: (Action) -> Unit, ope
     else Primary("Connect ChatGPT", openAccount, Modifier.fillMaxWidth())
     review?.let { approved ->
         RequestConfirmation(state, act, title = "Search this topic?", everyTime = true,
-            detail = "ChatGPT receives these requests. They may count toward your subscription. Parallax contacts publishers directly to check up to ${approved.searches * 10} links. Language and country are search instructions. Results stay in this session until you open a story.\n\n" +
+            detail = "ChatGPT receives these requests. They may count toward your subscription. Parallax contacts publishers directly to check up to ${approved.searches * 10} links. Language and country are search instructions. Results stay in this session until you open a story or save a topic.\n\n" +
                 (0 until approved.searches).joinToString("\n\n") { approved.prompt(it) },
             confirm = "Start search", dismiss = { review = null }) {
             act(Action.SearchTopic(approved, explore.session))
@@ -125,6 +125,7 @@ private fun TopicResults(state: State, run: TopicRun, act: (Action) -> Unit, edi
     Secondary("Edit search", edit, Modifier.fillMaxWidth())
     if (run.hits.isEmpty()) return
     Body("${reports.size} dated reports. Missing dates, possible copies and restricted links are shown separately. Check the event and attribution before comparing.")
+    if (reports.isNotEmpty()) SaveTopic(state, run, act)
     state.explore?.let { GroupedReports(it, state, act) }
     if (reports.size > 1) Body("Select up to eight other publishers, then open a reference. Review your choices under Compare.")
     for ((type, label) in sections) {

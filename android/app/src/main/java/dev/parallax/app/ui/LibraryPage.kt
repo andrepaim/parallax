@@ -161,6 +161,7 @@ internal fun LibraryPage(state: State, act: (Action) -> Unit, openAccount: () ->
                             }
                         } else {
                             ActionRow("Search saved articles", { tool = LibraryTool.SEARCH }, "Claims, reports, documents and earlier versions")
+                            FollowedTopics(state, act)
                             ActionRow("Reading queue", { tool = LibraryTool.QUEUE }, "${library.queue.size} queued")
                             ActionRow("Notebook", { tool = LibraryTool.NOTEBOOK }, "${library.highlights.size} highlights")
                             ActionRow("Bookmarks", { bookmarkOnly = true }, "${library.marks.values.count { it.bookmarked }} saved")
