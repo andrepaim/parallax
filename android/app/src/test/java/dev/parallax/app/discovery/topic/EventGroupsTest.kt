@@ -14,7 +14,7 @@ class EventGroupsTest {
     private val day = LocalDate.parse("2026-01-03")
     private val query = TopicQuery("Bridge vote", "en", "US", day, day)
     private val run = TopicRun(query, 1, Stage.COMPLETE, (0..3).map {
-        val url = "https://site$it.org?private=omit"
+        val url = "https://site$it.org/?private=omit"
         val article = Article(url, "Bridge", "site$it.org", day.toString(),
             listOf("The city council voted to fund repairs.", "The mayor signed a contract.", "z".repeat(2500)))
         TopicHit(url, listOf(0 to it), System.currentTimeMillis(), article.publisher,
