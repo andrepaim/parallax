@@ -2,6 +2,9 @@ package dev.parallax.app.discovery.topic
 
 import dev.parallax.app.*
 import java.time.LocalDate
+import dev.parallax.app.account.WebAnswer
+import dev.parallax.app.account.WebLink
+import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import kotlinx.coroutines.test.runTest
@@ -45,9 +48,45 @@ class EventGroupsTest {
         val state = MutableStateFlow(State(connected = true, explore = current))
         val session = TopicSession(this, state, { 0 }, { _, _ -> error("No network") }, { error("No reads") })
         session.separate(current.groups!!.first().matches.first())
+        session.separate(current.groups.first().matches.first())
         assertEquals(1, state.value.explore?.groups?.size)
         assertEquals(4, state.value.explore?.run?.hits?.size)
         session.undoSeparation()
         assertEquals(current, state.value.explore)
+    }
+
+    @Test fun interruptedGroupingCannotChangeAnotherSearchOrAccount() = runBlocking {
+        for (mode in listOf("cancel", "switch", "replace")) {
+            var generation = 1L
+            val state = MutableStateFlow(State(connected = true))
+            val data = CompletableDeferred<String>()
+            val started = CompletableDeferred<Unit>()
+            val session = TopicSession(this, state, { generation }, { _, _ ->
+                var text = ""
+                val links = run.hits.map { hit -> WebLink(text.length, hit.url).also { text += it.label } }
+                WebAnswer(text, links)
+            }, { url -> run.hits.first { it.url == url }.article!!.copy(sentences = listOf(url, "Reported.")) },
+                { _, _ -> started.complete(Unit); data.await() })
+            session.open()
+            val request = Action.SearchTopic(query, 1)
+            session.start(request)
+            withTimeout(5000) {
+                while (state.value.explore?.run?.stage == Stage.SEARCHING) yield()
+                session.group(state.value.explore!!.run!!.revision)
+                started.await()
+            }
+            when (mode) {
+                "cancel" -> session.cancelGroups()
+                "switch" -> generation++
+                "replace" -> session.start(request)
+            }
+            data.complete(reply)
+            withTimeout(5000) {
+                while (state.value.explore?.grouping == true || state.value.explore?.run?.stage == Stage.SEARCHING) yield()
+            }
+            assertNull(state.value.explore?.groups)
+            if (mode == "switch") assertNull(state.value.explore)
+            session.close()
+        }
     }
 }

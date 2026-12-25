@@ -182,7 +182,7 @@ internal fun TopicComparison(state: State, act: (Action) -> Unit) {
 @Composable
 private fun GroupedReports(plan: Explore, state: State, act: (Action) -> Unit) {
     val run = plan.run ?: return
-    val reports = run.hits.filter { it.access == Access.REPORT }.associateBy { it.url }
+    val reports = remember(run) { EventInputs(run).reports.associateBy { it.url } }
     if (reports.size < 2) return
     var confirm by remember(run.revision) { mutableStateOf(false) }
     plan.groupMessage?.let { Body(it) }
@@ -194,7 +194,7 @@ private fun GroupedReports(plan: Explore, state: State, act: (Action) -> Unit) {
     if (plan.groups == null) {
         Secondary("Group by event", { confirm = true }, Modifier.fillMaxWidth())
         if (confirm) RequestConfirmation(state, act, "Look for shared events?",
-            "One ChatGPT request sends titles, publication dates, publishers and up to 2,400 characters of public passages from each of ${reports.size} dated reports. It may count toward your usage. Check the suggested groups before comparing.",
+            "One ChatGPT request sends titles, publication dates, publishers and up to 2,400 characters of public passages from each of ${reports.size} dated reports (up to 20 reports). It may count toward your usage. Check the suggested groups before comparing.",
             "Group reports", everyTime = true, dismiss = { confirm = false }) { act(Action.GroupReports(run.revision)) }
         return
     }
@@ -205,7 +205,8 @@ private fun GroupedReports(plan: Explore, state: State, act: (Action) -> Unit) {
     plan.groups.forEachIndexed { index, group ->
         var show by remember(group) { mutableStateOf(false) }
         val anchor = reports[group.matches.first().url]?.article ?: return@forEachIndexed
-        ActionRow(anchor.title, { show = !show }, "Event ${index + 1} · ${group.matches.size} reports · " +
+        val passageTitle = anchor.sentences.getOrNull(group.matches.first().sentence) ?: return@forEachIndexed
+        ActionRow(passageTitle.take(180), { show = !show }, "Event ${index + 1} · ${group.matches.size} reports · " +
             if (show) "Hide passages" else "Check passages")
         if (show) {
             for (match in group.matches) {

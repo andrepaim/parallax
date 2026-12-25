@@ -78,25 +78,39 @@ internal class TopicSession(
     fun group(id: Long) {
         val plan = state.value.explore ?: return
         val run = plan.run ?: return
-        if (!state.value.connected || plan.session != generation() || run.revision != id ||
+        if (!state.value.connected || plan.session != generation() || run.revision != id || revision != id ||
             run.stage !in listOf(Stage.COMPLETE, Stage.PARTIAL) || plan.grouping || plan.groups != null) return
         val inputs = EventInputs(run)
         if (inputs.reports.size < 2) return
         state.update { it.copy(explore = plan.copy(grouping = true, groupMessage = null)) }
         job = scope.launch {
+            var problem = "Event grouping timed out."
             val groups = try {
                 withTimeoutOrNull(90_000) {
                     val reply = classify(inputs.payload(), plan.session)
+                    problem = "Could not validate the passages. All reports remain available."
                     withContext(Dispatchers.Default) { inputs.parse(reply) }
                 }
             } catch (cancelled: CancellationException) {
                 if (isActive && revision == id) cancelGroups()
                 throw cancelled
+            } catch (failure: dev.parallax.app.account.AiFailure) {
+                problem = when (failure.problem) {
+                    dev.parallax.app.account.AiProblem.AllowanceUsedUp -> "ChatGPT usage limit reached."
+                    dev.parallax.app.account.AiProblem.NoAccess, dev.parallax.app.account.AiProblem.NeedsReconnecting ->
+                        "Check ChatGPT connection and access."
+                    else -> "ChatGPT could not group these reports."
+                }
+                null
             } catch (_: Exception) { null }
             ensureActive()
-            if (revision != id || generation() != plan.session) return@launch
+            if (revision != id) return@launch
+            if (generation() != plan.session) {
+                close()
+                return@launch
+            }
             val message = when {
-                groups == null -> "Could not validate the groups. All reports remain available."
+                groups == null -> problem
                 groups.isEmpty() -> "No shared events identified. Check the reports individually."
                 else -> null
             }
@@ -115,6 +129,7 @@ internal class TopicSession(
         val plan = state.value.explore ?: return
         val groups = plan.groups ?: return
         val next = groups.map { group -> EventGroup(group.matches - match) }.filter { it.matches.size >= 2 }
+        if (next == groups) return
         state.update { it.copy(explore = plan.copy(groups = next, beforeSplit = groups)) }
     }
 

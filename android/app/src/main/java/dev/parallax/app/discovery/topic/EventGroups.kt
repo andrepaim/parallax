@@ -16,7 +16,8 @@ Separate forecasts, proposals, individual votes, judgments, enactment and effect
 Separate different meetings, launches and measurement series including PRODES and DETER.
 A common topic, similar titles or a common publisher is insufficient. Omit uncertain links.
 Return only JSON {"events":[{"members":[{"report":0,"sentence":1},{"report":2,"sentence":0}]}]}.
-Use integer IDs exactly as supplied. Use at least two different reports per group. You may reference
+Use integer IDs exactly as supplied. Return at most 12 events. Cite each report at most once per event.
+Use at least two different reports per group. You may reference
 one report in two events only using different passages. Never write summaries, URLs or quotes."""
 
 internal class EventInputs(run: TopicRun) {
