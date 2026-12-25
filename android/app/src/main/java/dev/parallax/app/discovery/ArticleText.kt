@@ -35,6 +35,13 @@ internal object ArticleText {
             val value = element.attr(if (element.tagName() == "time") "datetime" else "content").trim()
             if (value.isNotEmpty()) return value
         }
+        // A Brazilian public portal marks publication and modification separately.
+        val stamp = document.select("#plone-document-byline .documentPublished").singleOrNull()
+        if (stamp != null && stamp.text().startsWith("Publicado em ")) {
+            val value = stamp.select(".value").singleOrNull()?.text().orEmpty()
+            val match = Regex("""(\d{2})/(\d{2})/(\d{4})(?: \d{2}h\d{2})?""").matchEntire(value)
+            if (match != null) return "${match.groupValues[3]}-${match.groupValues[2]}-${match.groupValues[1]}"
+        }
         return ""
     }
 

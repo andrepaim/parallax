@@ -80,6 +80,9 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                                 act(if (active != null && action == Action.Cancel) Action.CancelAnalysis(url) else action)
                             }, openAccount, openSettings)
                         }
+                        state.explore != null -> pages.SaveableStateProvider("topics") {
+                            ExplorePage(state, state.explore, act, openAccount)
+                        }
                         following -> pages.SaveableStateProvider("following") {
                             FollowingPage(state, act) { following = false }
                         }
@@ -186,6 +189,9 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                     } else Link("Connect ChatGPT for automatic analysis", openAccount)
                 }
                 Link("Paste article text", { focus.clearFocus(); paste = true })
+                Rule()
+                ActionRow("Explore a topic", { focus.clearFocus(); act(Action.ExploreTopics) },
+                    "Preview · Search public reporting with ChatGPT")
             }
             val pending = state.analysis.filterValues { it.active }
             pending.entries.firstOrNull()?.let { (url, status) ->

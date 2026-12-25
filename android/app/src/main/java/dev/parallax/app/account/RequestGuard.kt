@@ -14,6 +14,7 @@ internal class RequestGuard {
     private var generation = 0L
     private var accepting = true
     private val requests = mutableSetOf<Ticket>()
+    @Synchronized fun generation() = generation
     @Synchronized fun isOpen() = accepting
     @Synchronized fun begin(job: Job): Ticket {
         if (!accepting) throw ReauthorizationRequired()

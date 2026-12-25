@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import dev.parallax.app.account.Account
 import dev.parallax.app.companion.EntityResearch
 import dev.parallax.app.companion.Explainer
+import dev.parallax.app.discovery.topic.*
 import dev.parallax.app.discovery.Discovery
 import dev.parallax.app.discovery.ArticleText
 import dev.parallax.app.ui.Parallax
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
 
     private fun receive(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            reader.act(Action.CloseTopics)
             reader.act(Action.Home)
             val link = sharedLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
             reader.act(Action.Url(link.orEmpty()))
@@ -81,6 +83,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val history = History(app)
     private val storage = Mutex()
     private val discovery = Discovery(account::search, account::complete)
+    private val topics = TopicSession(viewModelScope, state, { account.generation },
+        { prompt, session -> account.topicSearch(prompt, session) }, discovery::read)
     private val research = EntityResearch(account::research)
     private val explainer = Explainer(account::complete)
     private val questions = Questions(account::complete)
@@ -121,6 +125,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             account.connection.collect { connection ->
                 if (state.value.connected && !connection.connected) automatic.cancelAll()
+                if (state.value.explore?.let { it.session != account.generation || !connection.connected && it.run != null } == true)
+                    topics.close()
                 state.update { it.copy(connected = connection.connected, accountMessage = connection.message,
                     signInPhase = connection.phase, catalog = connection.catalog) }
             }
@@ -273,6 +279,23 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = state.value
         val story = current.story
         when (action) {
+            Action.ExploreTopics -> if (story == null && current.progress.isBlank()) topics.open()
+            Action.CloseTopics -> topics.close()
+            is Action.SearchTopic -> if (story == null) topics.start(action)
+            Action.CancelTopic -> topics.cancel()
+            is Action.ReadTopic -> {
+                if (story != null || current.progress.isNotEmpty()) return
+                val article = topics.choose(action) ?: return
+                val previous = current.history.firstOrNull { it.seed.url == article.url }
+                if (previous != null) open(previous)
+                else saveUpdate(recordRead(null, article, System.currentTimeMillis()), opening = true)
+            }
+            is Action.CompareTopic -> {
+                val plan = current.explore ?: return
+                if (story == null || plan.reference != story.seed.url || plan.session != account.generation ||
+                    plan.run?.revision != action.revision || plan.also.isEmpty()) return
+                act(Action.Compare(plan.also, selectedOnly = true))
+            }
             Action.Connect, is Action.Browse -> error("Requires an activity")
             is Action.Url -> state.update { it.copy(url = action.value.take(8192), error = "") }
             is Action.Organize -> organize(action.edit)
@@ -355,6 +378,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 state.update { it.copy(progress = "", error = "", lookup = null) }
             }
             is Action.UpdateSettings -> {
+                if (current.settings.preferredModel != action.settings.preferredModel) topics.close()
                 if (current.settings.automatic != action.settings.automatic ||
                     current.settings.preferredModel != action.settings.preferredModel) automatic.cancelAll()
                 preferences.save(action.settings)
@@ -363,6 +387,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             Action.RefreshModels -> account.refreshModels()
             Action.CancelSignIn -> account.cancelSignIn()
             Action.Disconnect -> {
+                topics.close()
                 automatic.cancelAll()
                 act(Action.Cancel)
                 // Permission belongs to the connected account. The next one starts by asking again.
@@ -398,6 +423,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is Action.Delete -> {
+                topics.close()
                 automatic.forget(action.story.seed.url)
                 search(null)
                 updateHistory { remove(action.story.seed.url) }
@@ -434,7 +460,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     story.seed.copy(title = title)
                 } else story.seed
                 runTask(if (seed.restricted) "Finding accessible coverage…" else "Preparing comparison…") {
-                    val urls = if (action.extraUrls.isEmpty()) emptyList() else
+                    val urls = if (action.selectedOnly) action.extraUrls else if (action.extraUrls.isEmpty()) emptyList() else
                         (action.extraUrls + story.sources.map { it.url }).distinct()
                     val compared = withContext(Dispatchers.Default) {
                         discovery.compare(seed, urls) { message ->

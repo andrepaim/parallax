@@ -38,6 +38,12 @@ internal fun installationUrn(saved: String?): String {
 class Account(context: Context, private val preferredModel: () -> String) {
     private val engine = shared(context.applicationContext)
     val connection = engine.status.asStateFlow()
+    internal val generation get() = engine.generation
+    internal suspend fun topicSearch(prompt: String, expected: Long): WebAnswer =
+        engine.request(preferredModel()) { token, model, onCall ->
+            if (expected != generation) throw CancellationException("Account changed")
+            engine.provider.searchWeb(token, model, prompt, onCall, allowCitationOverflow = true)
+        }
     fun refreshModels() = engine.account.refreshModels()
     fun cancelSignIn() = engine.cancelSignIn()
     fun connect(activity: Activity) = engine.connect(activity)
@@ -58,6 +64,7 @@ class Account(context: Context, private val preferredModel: () -> String) {
         private val starting = AtomicBoolean(false)
         private var setup: Job? = null
         private val requests = RequestGuard()
+        val generation get() = requests.generation()
         val status = MutableStateFlow(Connection("Checking ChatGPT connection…", SignInPhase.STARTING))
         val account = ChatGptAccount(
             scope = scope,

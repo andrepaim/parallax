@@ -71,3 +71,9 @@
 62. Tap Save article and choose Bookmarks, Reading queue and a new collection. Check that the icon is filled and that the article appears in all three places in Library. Clear them and check that the icon is empty.
 63. Switch between Home and Library. Open a story from each and go back. Each must return to the section it came from. From a collection, share a link to Parallax. Home must appear with the link ready to open.
 64. Upgrade a signed 1.1 install. Check that comparisons, bookmarks, the queue, collections and notes are unchanged and that the first ChatGPT request still asks for permission.
+
+## Explore preview
+
+- Launch signed out and inspect the topic form. Connect through the account sheet. Confirm the question, language, country, dates, search limits and publisher contact before any search. Try invalid dates. Decline even with ordinary request confirmations disabled.
+- Start two searches, cancel, rotate and disconnect. No stale results may appear after account changes. Share a URL into an open search and verify the original link field. Kill the process and ensure no search restarts.
+- Compare inaccessible links, a PDF, a government page, an undated page and near copies. Check that only opening a result saves it. Pick other publishers and a reference. Review exactly those URLs under Compare and decline. Verify existing article history and automatic settings are unchanged. Return to the result list.
