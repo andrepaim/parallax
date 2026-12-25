@@ -70,11 +70,13 @@ data class State(
     val search: LibraryResults? = null,
     val collectionAnswer: CollectionAnswer? = null,
     val catalog: ModelCatalog = ModelCatalog(),
+    val journalProblem: Boolean = false,
     val follows: List<FollowedTopic> = emptyList(),
     val explore: Explore? = null
 )
 sealed interface Action {
     data object ExploreTopics : Action
+    data class RecoverTopics(val reset: Boolean) : Action
     data class SaveTopic(val revision: Long, val previous: FollowedTopic?) : Action
     data class RevisitTopic(val id: String) : Action
     data class PauseTopic(val id: String, val paused: Boolean) : Action

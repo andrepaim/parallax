@@ -136,15 +136,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     signInPhase = connection.phase, catalog = connection.catalog) }
             }
         }
-        viewModelScope.launch {
-            try {
-                journal.load()
-                journal.topics.collect { rows -> state.update { it.copy(follows = rows) } }
-            } catch (e: Exception) {
-                ensureActive()
-                fail("Could not load followed topics. Saved articles are still available.")
-            }
-        }
+        viewModelScope.launch { journal.topics.collect { rows -> state.update { it.copy(follows = rows) } } }
+        viewModelScope.launch { journal.loadProblem.collect { error -> state.update { it.copy(journalProblem = error) } } }
+        act(Action.RecoverTopics(false))
         updateHistory {}
     }
 
@@ -307,9 +301,18 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         when (action) {
             Action.ExploreTopics -> if (story == null && current.progress.isBlank()) topics.open()
             Action.CloseTopics -> topics.close()
+            is Action.RecoverTopics -> viewModelScope.launch {
+                try {
+                    if (action.reset) journal.resetUnreadable() else journal.load()
+                } catch (_: Exception) {
+                    ensureActive()
+                    fail("Could not load followed topics. Saved articles are still available.")
+                }
+            }
             is Action.SaveTopic -> {
                 val plan = current.explore ?: return
                 val run = plan.run ?: return
+                if (run.stage !in setOf(Stage.COMPLETE, Stage.PARTIAL) || current.journalProblem) return
                 if (plan.session != account.generation || action.revision != run.revision || plan.stored != null) return
                 val now = System.currentTimeMillis()
                 editTopics({ rows ->
@@ -326,6 +329,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is Action.RevisitTopic -> {
+                if (story != null || current.progress.isNotBlank() || current.explore != null) return
                 val follow = current.follows.singleOrNull { it.id == action.id && !it.paused } ?: return
                 val query = follow.query(java.time.LocalDate.now(java.time.ZoneOffset.UTC))
                 topics.open(TopicDraft(query.phrase, query.start.toString(), query.end.toString(),

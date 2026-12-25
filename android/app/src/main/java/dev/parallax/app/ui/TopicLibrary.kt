@@ -12,9 +12,12 @@ import dev.parallax.app.formatSavedAt
 
 @Composable
 internal fun SaveTopic(state: State, run: TopicRun, act: (Action) -> Unit) {
+    if (run.stage !in setOf(Stage.COMPLETE, Stage.PARTIAL)) return
     val saved = state.explore?.stored
     val prior = state.follows.firstOrNull { it.matches(run.query) }
     when {
+        state.journalProblem -> Body("Review the topic storage problem in Library.")
+        prior != null && run.query.end.toString() < prior.checks.first().end -> Body("This search ends before the latest saved check.")
         saved != null -> Body(saved)
         run.query.days() > 366 -> Body("To follow a topic, use a window of up to 366 days.")
         prior?.paused == true -> Body("Resume this topic in Library to save a new check.")
@@ -24,7 +27,7 @@ internal fun SaveTopic(state: State, run: TopicRun, act: (Action) -> Unit) {
             Secondary(if (prior == null) "Follow this topic" else "Save this check", { confirm = true }, Modifier.fillMaxWidth())
             if (confirm) AlertDialog(onDismissRequest = { confirm = false },
                 title = { Text("Save on this device?") },
-                text = { Body("Save the query, search settings, check counts and dated report links, titles, publishers and text fingerprints. Anyone using this reader can see them. Keep up to 40 links and 12 checks per topic. Each refresh needs your approval.") },
+                text = { Body("Save the query, search settings, check counts and dated report links, titles, publishers and text fingerprints. Anyone using this reader can see them. Keep up to 40 links and 12 checks per topic. Future checks use the same number of days ending today. Each refresh needs your approval.") },
                 confirmButton = { TextButton(onClick = {
                     confirm = false
                     act(Action.SaveTopic(run.revision, prior))
@@ -40,7 +43,19 @@ internal fun FollowedTopics(state: State, act: (Action) -> Unit) {
     ActionRow("Followed topics", { open = true }, "${state.follows.size} saved · manual checks")
     if (!open) return
     ParallaxSheet("Library", "Followed topics", { open = false }) {
-        if (state.follows.isEmpty()) Body("Search in Explore, then choose Follow this topic to keep a local record.")
+        if (state.journalProblem) {
+            Body("Followed topics could not be loaded. Retry or remove the unreadable journal. Your articles are stored separately.")
+            Link("Retry", { act(Action.RecoverTopics(false)) })
+            var reset by remember { mutableStateOf(false) }
+            Link("Reset followed topics", { reset = true })
+            if (reset) AlertDialog(onDismissRequest = { reset = false },
+                title = { Text("Erase all followed topics and checks?") },
+                confirmButton = { TextButton(onClick = {
+                    reset = false
+                    act(Action.RecoverTopics(true))
+                }) { Text("Erase topics") } },
+                dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
+        } else if (state.follows.isEmpty()) Body("Search in Explore, then choose Follow this topic to keep a local record.")
         for (topic in state.follows) key(topic.id) {
             val latest = topic.checks.first()
             Rule()
@@ -55,10 +70,11 @@ internal fun FollowedTopics(state: State, act: (Action) -> Unit) {
             var expanded by remember { mutableStateOf(false) }
             Link(if (expanded) "Hide reports" else "Saved links and checks", { expanded = !expanded })
             if (expanded) {
-                for (check in topic.checks) Body("${formatSavedAt(check.time)} · ${check.count} reports" +
+                for (check in topic.checks) Body("${check.start} – ${check.end} · Saved ${formatSavedAt(check.time)} · ${check.count} reports" +
                     if (check.partial) " · Partial" else "")
                 for (item in topic.items) ActionRow(item.title, { act(Action.Browse(item.url)) },
-                    "${item.publisher} · ${item.date} · ${item.change}", external = true)
+                    "${item.publisher} · ${item.date} · " + if (item.changed == latest.time) item.change
+                    else "Last changed ${formatSavedAt(item.changed)}", external = true)
             }
             Link(if (topic.paused) "Resume" else "Pause", { act(Action.PauseTopic(topic.id, !topic.paused)) })
             var remove by remember { mutableStateOf(false) }
