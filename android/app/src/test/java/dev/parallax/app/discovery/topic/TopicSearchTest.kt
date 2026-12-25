@@ -58,6 +58,20 @@ class TopicSearchTest {
         assertEquals(Access.REPORT, result.hits.first().access)
     }
 
+    @Test fun officialErrorsStayVisibleAndSlowReadsSaveTheNextCall() = runBlocking {
+        var time = 0L
+        val engine = TopicSearch({ answer(listOf("https://www.bcb.gov.br/error", "https://www.bcb.gov.br/timeout")) },
+            { address ->
+                time = 125_000
+                if (address.endsWith("timeout")) withTimeout(1) { awaitCancellation() }
+                else error("no text")
+            }, elapsed = { time })
+        val result = engine.run(TopicRun(query.copy(searches = 2), 1)) {}
+        assertEquals(1, result.calls)
+        assertEquals(2, result.hits.count { it.access == Access.OFFICIAL && it.article == null })
+        assertEquals(Stage.PARTIAL, result.stage)
+    }
+
     @Test fun partialAndInaccessibleAreDistinct() = runBlocking {
         var calls = 0
         val engine = TopicSearch({

@@ -12,6 +12,16 @@ class DevelopmentsTest {
     private val seed = Article("https://g1.globo.com/cidade/noticia", "Câmara aprova verba para transporte",
         "g1.globo.com", "2025-06-10", listOf("A cidade investirá R$ 1 milhão."))
     private val previous = Story(seed, savedAt = 10, followed = true)
+    @Test fun topicReadRestoresAccessWithoutMovingOldClaimsToNewText() {
+        val restricted = previous.copy(seed = seed.copy(restricted = true, sentences = emptyList()),
+            overviewEvidence = listOf(Detail(0, 0)))
+        val update = topicRead(restricted, seed, 11)
+        assertTrue(update.archive)
+        assertTrue(update.story.followed)
+        assertEquals(seed, update.story.seed)
+        assertNull(update.story.overviewEvidence)
+    }
+
     private val html = """
         <meta property="article:published_time" content="2025-06-10T09:00:00-03:00">
         <h1>Mais verba para transporte</h1><div class="mc-article-body">

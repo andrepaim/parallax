@@ -139,6 +139,7 @@ private fun TopicResults(state: State, run: TopicRun, act: (Action) -> Unit, edi
             val canOpen = type == Access.REPORT && !samePublisher
             Eyebrow(hit.publisher + (hit.date?.let { " · $it" } ?: ""))
             Body(article?.title ?: hit.url, color = LocalPalette.current.ink)
+            if (type == Access.OFFICIAL && article == null) Body("Link only · text unavailable")
             hit.copyOf?.let { url -> Body("Overlaps " + run.hits.first { it.url == url }.publisher) }
             if (article != null) {
                 Body(article.sentences.firstOrNull().orEmpty().take(240))
@@ -167,6 +168,8 @@ internal fun TopicComparison(state: State, act: (Action) -> Unit) {
     if (plan.also.isEmpty() || plan.reference != state.story?.seed?.url) return
     var confirm by remember(run.revision) { mutableStateOf(false) }
     Eyebrow("Your reference from Explore")
+    if (run.hits.none { it.article == state.story?.seed })
+        Body("Your saved comparison uses an earlier version. Check Updates before comparing these reports.")
     Primary("Compare selected reports · ${plan.also.size}", { confirm = true }, Modifier.fillMaxWidth())
     if (confirm) RequestConfirmation(state, act, "Compare these reports?",
         "Parallax will read the selected links again. ChatGPT receives event details and excerpts from the saved reference and these reports. This may count toward your usage. Existing comparison results may change.\n\n" +

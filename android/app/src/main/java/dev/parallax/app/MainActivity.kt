@@ -294,8 +294,11 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 if (story != null || current.progress.isNotEmpty()) return
                 val article = topics.choose(action) ?: return
                 val previous = current.history.firstOrNull { it.seed.url == article.url }
-                if (previous != null) open(previous)
-                else saveUpdate(recordRead(null, article, System.currentTimeMillis()), opening = true)
+                val update = topicRead(previous, article, System.currentTimeMillis())
+                if (previous == update.story) open(previous) else {
+                    if (previous != null) automatic.forget(article.url)
+                    saveUpdate(update, opening = true)
+                }
             }
             is Action.CompareTopic -> {
                 val plan = current.explore ?: return

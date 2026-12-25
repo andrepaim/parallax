@@ -33,6 +33,14 @@ internal fun Story.recordComparison(result: Story, now: Long): StoryUpdate {
     ), archive = changed)
 }
 
+/** A deliberate Explore open can replace a restricted snapshot. Do not attach its old claims to new text. */
+internal fun topicRead(previous: Story?, article: Article, now: Long): StoryUpdate {
+    if (previous != null && previous.seed.restricted && !article.restricted)
+        return StoryUpdate(Story(article, savedAt = now, followed = previous.followed, unread = previous.followed),
+            archive = true, message = "Opened the readable report. Your earlier version is in Updates.")
+    return recordRead(previous, article, now)
+}
+
 internal fun recordRead(previous: Story?, article: Article, now: Long): StoryUpdate {
     if (previous == null) return StoryUpdate(Story(article, savedAt = now))
     if (article == previous.seed) return StoryUpdate(previous)

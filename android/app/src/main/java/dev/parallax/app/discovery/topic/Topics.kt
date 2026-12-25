@@ -94,6 +94,7 @@ internal fun order(query: TopicQuery, results: List<TopicHit>): List<TopicHit> {
 internal class TopicSearch(
     private val provider: TopicProvider, private val read: suspend (String) -> Article,
     private val now: () -> Long = System::currentTimeMillis,
+    private val elapsed: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private suspend fun check(query: TopicQuery, url: String, positions: List<Pair<Int, Int>>): TopicHit {
         val original = PublicWeb.cleanUrl(url)
@@ -105,7 +106,7 @@ internal class TopicSearch(
             classify(query, hit, original.host, article)
         } catch (_: Exception) {
             currentCoroutineContext().ensureActive()
-            hit
+            classify(query, hit, original.host, null)
         }
     }
 
@@ -132,9 +133,14 @@ internal class TopicSearch(
         val finished = mutableListOf<TopicHit>()
         var successes = 0
         fun warn(message: String) { run = run.copy(warnings = (run.warnings + message).distinct()) }
+        val started = elapsed()
         val done = withTimeoutOrNull(180_000) {
             for (page in 0 until query.searches) {
                 ensureActive()
+                if (page > 0 && elapsed() - started > 120_000) {
+                    warn("Skipped the second request because less than a minute remained.")
+                    break
+                }
                 run = run.copy(calls = page + 1)
                 publish(run)
                 val answer = try {
