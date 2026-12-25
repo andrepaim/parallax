@@ -119,8 +119,9 @@ class Discovery(
         }
         if (candidates.isEmpty()) {
             notes.add("No accessible reports from other publishers were found. Add another article URL to try again.")
-            return if (seed.restricted) restrictedStory(seed, emptyList(), emptyList(), notes)
-            else Story(seed = seed, notes = notes.distinct(), relatedReports = related.takeIf { it.isNotEmpty() })
+            val empty = if (seed.restricted) restrictedStory(seed, emptyList(), emptyList(), notes)
+                else Story(seed = seed, notes = notes.distinct())
+            return empty.withRelated(related)
         }
         progress(if (seed.restricted) "Checking reports against the public headline…"
             else "Checking the exact event and comparing individual claim sentences…")
@@ -128,8 +129,15 @@ class Discovery(
             complete(if (seed.restricted) RESTRICTED_SYSTEM else SYSTEM, payload(seed, candidates).toString())
         }
         val story = groundedStory(seed, candidates, result, notes)
-        return story.copy(relatedReports = (related + story.relatedReports.orEmpty()).distinctBy { it.url }
-            .takeIf { it.isNotEmpty() })
+        return story.withRelated(related)
+    }
+
+    private fun Story.withRelated(links: List<RelatedReport>): Story {
+        val accepted = (listOf(seed) + sources).map { it.url }.toSet()
+        val dependent = relatedReports.orEmpty().filter { it.url !in accepted }
+        val eligible = accepted + dependent.map { it.url }
+        val extras = links.filter { it.url !in eligible && (it.overlaps == null || it.overlaps in eligible) }
+        return copy(relatedReports = (extras + dependent).distinctBy { it.url }.takeIf { it.isNotEmpty() })
     }
 
     internal companion object {

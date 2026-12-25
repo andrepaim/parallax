@@ -71,14 +71,16 @@ private fun EventBody(event: EventPage, story: Story, act: (Action) -> Unit) {
         Body("These links contribute no claims or additional support.")
         event.overlapGroups.forEach { (url, group) ->
             val source = (listOf(story.seed) + story.sources).firstOrNull { it.url == url }
-            if (url != null) Eyebrow("Text overlaps ${source?.publisher ?: url}")
+            val publisher = source?.publisher ?: story.relatedReports.orEmpty().firstOrNull { it.url == url }?.publisher
+            Eyebrow(if (publisher == null) "Other exclusions" else "Text overlaps $publisher")
             group.forEach { report ->
                 val label = when (report.reason) {
                     RelatedReason.DEPENDENT -> "Possible shared origin"
                     RelatedReason.OVERLAP -> "Similar text"
-                    RelatedReason.SAME_PUBLISHER -> "Same publisher"
+                    RelatedReason.SAME_PUBLISHER -> "Same publisher · event not checked"
                 }
-                ActionRow(report.title.ifBlank { report.publisher }, { act(Action.Browse(report.url)) },
+                if (story.demo || !report.url.startsWith("https://")) Body("${report.publisher} · $label")
+                else ActionRow(report.title.ifBlank { report.publisher }, { act(Action.Browse(report.url)) },
                     "${report.publisher} · $label", external = true)
             }
         }

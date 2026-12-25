@@ -35,6 +35,27 @@ class PipelineTest {
         assertEquals(0, answer.evidence.single().articleIndex)
     }
 
+    @Test fun overlapRequiresARetainedSourceAndRedirectsCannotDuplicateIt() = runBlocking {
+        val links = listOf(news, "https://wire.example/story", "https://mirror.example/page")
+        val fetch: suspend (String) -> Pair<String, String> = { url ->
+            (if ("mirror" in url) news else url) to html
+        }
+        val offTopic = Discovery({ links }, { _, _ -> """{"matches":[],"claims":[]}""" }, fetch)
+        assertTrue(offTopic.compare(seed, emptyList()) {}.relatedReports.isNullOrEmpty())
+        val matched = Discovery({ links }, { _, _ -> comparison }, fetch)
+        val copy = matched.compare(seed, emptyList()) {}.relatedReports!!.single()
+        assertEquals(news, copy.overlaps)
+        assertEquals(RelatedReason.OVERLAP, copy.reason)
+    }
+
+    @Test fun restrictedReferenceRetainsSamePublisherRedirectWithoutClaimSupport() = runBlocking {
+        val redirect = Discovery({ listOf(news) }, { _, _ -> error("unexpected") },
+            { "https://paper.example/other" to html })
+        val saved = redirect.compare(seed.copy(restricted = true, sentences = emptyList()), emptyList()) {}
+        assertEquals(RelatedReason.SAME_PUBLISHER, saved.relatedReports!!.single().reason)
+        assertTrue(saved.claims.isEmpty())
+    }
+
     @Test fun suppliedUrlsSkipSearchAndBlockedSourcesSkipComparison() = runBlocking {
         val service = Discovery({ error("Unexpected search") }, { _, _ -> error("No passage available") },
             { throw IOException("Blocked") })
