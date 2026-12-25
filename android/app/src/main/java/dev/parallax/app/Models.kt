@@ -1,5 +1,6 @@
 package dev.parallax.app
 
+import dev.parallax.app.discovery.topic.*
 import dev.parallax.app.account.ModelCatalog
 import dev.parallax.app.account.SignInPhase
 import dev.parallax.app.account.WebAnswer
@@ -60,9 +61,18 @@ data class State(
     val library: Library = Library(),
     val search: LibraryResults? = null,
     val collectionAnswer: CollectionAnswer? = null,
-    val catalog: ModelCatalog = ModelCatalog()
+    val catalog: ModelCatalog = ModelCatalog(),
+    val explore: Explore? = null
 )
 sealed interface Action {
+    data object ExploreTopics : Action
+    data object CloseTopics : Action
+    data class EditTopic(val draft: TopicDraft) : Action
+    data class SelectTopic(val revision: Long, val urls: Set<String>) : Action
+    data class SearchTopic(val query: TopicQuery, val session: Long) : Action
+    data object CancelTopic : Action
+    data class ReadTopic(val revision: Long, val url: String, val also: List<String>) : Action
+    data class CompareTopic(val revision: Long) : Action
     data class Url(val value: String) : Action
     data object Read : Action
     data object ReadWithoutAnalysis : Action
@@ -94,7 +104,7 @@ sealed interface Action {
     data class Open(val story: Story, val highlight: Highlight? = null) : Action
     data class CheckFollowing(val urls: List<String>) : Action
     data class Delete(val story: Story) : Action
-    data class Compare(val extraUrls: List<String> = emptyList(), val headline: String? = null) : Action
+    data class Compare(val extraUrls: List<String> = emptyList(), val headline: String? = null, val selectedOnly: Boolean = false) : Action
     data class Lookup(val entity: Entity) : Action
     data class Explain(val index: Int, val portuguese: Boolean, val simple: Boolean) : Action
     data class Ask(val question: String, val acrossTime: Boolean = false) : Action

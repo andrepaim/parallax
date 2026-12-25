@@ -10,6 +10,15 @@ class ArticleTextTest {
         <p>Engineers said that construction would begin next month and last approximately six weeks. The existing pedestrian walkway will remain open throughout the construction period.</p>
     """.trimIndent()
 
+    @Test fun governmentBylineIgnoresModificationTime() {
+        val html = """<h1>Report</h1><div id="plone-document-byline">
+            <span class="documentPublished">Publicado em <span class="value">07/01/2025 17h25</span></span>
+            <span class="documentModified">Atualizado em <span class="value">10/01/2025 18h10</span></span>
+            </div><article>$paragraphs</article>"""
+        assertEquals("2025-01-07", ArticleText.extract("https://www.gov.br/page", html).publishedAt)
+        assertEquals("", ArticleText.extract("https://www.gov.br/page", html.replace("Publicado", "Atualizado")).publishedAt)
+    }
+
     @Test fun keepsVisibleArticleSentencesAndExcludesNavigationAndHiddenText() {
         val article = ArticleText.extract("https://example.com/article?utm_source=mail", """
             <html><head><meta property="og:title" content="Bridge approved"><meta property="article:published_time" content="2026-12-22"></head>
