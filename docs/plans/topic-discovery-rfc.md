@@ -2,7 +2,7 @@
 
 **Status** — Draft • Paired S22 trial complete • No provider qualified for Explore\
 **Baseline** — [Parallax 1.2 for Android](../releases/1.2.0.md)\
-**Decision requested** — Should we test a separate view for official records and refine broad queries before the matched ten-topic study?
+**Decision requested** — How should we generalize the [WSL calibration](wsl-retrieval.md) and qualify a search route beyond the two examples?
 
 ## 1. Proposal
 

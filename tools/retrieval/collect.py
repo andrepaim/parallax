@@ -27,10 +27,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post(action, body):
+def post(action, body, *, api_key=None):
     request = urllib.request.Request(
         "https://api.monid.ai/v1/" + action, json.dumps(body).encode(),
-        {"Authorization": "Bearer " + os.environ["MONID_API_KEY"],
+        {"Authorization": "Bearer " + (api_key or os.environ["MONID_API_KEY"]),
          "Content-Type": "application/json"})
     with urllib.request.build_opener(NoRedirect).open(request, timeout=45) as response:
         return json.loads(response.read(4 * 1024 * 1024))
@@ -41,10 +41,10 @@ def endpoint(route):
     return {"provider": provider, "endpoint": path}
 
 
-def inspect(route):
-    spec = post("inspect", endpoint(route))
+def inspect(route, **credentials):
+    spec = post("inspect", endpoint(route), **credentials)
     price = {"type": "PER_CALL", "amount": {"value": 0, "currency": "USD"}}
-    if (spec.get("price") != price or
+    if (spec.get("price") != price or isinstance(spec["price"]["amount"]["value"], bool) or
             any(spec.get(k) != v for k, v in endpoint(route).items())):
         raise ValueError("Free route unavailable")
     return spec.get("offer", {}).get("limits")
@@ -66,7 +66,7 @@ def request(topic, route, page):
 
 
 def parse(route, response):
-    if response.get("cost") != {"value": 0, "currency": "USD"}:
+    if response.get("cost") != {"value": 0, "currency": "USD"} or isinstance(response["cost"]["value"], bool):
         raise ValueError("Unknown or nonzero charge")
     status = (response.get("providerResponse") or {}).get("httpStatus")
     if status != 200 or response.get("status") != "COMPLETED":
