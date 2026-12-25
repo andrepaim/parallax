@@ -318,7 +318,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 editTopics({ rows ->
                     val previous = rows.singleOrNull { it.matches(run.query) }
                     require(previous == action.previous)
-                    val next = observe(run, previous, now)
+                    val next = observe(run, previous, now).withReadState(rows)
                     listOf(next) + rows.filterNot { it.id == next.id }
                 }) {
                     state.update {

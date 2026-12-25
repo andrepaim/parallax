@@ -35,7 +35,8 @@ internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
                 }
                 if (!latest) Body("Unread changes come first, followed by new links.")
                 if (state.error.isNotBlank()) Body(state.error)
-                if (visible.isEmpty()) Body(if (entries.isEmpty()) "No active topics. Review followed topics in Library."
+                if (visible.isEmpty()) Body(if (last == null) "No active topics. Review followed topics in Library."
+                    else if (entries.isEmpty()) "No saved links yet."
                     else "All caught up. Turn off Unread only to see earlier links.")
             }
             items(visible, key = { it.report.url }) { item ->

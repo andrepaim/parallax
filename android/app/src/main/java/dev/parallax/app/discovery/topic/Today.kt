@@ -12,9 +12,9 @@ internal fun today(follows: List<FollowedTopic>, chronological: Boolean = false)
     val pairs = active.flatMap { topic -> topic.items.map { topic to it } }
     val entries = pairs.groupBy { it.second.url }.values.map { group ->
         val latest = group.maxBy { it.second.changed }.second
-        TodayItem(latest, group.map { it.first }, group.any {
-            it.second.fingerprint == latest.fingerprint && !it.second.read
-        })
+        val same = group.map { it.second }.filter { it.fingerprint == latest.fingerprint }
+        val display = if (same.any { it.change == "Text changed" }) latest.copy(change = "Text changed") else latest
+        TodayItem(display, group.map { it.first }, same.none { it.read })
     }
     val recent = compareByDescending<TodayItem> { it.report.changed }.thenBy { it.report.url }
     if (chronological) return entries.sortedWith(recent)
@@ -25,5 +25,14 @@ internal fun today(follows: List<FollowedTopic>, chronological: Boolean = false)
 internal fun List<FollowedTopic>.markRead(item: TopicItem, read: Boolean) = map { topic ->
     topic.copy(items = topic.items.map {
         if (it.url == item.url && it.fingerprint == item.fingerprint) it.copy(read = read) else it
+    })
+}
+
+/** Inherit only an exact, previously reviewed version. Changes get a new unread flag. */
+internal fun FollowedTopic.withReadState(rows: List<FollowedTopic>): FollowedTopic {
+    val earlier = rows.flatMap { it.items }.groupBy { it.url to it.fingerprint }
+    return copy(items = items.map { item ->
+        val matches = earlier[item.url to item.fingerprint].orEmpty()
+        if (matches.any { it.read }) item.copy(read = true) else item
     })
 }

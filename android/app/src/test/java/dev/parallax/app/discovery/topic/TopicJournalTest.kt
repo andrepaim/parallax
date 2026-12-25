@@ -55,6 +55,16 @@ class TopicJournalTest {
         }
     }
 
+    @Test fun editedTextBecomesUnreadAndMuteSurvives() {
+        val initial = observe(run("One"), null, 1)
+        val marked = listOf(initial).markRead(initial.items.first(), true).single().copy(muted = true)
+        val same = observe(run("One"), marked, 2)
+        assertTrue(same.items.first().read)
+        val fresh = observe(run("Edited"), same, 3)
+        assertTrue(fresh.muted)
+        assertFalse(fresh.items.first().read)
+    }
+
     @Test fun limitsAndPause() {
         var topic = observe(run("One"), null, 1)
         for (i in 2..60) topic = observe(run("More", i.toString()), topic, i.toLong())

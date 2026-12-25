@@ -20,6 +20,27 @@ class TodayTest {
         assertEquals(link, today(listOf(topic), chronological = true).first().report)
     }
 
+    @Test fun laterTopicInheritsReadStateForMatchingTextOnly() {
+        val first = listOf(topic).markRead(edit, true)
+        val next = topic.copy(id = "next", items = listOf(edit.copy(change = "New report", changed = 15))).withReadState(first)
+        assertTrue(next.items.single().read)
+        val card = today(first + next).single { it.report.url == edit.url }
+        assertFalse(card.unread)
+        assertEquals("Text changed", card.report.change)
+        assertTrue(today(listOf(next)).none { it.unread })
+    }
+
+    @Test fun flagsRoundTripWithDefaultsForEarlierJournals() {
+        val codec = com.google.gson.Gson()
+        val flags = topic.copy(muted = true, items = listOf(link.copy(read = true)))
+        val encoded = codec.toJson(flags)
+        assertEquals(flags, codec.fromJson(encoded, FollowedTopic::class.java))
+        val earlier = encoded.replace(",\"read\":true", "").replace(",\"muted\":true", "")
+        val old = codec.fromJson(earlier, FollowedTopic::class.java)
+        assertFalse(old.muted)
+        assertFalse(old.items.single().read)
+    }
+
     @Test fun markReadOnlyAffectsTheInspectedText() {
         val latest = edit.copy(changed = 5, fingerprint = "second")
         val rows = listOf(topic, topic.copy(id = "b", items = listOf(latest)))
