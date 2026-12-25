@@ -53,3 +53,19 @@ Use `template.csv` as a starting point for a private `review.csv`. Shuffle and i
 - Run `python3 score.py "$run"` again and then `python3 verdict.py "$run"`. Inspect calls, news, scores, social and, when paired, comparison CSV files. Review sheets are keyed to the run. A changed candidate set can invalidate existing labels. Never reuse annotations blindly.
 
 A blank coverage decision indicates incomplete review or a partial route. Absent lanes have no score. API seconds are observed, with the slower input used for the combined replay. Serial times model both search calls followed by one fetch per distinct candidate in order. They exclude merge CPU time, user review and app rendering. Cutoffs reuse calls and pages. Sum charges only from calls.csv. Verdict checks the 7/10 and 4/10 coverage rules, leaving permissions, timing, incremental value, critical records and final routing to the reviewer.
+
+## WSL diagnostic for Copom and Pix
+
+Run the Kotlin reader build above. No device is needed. Use a private temporary directory outside Git and a virtual environment with Python 3.11+ and `pypdf==7.4.2` for the forum slides. Keep one line `MONID_API_KEY=...` in `~/.config/parallax/retrieval.env` with mode 600. Never source this file or place the key in a command.
+
+Ask Codex to search twice per topic. Save a JSON object with keys `copom` and `pix`, each with two objects containing the exact `query` starting with the frozen phrase, ISO timestamp `start` with offset and ordered `urls` (1–20 public HTTPS links). Preserve the modifiers and disclose manual selection. Submit within one hour. Check the quota first. Capture makes one inspection and up to four free news requests.
+
+```sh
+trial="$(mktemp -d)"
+python3 wsl.py capture "$trial/live" --codex "$HOME/codex.json" --run-free
+python3 wsl.py rank "$trial" --live "$trial/live"
+```
+
+To replay exports use `--saved /private/parallax-lab-*.json` with or without `--live`. Rank shares one JVM read per canonical URL across trials, keeps each list separate and removes temporary bodies on exit. For an existing complete reader and BCB cache use `--offline-cache /private/articles`. Review `index.html` locally. The private `report.json` retains the URLs, ranks, title, screening decisions and record verification outcomes. Delete private outputs after review.
+
+This is a [calibration exercise](../../docs/plans/wsl-retrieval.md). Manually selected Codex results and event-specific rules cannot qualify a provider for other topics.
