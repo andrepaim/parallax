@@ -38,6 +38,12 @@ class EventPageTest {
         assertTrue(decodeStory(encodeStory(story)).eventPage().overlapGroups.isEmpty())
     }
 
+    @Test fun documentOutsideItsOwnSnapshotIsIgnored() {
+        val old = PrimaryRecord(source, RecordKind.GOVERNMENT, listOf(DocumentMatch(0, 17, Relation.AGREES)))
+        val page = story.copy(documents = DocumentResearch(listOf(old), emptyList())).eventPage()
+        assertEquals(listOf("Yes."), page.claims.last().citations.map { it.passage })
+    }
+
     @Test fun detailsCanComeFromAnotherReportAndDocumentsKeepTheirRoles() {
         val doc = PrimaryRecord(source.copy(url = "file:local"), RecordKind.IMPORTED_PDF,
             listOf(DocumentMatch(0, 0, Relation.QUALIFIES)))

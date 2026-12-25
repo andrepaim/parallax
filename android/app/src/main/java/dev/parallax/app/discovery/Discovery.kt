@@ -97,6 +97,7 @@ class Discovery(
         for ((article, problem) in fetched) {
             if (problem != null) notes.add(problem)
             if (article == null) continue
+            if (article.url == seed.url || candidates.any { it.url == article.url }) continue
             when {
                 article.restricted ->
                     notes.add("${article.publisher}: publisher access was restricted. This report was skipped.")
