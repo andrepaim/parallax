@@ -84,7 +84,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val storage = Mutex()
     private val discovery = Discovery(account::search, account::complete)
     private val topics = TopicSession(viewModelScope, state, { account.generation },
-        { prompt, session -> account.topicSearch(prompt, session) }, discovery::read)
+        { prompt, session -> account.topicSearch(prompt, session) }, discovery::read, account::groupReports)
     private val research = EntityResearch(account::research)
     private val explainer = Explainer(account::complete)
     private val questions = Questions(account::complete)
@@ -287,6 +287,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             Action.CloseTopics -> topics.close()
             is Action.SearchTopic -> if (story == null) topics.start(action)
             Action.CancelTopic -> topics.cancel()
+            is Action.GroupReports -> if (story == null) topics.group(action.revision)
+            Action.CancelGroups -> topics.cancelGroups()
+            is Action.SeparateReport -> topics.separate(action.match)
+            Action.UndoSeparation -> topics.undoSeparation()
             is Action.EditTopic -> state.update { it.copy(explore = it.explore?.copy(draft = action.draft)) }
             is Action.SelectTopic -> if (current.explore?.run?.revision == action.revision)
                 state.update { it.copy(explore = it.explore?.copy(selection = action.urls)) }

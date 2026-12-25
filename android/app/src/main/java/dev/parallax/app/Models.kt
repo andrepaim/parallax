@@ -79,6 +79,10 @@ sealed interface Action {
     data class SelectTopic(val revision: Long, val urls: Set<String>) : Action
     data class SearchTopic(val query: TopicQuery, val session: Long) : Action
     data object CancelTopic : Action
+    data class GroupReports(val revision: Long) : Action
+    data object CancelGroups : Action
+    data class SeparateReport(val match: EventMatch) : Action
+    data object UndoSeparation : Action
     data class ReadTopic(val revision: Long, val url: String, val also: List<String>) : Action
     data class CompareTopic(val revision: Long) : Action
     data class Url(val value: String) : Action

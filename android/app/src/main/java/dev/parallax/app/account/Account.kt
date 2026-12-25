@@ -44,6 +44,11 @@ class Account(context: Context, private val preferredModel: () -> String) {
             if (expected != generation) throw CancellationException("Account changed")
             engine.provider.searchWeb(token, model, prompt, onCall, allowCitationOverflow = true)
         }
+    internal suspend fun groupReports(input: String, expected: Long): String =
+        engine.request(preferredModel()) { token, model, onCall ->
+            if (expected != generation) throw CancellationException("Account changed")
+            engine.provider.respond(token, model, dev.parallax.app.discovery.topic.GROUP_PROMPT, input, onCall)
+        }
     fun refreshModels() = engine.account.refreshModels()
     fun cancelSignIn() = engine.cancelSignIn()
     fun connect(activity: Activity) = engine.connect(activity)
