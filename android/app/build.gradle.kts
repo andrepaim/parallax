@@ -16,6 +16,14 @@ android {
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        if (project.hasProperty("retrievalLab")) {
+            create("lab") {
+                initWith(getByName("release"))
+                applicationIdSuffix = ".lab"
+                versionNameSuffix = "-lab"
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -56,4 +64,15 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Copy only the public benchmark manifest, never local runs or credentials.
+if (project.hasProperty("retrievalLab")) {
+    val labAssets = layout.buildDirectory.dir("generated/retrieval-assets")
+    val copyLabTopics = tasks.register<Sync>("copyLabTopics") {
+        from("../../tools/retrieval/topics.csv")
+        into(labAssets)
+    }
+    android.sourceSets.getByName("lab").assets.srcDir(files(labAssets).builtBy(copyLabTopics))
+    tasks.matching { it.name == "preLabBuild" }.configureEach { dependsOn(copyLabTopics) }
 }
