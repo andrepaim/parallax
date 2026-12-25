@@ -1,6 +1,9 @@
 package dev.parallax.app.discovery
 
 import dev.parallax.app.Article
+import dev.parallax.app.RelatedReason
+import dev.parallax.app.RelatedReport
+import dev.parallax.app.related
 import dev.parallax.app.Claim
 import dev.parallax.app.Detail
 import dev.parallax.app.EntityHint
@@ -90,18 +93,24 @@ class Discovery(
             } }.awaitAll()
         }
         val candidates = mutableListOf<Article>()
+        val related = mutableListOf<RelatedReport>()
         for ((article, problem) in fetched) {
             if (problem != null) notes.add(problem)
             if (article == null) continue
             when {
                 article.restricted ->
                     notes.add("${article.publisher}: publisher access was restricted. This report was skipped.")
-                article.publisher == seed.publisher || candidates.any { it.publisher == article.publisher } ->
+                article.publisher == seed.publisher || candidates.any { it.publisher == article.publisher } -> {
                     notes.add("${article.publisher}: another report from this publisher was excluded.")
+                    related.add(article.related(RelatedReason.SAME_PUBLISHER))
+                }
                 else -> {
                     val duplicate = (listOf(seed) + candidates).firstOrNull { ArticleText.reprint(it, article) }
                     when {
-                        duplicate != null -> notes.add("${article.publisher} was excluded because its text substantially duplicated ${duplicate.publisher}.")
+                        duplicate != null -> {
+                            notes.add("${article.publisher} was excluded because its text substantially duplicated ${duplicate.publisher}.")
+                            related.add(article.related(RelatedReason.OVERLAP, duplicate.url))
+                        }
                         candidates.size < 8 -> candidates.add(article)
                         else -> notes.add("Limited the comparison to eight additional publishers.")
                     }
@@ -111,14 +120,16 @@ class Discovery(
         if (candidates.isEmpty()) {
             notes.add("No accessible reports from other publishers were found. Add another article URL to try again.")
             return if (seed.restricted) restrictedStory(seed, emptyList(), emptyList(), notes)
-            else Story(seed = seed, notes = notes.distinct())
+            else Story(seed = seed, notes = notes.distinct(), relatedReports = related.takeIf { it.isNotEmpty() })
         }
         progress(if (seed.restricted) "Checking reports against the public headline…"
             else "Checking the exact event and comparing individual claim sentences…")
         val result = withTimeout(120_000) {
             complete(if (seed.restricted) RESTRICTED_SYSTEM else SYSTEM, payload(seed, candidates).toString())
         }
-        return groundedStory(seed, candidates, result, notes)
+        val story = groundedStory(seed, candidates, result, notes)
+        return story.copy(relatedReports = (related + story.relatedReports.orEmpty()).distinctBy { it.url }
+            .takeIf { it.isNotEmpty() })
     }
 
     internal companion object {
@@ -163,17 +174,24 @@ class Discovery(
                 val json = JSONObject(raw)
                 val matches = json.getJSONArray("matches")
                 val accepted = linkedMapOf<Int, Int>()
+                val dependent = mutableSetOf<Int>()
                 for (i in 0 until matches.length()) {
                     val match = matches.getJSONObject(i)
                     val sourceIndex = match.index("sourceIndex")
                     if (sourceIndex !in candidates.indices) throw IOException("The comparison referenced an unknown source.")
-                    if (candidates[sourceIndex].restricted || !match.getBoolean("exactEvent") || !match.getBoolean("independent")) continue
+                    if (candidates[sourceIndex].restricted || !match.getBoolean("exactEvent")) continue
+                    if (!match.getBoolean("independent")) {
+                        dependent.add(sourceIndex)
+                        continue
+                    }
                     if (!seed.restricted) requireSentence(seed, match.index("seedSentence"))
                     val sentence = match.index("sourceSentence")
                     requireSentence(candidates[sourceIndex], sentence)
                     if (sourceIndex in accepted) throw IOException("The comparison repeated an event match.")
                     accepted[sourceIndex] = sentence
                 }
+                val related = (dependent - accepted.keys).map { candidates[it].related(RelatedReason.DEPENDENT) }
+                    .takeIf { it.isNotEmpty() }
                 val selected = accepted.keys.toList()
                 val sources = selected.map { candidates[it] }
                 val finalNotes = notes.toMutableList()
@@ -184,7 +202,7 @@ class Discovery(
                 if (sources.size == 1) finalNotes.add("Only one additional publisher matched. Coverage is limited.")
                 if (seed.restricted) {
                     val passages = accepted.values.mapIndexed { index, sentence -> Detail(index, sentence) }
-                    return restrictedStory(seed, sources, passages, finalNotes)
+                    return restrictedStory(seed, sources, passages, finalNotes).copy(relatedReports = related)
                 }
                 val claims = mutableListOf<Claim>()
                 val seenClaims = mutableSetOf<Int>()
@@ -222,7 +240,7 @@ class Discovery(
                     if (claims.isEmpty()) "" else "${claims.size} claim sentences compared across ${sources.size} additional publishers.",
                     finalNotes.distinct(),
                     additions = additions(json.optJSONArray("additions"), seed, selected, sources),
-                    entities = entities(json.optJSONArray("entities"), seed))
+                    entities = entities(json.optJSONArray("entities"), seed), relatedReports = related)
             } catch (error: org.json.JSONException) {
                 throw IOException("The comparison returned an invalid evidence format. Try comparing again.", error)
             } catch (error: IllegalArgumentException) {

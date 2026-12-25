@@ -77,3 +77,7 @@
 - Launch signed out and inspect the topic form. Connect through the account sheet. Confirm the question, language, country, dates, search limits and publisher contact before any search. Try invalid dates. Decline even with ordinary request confirmations disabled.
 - Start two searches, cancel, rotate and disconnect. No stale results may appear after account changes. Share a URL into an open search and verify the original link field. Kill the process and ensure no search restarts.
 - Compare inaccessible links, a PDF, a government page, an undated page and near copies. Check that only opening a result saves it. Pick other publishers and a reference. Review exactly those URLs under Compare and decline. Verify existing article history and automatic settings are unchanged. Return to the result list.
+
+## Event evidence preview
+
+Open a saved comparison and its Event evidence page in airplane mode. Inspect a disputed claim and a detail found only in another report. Verify sentence numbers and publisher labels, including a matched local PDF. Check that a shared credit, excluded translation or copy never contributes extra support. Revisit after a new comparison and check each revision against its own source order.

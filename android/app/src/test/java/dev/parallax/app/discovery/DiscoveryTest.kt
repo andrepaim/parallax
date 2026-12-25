@@ -108,6 +108,7 @@ class DiscoveryTest {
     @Test fun eventTangentsAndReprintsCannotSupplyClaims() {
         for (rejected in listOf(validResponse.replace("\"exactEvent\":true", "\"exactEvent\":false"), validResponse.replace("\"independent\":true", "\"independent\":false"))) {
             val story = Discovery.groundedStory(seed, listOf(source), rejected)
+            assertEquals(if (rejected.contains("\"independent\":false")) 1 else 0, story.relatedReports.orEmpty().size)
             assertTrue(story.sources.isEmpty())
             assertTrue(story.claims.isEmpty())
         }

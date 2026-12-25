@@ -27,11 +27,19 @@ data class Detail(
     val seedNotFound: Boolean? = null,
 )
 data class EntityHint(val name: String, val aliases: List<String>, val kind: String)
+/** Attribution only. Never feed excluded reports into claim evidence or AI requests. */
+enum class RelatedReason { SAME_PUBLISHER, OVERLAP, DEPENDENT }
+data class RelatedReport(val url: String, val title: String, val publisher: String, val reason: RelatedReason,
+    val overlaps: String? = null)
+internal fun Article.related(reason: RelatedReason, overlaps: String? = null) =
+    RelatedReport(url, title, publisher, reason, overlaps)
+
 data class Story(val seed: Article, val sources: List<Article> = emptyList(), val claims: List<Claim> = emptyList(), val summary: String = "", val notes: List<String> = emptyList(), val demo: Boolean = false,
     val additions: List<Detail>? = null, val overviewEvidence: List<Detail>? = null,
     val entities: List<EntityHint>? = null, val perspectives: Perspectives? = null,
     val documents: DocumentResearch? = null, val profiles: List<PublisherProfile>? = null,
-    val savedAt: Long? = null, val checkedAt: Long? = null, val followed: Boolean = false, val unread: Boolean = false) {
+    val savedAt: Long? = null, val checkedAt: Long? = null, val followed: Boolean = false, val unread: Boolean = false,
+    val relatedReports: List<RelatedReport>? = null) {
     val hasComparison get() = perspectives != null || claims.isNotEmpty() || !overviewEvidence.isNullOrEmpty() || !additions.isNullOrEmpty()
 }
 data class Background(val entity: Entity, val answer: WebAnswer)
