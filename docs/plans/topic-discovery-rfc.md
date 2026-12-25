@@ -2,7 +2,7 @@
 
 **Status** — Draft for discussion\
 **Baseline** — [Parallax 1.2 for Android](../releases/1.2.0.md)\
-**Decision requested** — Should Parallax test topic discovery with a small, on-demand pilot before committing to a personalized news feed?
+**Decision requested** — Should Parallax run a short retrieval test outside the app, and build an on-demand topic pilot only if the results are good enough?
 
 ## 1. Proposal
 
@@ -10,7 +10,7 @@ Let a reader start with a question, a topic or a regional trend. Search public r
 
 The unit of reading is an **event**. A topic can contain many events. One event can appear under several topics. A claim can have many citations that trace back to a single interview. The interface should make those distinctions visible.
 
-Start with an English and Brazilian Portuguese pilot. Use Monid behind a replaceable search interface and reuse the current comparison tools on an article the reader selects. Evaluate the quality of the resulting investigations before investing in background monitoring or a new home screen.
+Work in English and Brazilian Portuguese, with priority on Brazilian coverage. Before adding any app interface, test whether topic searches return distinct events that Parallax can read. Compare the ChatGPT web search already in the app with Monid on the same topics. Put the better source behind a replaceable search interface and reuse the current comparison tools on an article the reader selects. Evaluate the quality of the resulting investigations before investing in background monitoring or a new home screen.
 
 ### What success looks like
 
@@ -112,17 +112,22 @@ Keep the existing passage relationships **Agrees**, **Adds context**, **Differs*
 | Display | Minimum basis | Reader can inspect |
 | --- | --- | --- |
 | **Documented** | A relevant authenticated record directly establishes this narrowly worded claim. | The issuing body, document date and passage. A statement establishes what its author said. |
-| **Corroborated** | At least two traceably distinct reporting origins support the same scoped claim and no material conflict is unresolved. | The supporting passages and reasons for treating the origins separately. |
+| **Separate origins found** | At least two traceably distinct reporting origins support the same scoped claim and no material conflict is unresolved. Show the number, for example “2 separate origins found”. | The supporting passages and reasons for treating the origins separately. |
+| **Single source** | One readable, attributed report supports the claim and no second origin was found. | The passage, its publisher, who the report attributes the claim to and what was searched. |
 | **Disputed** | Credible passages make incompatible assertions about the same scope and time. | Both passages, dates and any qualifications. This takes precedence over a simple support label. |
-| **Unverified** | Only discussion, inaccessible references, one unsupported report or uncertain origin. | Available leads and what is missing. Absence from an extract cannot establish falsity. |
+| **Unverified** | Only discussion, inaccessible references or passages whose origin cannot be established. | Available leads and what is missing. Absence from an extract cannot establish falsity. |
 
 Check tense, attribution, units, dates and geographic scope before labeling a contradiction. “May launch” and “has launched” are separate claims. Keep direct quotes in their original language, label translations and link back to the original. Mark analytical implications as interpretation. A verified account badge, a popular post or a transcript alone cannot authenticate an event.
+
+These labels describe the evidence Parallax found. They are not verdicts on whether a claim is true, which keeps the position stated in the [README](../../README.md#what-a-comparison-tells-you). An original investigation by one newsroom is **Single source**. It must not share a label with an anonymous post.
 
 ## 5. Fit with Android 1.2
 
 The current [story model](../../android/app/src/main/java/dev/parallax/app/Models.kt) anchors claims to a seed sentence and evidence to positions in an ordered list of sources. [History](../../android/app/src/main/java/dev/parallax/app/History.kt) stores stories by URL. A topic has neither a canonical article nor a stable source order.
 
 **Pilot bridge.** Keep search results outside history until the reader opens or saves an article. After the reader chooses a reference, pass selected public news URLs to [Discovery.compare](../../android/app/src/main/java/dev/parallax/app/discovery/Discovery.kt) through its existing extra-URL path. Label the chosen reference. Preserve the existing limits of 12 candidate page retrievals, eight additional publishers and 80 sentences or 10,000 characters per reviewed article. Present social leads separately. The reader can already use Compare, Perspectives, Sources, Updates, Ask, names and research briefs on the resulting story.
+
+**Change needed in Compare.** The current comparison keeps one report per publisher domain. It drops candidates whose text largely duplicates another report, and its prompt rejects syndicated and translated copies as non-independent. Those reports leave the results, with only a note. That suits the pilot, where the grouped result list can show the copies before the handoff. Event pages need the excluded reports kept, attributed and assigned to an origin group, so 1.4 must change this step. Two posts from the same social network also share a domain, which is another reason to keep social leads out of Compare.
 
 **Event model.** Add an event index alongside existing stories. Each event claim points to one or more source versions. A claim found only in a secondary report can have its own row. Never manufacture an article URL for a topic or silently replace the source of an existing claim.
 
@@ -141,13 +146,14 @@ Use additive storage changes. Leave 1.2 story records, highlights, article follo
 
 ## 6. Providers, quotas and failure handling
 
-Monid is the first candidate for discovery. The following is a documentation review. No authenticated calls, commercial agreement or measured coverage are assumed. Confirm the live catalog, schemas, terms and costs before enabling a route.
+Two sources are candidates for discovery. The ChatGPT web search already in Parallax needs no new account, credential or vendor, so Monid has to improve on it to justify the added work. The following is a documentation review of Monid. No authenticated calls, commercial agreement or measured coverage are assumed. Confirm the live catalog, schemas, terms and costs before enabling a route.
 
 | Need | Candidate | What to validate |
 | --- | --- | --- |
+| News, existing route | [ChatGPT web search](../../android/app/src/main/java/dev/parallax/app/account/SubscriptionProvider.kt), used today to find coverage of one article. | Whether it can cover a topic with several events. The [discovery study](../../README.md#coverage-and-limitations) measured single-article searches, with a median of 34.2 seconds. Check recency, repeatability and allowance use. |
 | Public discussions and video | [Monid Free Social API](https://monid.ai/lp/free-social-api) lists Reddit, TikTok and YouTube search, comments and selected transcripts. | Recency, pagination, stable IDs, missing transcripts, language and location filters. |
-| X posts | [Monid's X search guide](https://monid.ai/blog/guides/twitter-advanced-search) documents `/free/x/search` with up to 20 results. The linked social landing page omits X. | Inspect availability for the actual workspace. Check ordering and completeness. Keep paste-a-link support independent. |
-| News | [Monid News catalog](https://monid.ai/tools/news) lists Google News search by topic, language and country. | Resolve links to original publishers. Measure readable coverage and duplication separately from result count. |
+| X posts | [Monid's X search guide](https://monid.ai/blog/guides/twitter-advanced-search) documents `/free/x/search` with up to 20 results. The linked social landing page omits X, and other Monid pages describe X search as paid per call. | Keep X out of the test and the pilot until the route and its price are confirmed in an actual workspace. Then check ordering and completeness. Keep paste-a-link support independent. |
+| News, new route | [Monid News catalog](https://monid.ai/tools/news) lists Google News search by topic, language and country. | Check first whether results contain publisher addresses. Google News links often lead to an intermediate page without an HTTP redirect, and [PublicWeb](../../android/app/src/main/java/dev/parallax/app/discovery/PublicWeb.kt) follows only HTTP redirects. If publisher addresses are unavailable, this route cannot supply Compare. Measure readable coverage and duplication separately from result count. |
 | Regional interest | [Google Trends regional feeds](https://support.google.com/trends/answer/3076011?hl=en) | Confirm access and reuse terms. Label this as search interest and keep it distinct from social activity. |
 | Original records | Existing [document discovery](../../android/app/src/main/java/dev/parallax/app/DocumentDiscovery.kt) and reader-supplied links | Verify the issuer, scope and supporting passage. Unreadable records remain leads. |
 
@@ -169,6 +175,8 @@ The [social offer](https://monid.ai/lp/free-social-api) advertises 50 calls per 
 
 This example excludes AI requests, transcripts, comments, additional language queries, retries, other workspace activity and hosting. One extra query per network per topic per check would add 80 calls a day even at one page each. It would exceed the illustrated free social allowance.
 
+Searching in both English and Portuguese doubles the social workload to 320 calls a day and 80 in a synchronized check. Both figures exceed the advertised free limits. Bilingual monitoring would need fewer checks, networks or pages.
+
 Default the paid limit to zero. Show the maximum calls by provider and estimated charges before starting. Track ChatGPT requests separately from Monid charges. Reserve the upper bound before each call in a shared local ledger, reconcile reported usage and conservatively count uncertain outcomes. Enforce daily and hourly limits across app tasks. Other clients may spend the same workspace balance. Provider-enforced limits take precedence. Stop paid work if the rate or remaining budget cannot be determined.
 
 ### Execution and recovery
@@ -189,60 +197,98 @@ Later scheduled checks can use Android WorkManager with unique work per topic an
 ## 7. Trust, consent and data lifecycle
 
 - **Separate permissions.** Preview exactly which queries go to which providers. Confirm AI analysis separately under existing request settings. Neither the new-link automation switch nor a saved topic authorizes recurring searches. Scheduling, paid calls, notifications and background AI each need explicit choices. Imported PDF text continues to require confirmation each time.
-- **Credentials.** Prefer a reader-owned connection for the local pilot. [Monid's application guide](https://docs.monid.ai/guide/quickstart-oauth.html) describes provisioning and native OAuth with PKCE. Never ship a shared key or client secret in the APK. Keep tokens in protected device storage. Pause work and clear account-specific grants on disconnect across all tasks.
+- **Credentials.** The retrieval test uses the developer's own key, read from the environment and never committed. For the app, prefer a reader-owned connection. [Monid's application guide](https://docs.monid.ai/guide/quickstart-oauth.html) describes provisioning and OAuth with PKCE for native clients. Its documentation also appears to say that access tokens must stay on a server and must not reach mobile clients. Get a written answer from Monid before designing the connection. If tokens cannot be held on the phone, a Monid route would need a backend, which this proposal excludes. Never ship a shared key or client secret in the APK. Keep tokens in protected device storage. Pause work and clear account-specific grants on disconnect across all tasks.
 - **Minimize disclosure.** Send only reviewed search phrases, filters and necessary identifiers. Keep private notes, reading history, account tokens and unrelated topics out of provider requests. A topic can reveal sensitive interests. Offer a local-only saved draft and generic lock-screen alerts. Exclude raw queries, post bodies and credentials from diagnostics.
 - **Respect content rights.** [Monid's terms](https://monid.ai/legal/terms) make use and retention dependent on provider terms. Check display, caching, model transfer, export, attribution and deletion separately before enabling each route. Default to permitted links and minimal metadata. Disable even that route if rights are unclear. Enforce expiry on stored excerpts, search indexes, generated copies and exports under app control.
 - **Treat retrieved text as untrusted.** Reuse [PublicWeb](../../android/app/src/main/java/dev/parallax/app/discovery/PublicWeb.kt) for public URLs and redirect checks. Apply response limits. Keep source text separate from instructions. Models may reference supplied IDs only. They cannot trigger arbitrary fetches, purchases, notifications or changes to consent.
 - **Reader control.** Show the last check, providers contacted, omitted sources, costs and next scheduled run. Provide pause, cancel, delete and disconnect. Apply revocations before another request or result commit. Recheck pending prompts when another Android task changes permissions.
 
-## 8. Pilot and decision criteria
+## 8. Retrieval test, pilot and decision criteria
 
-**Proposed 1.3 experiment.** Start with manual news discovery plus Reddit and YouTube. Include X if the documented endpoint and rights check pass. Test TikTok separately for transcript coverage. Offer editable queries, a results list separated by source type, duplicate grouping, a call estimate, cancellation and a handoff to Compare. Keep the full event page, monitoring and navigation redesign for later.
+### Step 1. Retrieval test, with no app changes
 
-Run five paired investigations in the same time windows. Compare the pilot with manually finding an article and using the existing Parallax reader. Alternate which workflow goes first. Search in English and Portuguese where appropriate.
+Run a script or test harness, as in the [December discovery study](../../README.md#coverage-and-limitations). It answers one question. Can a topic search supply distinct events with enough readable reporting for Parallax to compare?
 
-| Topic | Failure the test should expose |
-| --- | --- |
-| Brazilian central bank rate decision | Forecast confused with a vote, or a previous meeting merged into the latest decision. |
-| Municipal transport policy | A local Portuguese source crowded out by large national outlets. |
-| Semiconductor export restrictions | Many translations of a single wire report counted as independent confirmation. |
-| A space mission launch | A scheduled launch mistaken for liftoff, followed by an outdated alert after a delay. |
-| A viral claim with a later correction | A popular repost outranking the original evidence or concealing the correction. |
+Use ten topics. A **focused** topic asks about one event. A **broad** topic should return several. The five Brazilian additions are suggestions. Replace them if needed, but fix the list before the first run.
 
-Before each run, record the question, region, time window and known reference documents. Review the first ten unique results against the same event definition. Have a second reviewer adjudicate uncertain origin groups and disputed claims. Record query count, delay to first usable result, total time to a cited answer, actual spend, unavailable sources and the reason each item was excluded. Report per-topic results and separate Portuguese performance. Five topics can reveal failure modes but cannot establish general accuracy.
+| Topic | Type | Failure the test should expose |
+| --- | --- | --- |
+| Brazilian central bank rate decision | Focused | Forecast confused with a vote, or a previous meeting merged into the latest decision. |
+| Municipal transport policy | Broad | A local Portuguese source crowded out by large national outlets. |
+| Semiconductor export restrictions | Broad | Many translations of a single wire report counted as independent confirmation. |
+| A space mission launch | Focused | A scheduled launch mistaken for liftoff, followed by an outdated alert after a delay. |
+| A viral claim with a later correction | Focused | A popular repost outranking the original evidence or concealing the correction. |
+| Brazilian tax reform | Broad | A bill, a vote and a regulation merged into one event. |
+| Changes to Pix rules | Broad | An announcement confused with the date a rule takes effect. |
+| Brazilian Supreme Court rulings on digital platforms | Broad | One justice's vote reported as the final decision. |
+| Dengue vaccination in Brazil | Broad | State and national figures, or different weeks, treated as contradictions. |
+| Amazon deforestation figures | Broad | Different monitoring systems or periods treated as the same measurement. |
 
-### Proposed acceptance criteria
+Run each topic through these routes within the same hour and alternate the order.
 
-- **Relevance.** At least seven of the first ten unique results concern the intended event on four of five investigations. Report short result lists explicitly and count missing slots against the target.
+1. **ChatGPT web search**, using the app's existing gateway with a topic query in place of the single-article query.
+2. **Monid news search**, after confirming that results include publisher addresses and that the terms permit the test.
+3. **Monid Reddit and YouTube search**, reported separately from news.
+
+Cap each route at 20 candidate links per topic. Fetch the links with the app's own reader and group them into events by hand against written definitions. Record for each route the distinct events, readable publishers per event, restricted or unresolved links, copies, elapsed time, requests and cost. Report Portuguese and English separately. Access is a known risk because all nine Folha originals in the December study were restricted.
+
+| Question | Proposed threshold | If it fails |
+| --- | --- | --- |
+| Can a news route support topics? | On at least seven of ten topics, a broad topic yields three distinct events, or a focused topic yields the intended event. Each counted event has at least three readable publishers. | Stop. Keep the article-first reader and record the results. |
+| Does Monid news justify a new connection? | On at least four topics, it adds a readable publisher or an original report that ChatGPT search missed. | Build the pilot on ChatGPT search alone. |
+| Does social search add something? | On at least four topics, it surfaces a checkable claim, original evidence or a material disagreement missing from the news results. | Leave social sources out of the pilot. |
+
+Ten topics can reveal failure modes but cannot establish general accuracy. Treat the thresholds as proposals to settle before the first run.
+
+### Step 2. Proposed 1.3 pilot
+
+Build this only if a news route passes. Start with manual discovery through the routes that met their thresholds. Offer editable queries, a results list separated by source type, duplicate grouping, a request estimate, cancellation and a handoff to Compare. If Monid is included, the connection question in section 7 must be settled first, and the spending ledger and separate consent belong in this release. Keep the full event page, monitoring and navigation redesign for later.
+
+Run five paired investigations from the list above in the same time windows. Compare the pilot with manually finding an article and using the existing Parallax reader. Alternate which workflow goes first. Search in English and Portuguese where appropriate.
+
+Before each run, record the question, region, time window and known reference documents. Write a definition for each expected event and review the first ten unique results against them. Have a second reviewer adjudicate uncertain origin groups and disputed claims. Record query count, delay to first usable result, total time to a cited answer, actual spend, unavailable sources and the reason each item was excluded. Report per-topic results and separate Portuguese performance.
+
+### Pilot acceptance criteria
+
+- **Relevance.** On four of five investigations, at least seven of the first ten unique results concern an event within the topic and time window. Report short result lists explicitly and count missing slots against the target.
+- **Event separation.** No result list merges two events that the written definitions keep apart. Uncertain matches stay separate and say why.
+- **Readable coverage.** On four of five investigations, the event the reader opens has at least three readable publishers.
 - **Utility.** Reach a cited answer faster than the manual workflow in at least three investigations without losing a known qualifying primary source. For an unresolved question, a correctly sourced explanation of the gap counts.
-- **Grounding.** Every factual briefing sentence must open a valid supporting passage in the correct revision. Reviewers check meaning as well as reference validity. Any invented citation or unsupported corroboration blocks expansion.
-- **Independence.** Replays of syndication, translated copies and reposts must preserve a shared origin. Test one article covering two events and two reports agreeing on one claim while disagreeing on another.
 - **Safety and cost.** Zero unapproved paid calls, cross-account sends, post-cancellation writes or disclosures of private notes. Simulate exhausted quota, pagination loops, revoked access, process death, malformed output, provider removal and source expiry with fixtures.
 - **Compatibility.** On Android 10 and 15, test an upgrade with saved 1.2 stories, offline reading, TalkBack, large text, opening a public link, sharing from X, Compare, Ask, PDF prompts and deletion. Disabling discovery must leave those workflows intact.
+
+### Criteria for event pages in 1.4
+
+The pilot produces no briefings, so it cannot test these. They must pass before Parallax presents synthesized claims.
+
+- **Grounding.** Every factual briefing sentence must open a valid supporting passage in the correct revision. Reviewers check meaning as well as reference validity. Any invented citation or unsupported count of separate origins blocks expansion.
+- **Independence.** Replays of syndication, translated copies and reposts must preserve a shared origin. Test one article covering two events and two reports agreeing on one claim while disagreeing on another.
 
 If social search adds noise without surfacing earlier leads, original evidence or material disagreements, keep it optional and lead with news. If provider quality or rights fail, retain the manual reader and evaluate another adapter before expanding.
 
 ## 9. Delivery options and open questions
 
-The sequence below is a planning proposal. Only the pilot decision is requested here.
+The sequence below is a planning proposal. This document requests a decision on the retrieval test and on a pilot that depends on its result.
 
 | Candidate milestone | Deliverable | Condition for proceeding |
 | --- | --- | --- |
-| 1.3 | Explore pilot and comparison handoff | Confirm route access, permitted uses and budget controls. |
-| 1.4–1.5 | Multi-source event pages, claim citations and origin groups | Pilot meets relevance and utility goals. Evidence tests pass before presenting synthesized claims. |
+| Before 1.3 | Retrieval test with no app changes | Topic list and thresholds agreed. Monid terms permit the test. |
+| 1.3 | Explore pilot and comparison handoff | A news route passes the retrieval test. For Monid, confirm route access, permitted uses, on-device sign-in and budget controls. |
+| 1.4–1.5 | Multi-source event pages, claim citations and origin groups | Pilot meets its acceptance criteria. Compare retains and groups dependent reports. Grounding and independence tests pass before presenting synthesized claims. |
 | 1.6–1.7 | Followed topics, incremental checks and Today | Demonstrate bounded refresh costs, reliable cancellation and useful changes between runs. |
 | 1.8–1.9 | Regional trends, correction alerts and monitoring controls | Establish comparable baselines and review missed corrections and noisy alerts. |
 | 2.0 | Decide whether Today becomes the default entry point | Readers repeatedly prefer the briefing and can still reach the original article workflow easily. |
 
 **Alternatives considered**
 
+- **Build the pilot first and measure retrieval inside the app.** It would show the full experience sooner. It would also require sign-in, spending controls and consent screens before knowing whether the results are usable.
 - **Always select the highest-ranked article as the reference.** Fast to implement, but its omissions and framing would shape every investigation. Let the reader select a reference during the pilot and use source-independent claims in the event model.
 - **Run a shared backend from day one.** It could deduplicate work and improve scheduling across users. It would also centralize sensitive interests, content rights management and billing. Revisit only if device scheduling, provisioning or cost measurements justify it.
 - **Generate a feed directly from search summaries.** This reduces retrieval time but makes quotations, corrections and source relationships difficult to audit. Show a link list first while evidence is collected.
 
 **Questions for review**
 
-1. Should the first pilot prioritize Brazil and Portuguese coverage or give equal weight to Brazil and international reporting?
-2. Is connecting a personal Monid account acceptable for the pilot? If native provisioning is unavailable, should the pilot remain fixture-only until a suitable provider is available?
+1. Should the first pilot prioritize Brazil and Portuguese coverage or give equal weight to Brazil and international reporting? The proposed answer is Brazil and Portuguese, where publisher access looks like the larger risk.
+2. If Monid passes the retrieval test, is connecting a personal Monid account acceptable for the pilot? If tokens cannot be held on the phone, the proposed answer is to continue with ChatGPT search alone.
 3. Which improvements justify recurring checks for readers — earlier reporting, corrections, fewer duplicate stories or faster access to primary sources?
 4. Should discussion-only events appear in Today with a clear label, or stay in Explore by default? The proposed default is Explore.
