@@ -84,15 +84,17 @@ internal class TopicSession(
         if (inputs.reports.size < 2) return
         state.update { it.copy(explore = plan.copy(grouping = true, groupMessage = null)) }
         job = scope.launch {
-            var problem = "Event grouping timed out."
+            var problem = "ChatGPT could not group these reports."
             val groups = try {
                 withTimeoutOrNull(90_000) {
                     val reply = classify(inputs.payload(), plan.session)
                     problem = "Could not validate the passages. All reports remain available."
                     withContext(Dispatchers.Default) { inputs.parse(reply) }
-                }
+                }.also { if (it == null) problem = "Event grouping timed out." }
             } catch (cancelled: CancellationException) {
-                if (isActive && revision == id) cancelGroups()
+                if (isActive && revision == id) {
+                    if (generation() != plan.session) close() else cancelGroups()
+                }
                 throw cancelled
             } catch (failure: dev.parallax.app.account.AiFailure) {
                 problem = when (failure.problem) {

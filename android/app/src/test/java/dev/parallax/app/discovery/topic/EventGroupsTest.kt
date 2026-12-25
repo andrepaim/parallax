@@ -56,7 +56,7 @@ class EventGroupsTest {
     }
 
     @Test fun interruptedGroupingCannotChangeAnotherSearchOrAccount() = runBlocking {
-        for (mode in listOf("cancel", "switch", "replace")) {
+        for (mode in listOf("cancel", "switch", "changed", "replace", "success")) {
             var generation = 1L
             val state = MutableStateFlow(State(connected = true))
             val data = CompletableDeferred<String>()
@@ -77,15 +77,19 @@ class EventGroupsTest {
             }
             when (mode) {
                 "cancel" -> session.cancelGroups()
-                "switch" -> generation++
+                "switch", "changed" -> generation++
                 "replace" -> session.start(request)
             }
-            data.complete(reply)
+            if (mode == "changed") data.completeExceptionally(CancellationException("Account changed")) else data.complete(reply)
             withTimeout(5000) {
                 while (state.value.explore?.grouping == true || state.value.explore?.run?.stage == Stage.SEARCHING) yield()
             }
+            if (mode == "success") {
+                assertEquals(2, state.value.explore?.groups?.size)
+                session.start(request)
+            }
             assertNull(state.value.explore?.groups)
-            if (mode == "switch") assertNull(state.value.explore)
+            if (mode in setOf("changed", "switch")) assertNull(state.value.explore)
             session.close()
         }
     }

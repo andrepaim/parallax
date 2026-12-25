@@ -195,11 +195,14 @@ private fun GroupedReports(plan: Explore, state: State, act: (Action) -> Unit) {
         Secondary("Group by event", { confirm = true }, Modifier.fillMaxWidth())
         if (confirm) RequestConfirmation(state, act, "Look for shared events?",
             "One ChatGPT request sends titles, publication dates, publishers and up to 2,400 characters of public passages from each of ${reports.size} dated reports (up to 20 reports). It may count toward your usage. Check the suggested groups before comparing.",
-            "Group reports", everyTime = true, dismiss = { confirm = false }) { act(Action.GroupReports(run.revision)) }
+            "Group reports", everyTime = true, dismiss = { confirm = false }) { confirm = false; act(Action.GroupReports(run.revision)) }
         return
     }
     if (plan.beforeSplit != null) Link("Undo separation", { act(Action.UndoSeparation) })
-    if (plan.groups.isEmpty()) return
+    if (plan.groups.isEmpty()) {
+        if (plan.beforeSplit != null) Body("No suggested events remain. All reports are still listed below.")
+        return
+    }
     Headline("Suggested events", size = 24)
     Body("Check that the action, place and time match. Shared passages can come from one reporting source.")
     plan.groups.forEachIndexed { index, group ->
