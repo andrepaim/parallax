@@ -52,7 +52,7 @@ class ResponseStream(private val web: Boolean = false) {
         }
     }
     fun result(): String { if (completed == null || failed) throw AiResponseFailed("Response stream interrupted"); if (refused || text.isBlank()) throw AiDeclined(); return text.toString() }
-    internal fun webAnswer(): WebAnswer {
+    internal fun webAnswer(allowCitationOverflow: Boolean = false): WebAnswer {
         check(!failed)
         // Subscription streams can omit output or annotations in the final event.
         val output = checkNotNull(completed).optJSONArray("output")
@@ -68,6 +68,6 @@ class ResponseStream(private val web: Boolean = false) {
                     part.put("annotations", JSONArray(streamed.values.toList()))
             }
         }
-        return parseWebAnswer(result)
+        return parseWebAnswer(result, allowCitationOverflow)
     }
 }

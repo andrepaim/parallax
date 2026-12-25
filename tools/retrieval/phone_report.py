@@ -63,8 +63,33 @@ def check(report):
     return output
 
 
+def with_pix_retries(reports):
+    """Attach a fresh, complete Pix pair only to its matching unfinished trial."""
+    trials = [r for r in reports if r["planned"] != 1]
+    for retry in (r for r in reports if r["planned"] == 1):
+        matches = [i for i, r in enumerate(trials)
+                   if r["planned"] == 2 and len(r["results"]) == 1 and
+                   all(r[k] == retry[k] for k in ("format", "round", "model"))]
+        if len(matches) != 1 or len(retry["results"]) != 1:
+            raise ValueError("Pix retry needs one matching Copom-only export")
+        index = matches[0]
+        original = trials[index]
+        check(original)
+        combined = dict(original, results=original["results"] + retry["results"])
+        check(combined)
+        first, second = combined["results"]
+        if bool(first["access"]) != bool(second["access"]):
+            raise ValueError("Different readability settings")
+        starts = [[datetime.fromisoformat(p["start"]) for p in item["pages"]]
+                  for item in (first, second)]
+        if min(starts[1]) < max(starts[0]) or max(starts[1]) - min(starts[0]) > timedelta(hours=1):
+            raise ValueError("Pix retry is outside the round window")
+        trials[index] = combined
+    return trials
+
+
 def main(paths):
-    reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    reports = with_pix_retries([json.loads(path.read_text(encoding="utf-8")) for path in paths])
     if len({(r["model"], r["planned"]) for r in reports}) != 1:
         raise ValueError("Different model or scope")
     rounds = {}

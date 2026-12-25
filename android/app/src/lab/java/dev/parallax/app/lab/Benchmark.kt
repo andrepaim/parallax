@@ -121,10 +121,12 @@ internal fun merge(a: List<String>, b: List<String>): List<String> =
         .distinctBy(::identity).take(20)
 
 internal data class Page(
-    val provider: String, val page: Int, val start: Instant, val seconds: Double, val urls: List<String>
+    val provider: String, val page: Int, val start: Instant, val seconds: Double, val urls: List<String>,
+    val omittedCitations: Int = 0
 ) {
     fun json() = JSONObject().put("provider", provider).put("page", page).put("start", start.toString())
         .put("seconds", seconds).put("urls", JSONArray(urls))
+        .apply { if (omittedCitations > 0) put("omittedCitations", omittedCitations) }
 }
 
 internal data class PairResult(
@@ -164,8 +166,10 @@ internal class Benchmark(
         progress("Checking free TinyFish pricing…")
         checkOffer(post(endpoint()))
         val cache = mutableMapOf<String, String>()
-        topics.forEachIndexed { index, topic ->
-            val prefix = "${index + 1} of ${topics.size}  ·  ${topic.id.uppercase()}"
+        topics.forEachIndexed { position, topic ->
+            // A Pix-only retry keeps the second slot of the paired trial.
+            val index = if (topics.size == 1 && topic.id == "pix") 1 else position
+            val prefix = "${position + 1} of ${topics.size}  ·  ${topic.id.uppercase()}"
             val pages = mutableListOf<Page>()
             val providers = listOf("chatgpt", "news")
             val order = if ((index + round) % 2 == 1) providers else providers.reversed()
@@ -175,11 +179,12 @@ internal class Benchmark(
                 progress("$prefix  ·  $label ${page + 1}/2")
                 val start = Instant.now()
                 val before = System.nanoTime()
-                val raw = if (provider == "news") parseNews(post(newsRequest(topic, page)))
-                    else withTimeout(180_000) { chat(topic.prompt()).links.map { it.url } }
+                val answer = if (provider == "chatgpt") withTimeout(180_000) { chat(topic.prompt()) } else null
+                val raw = answer?.links?.map { it.url } ?: parseNews(post(newsRequest(topic, page)))
                 val urls = raw.mapNotNull(::clean)
                 if (raw.isNotEmpty() && urls.isEmpty()) throw LabError("$label returned no eligible links.")
-                pages += Page(provider, page, start, (System.nanoTime() - before) / 1e9, urls)
+                pages += Page(provider, page, start, (System.nanoTime() - before) / 1e9, urls,
+                    answer?.omittedCitations ?: 0)
             }
             val pair = PairResult(topic, pages, index % 2 == 0, emptyMap())
             val links = (pair.chat + pair.news).distinctBy(::identity)

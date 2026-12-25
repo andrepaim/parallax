@@ -5,6 +5,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ResponseStreamTest {
+    private fun cited(count: Int): ResponseStream {
+        val annotations = (1..count).joinToString(",") { n ->
+            """{"type":"url_citation","start_index":0,"end_index":1,"url":"https://study.test/$n"}"""
+        }
+        return ResponseStream(web = true).apply {
+            accept("""{"type":"response.completed","response":{"status":"completed","output":[
+                {"type":"web_search_call","status":"completed"},
+                {"type":"message","role":"assistant","content":[{"type":"output_text","text":"X",
+                    "annotations":[$annotations]}]}]}}""")
+        }
+    }
+
+    @Test fun `retrieval can keep a bounded prefix of a long citation list`() {
+        assertEquals(32, cited(32).webAnswer().links.size)
+        assertThrows(IllegalArgumentException::class.java) { cited(33).webAnswer() }
+        for (count in listOf(32, 33, 64)) {
+            val answer = cited(count).webAnswer(allowCitationOverflow = true)
+            assertEquals(count - 32, answer.omittedCitations)
+            assertEquals((1..32).map { "https://study.test/$it" }, answer.links.map { it.url })
+        }
+        assertThrows(IllegalArgumentException::class.java) { cited(65).webAnswer(allowCitationOverflow = true) }
+    }
+
     @Test fun `requires completed event and concatenates deltas`() {
         val parser = ResponseStream()
         parser.accept("""{"type":"response.output_text.delta","delta":"hello"}""")

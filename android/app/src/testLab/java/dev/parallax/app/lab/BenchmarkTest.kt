@@ -38,6 +38,28 @@ class BenchmarkTest {
         assertEquals(20, merge((1..30).map(Int::toString), emptyList()).size)
     }
 
+    @Test fun pixRetryPreservesSecondTopicOrderAndRanking() = runBlocking {
+        for (round in 1..3) {
+            val calls = mutableListOf<String>()
+            val link = WebLink(0, "https://chat.example.com/report")
+            val benchmark = Benchmark(chat = {
+                calls += "chat"
+                WebAnswer(link.label, listOf(link), omittedCitations = 3)
+            }, post = {
+                if (it.has("input")) { calls += "news"; response } else offer
+            })
+            val results = mutableListOf<PairResult>()
+            benchmark.run(topics.filter { it.id == "pix" }, round, false, {}, { results += it })
+            val order = listOf("news", "news", "chat", "chat")
+            assertEquals(if (round == 2) order.reversed() else order, calls)
+            assertFalse(results.single().chatFirst)
+            results.single().pages.forEach {
+                assertEquals(if (it.provider == "chatgpt") 3 else 0, it.json().optInt("omittedCitations"))
+            }
+            assertEquals("https://news.example.com/report", results.single().combined.first())
+        }
+    }
+
     @Test fun pairedReplay() = runBlocking {
         val order = mutableListOf<String>()
         val results = mutableListOf<PairResult>()

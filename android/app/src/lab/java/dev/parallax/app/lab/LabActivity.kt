@@ -26,6 +26,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.parallax.app.account.Account
+import dev.parallax.app.account.AiFailure
 import dev.parallax.app.account.SignInPhase
 import dev.parallax.app.ui.ParallaxTheme
 import kotlinx.coroutines.*
@@ -55,7 +56,12 @@ internal class LabModel(app: Application) : AndroidViewModel(app) {
     val account = Account(app) { model }
     private val topics = app.assets.open("topics.csv").bufferedReader().use { Topic.parse(it.readLines()) }
     var full by mutableStateOf(false)
-    val selected get() = if (full) topics else topics.filter { it.id == "copom" || it.id == "pix" }
+    var retryPix by mutableStateOf(false)
+    val selected get() = when {
+        full -> topics
+        retryPix -> topics.filter { it.id == "pix" }
+        else -> topics.filter { it.id == "copom" || it.id == "pix" }
+    }
     var round by mutableIntStateOf(1)
     var readLinks by mutableStateOf(true)
     var running by mutableStateOf(false)
@@ -81,16 +87,24 @@ internal class LabModel(app: Application) : AndroidViewModel(app) {
                 Benchmark(chat = { query ->
                     if (model !in account.connection.value.catalog.models)
                         throw LabError("ChatGPT model changed. Start a fresh run.")
-                    account.research(query)
+                    account.research(query, allowCitationOverflow = true)
                 }, post = { monid(key, it) }).run(cases, startedRound, readLinks,
                     progress = { message = it }, finished = { results = results + it })
-                message = "Completed ${results.size} topics. Save the results before closing."
+                message = "Completed ${results.size} ${if (planned == 1) "topic" else "topics"}. Save the results before closing."
             } catch (_: TimeoutCancellationException) {
                 message = "The search timed out. You can save any completed topics."
             } catch (_: CancellationException) {
                 message = "Stopped. Completed topics are still available."
             } catch (error: LabError) {
                 message = error.safeMessage
+            } catch (error: AiFailure) {
+                // Do not show exception text, which can include private response data.
+                val reason = when (error.cause) {
+                    is IllegalArgumentException, is org.json.JSONException, is IndexOutOfBoundsException ->
+                        "Could not validate the search response."
+                    else -> account.connection.value.message
+                }
+                message = "$message failed. $reason"
             } catch (_: Exception) {
                 message = "$message failed. Check your connection, account and usage limits."
             } finally {
@@ -159,9 +173,10 @@ private fun LabScreen(lab: LabModel, connect: () -> Unit) {
         }
         if (!lab.running) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(!lab.full, { lab.full = false }, { Text("Copom + Pix") })
-                FilterChip(lab.full, { lab.full = true }, { Text("All 10 topics") })
+                FilterChip(!lab.full && !lab.retryPix, { lab.full = false; lab.retryPix = false }, { Text("Copom + Pix") })
+                FilterChip(lab.full, { lab.full = true; lab.retryPix = false }, { Text("All 10 topics") })
             }
+            if (!lab.full) FilterChip(lab.retryPix, { lab.retryPix = !lab.retryPix }, { Text("Retry Pix only") })
             if (!lab.full) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (1..3).forEach { n -> FilterChip(lab.round == n, { lab.round = n }, { Text("Round $n") }) }
             }
@@ -176,7 +191,7 @@ private fun LabScreen(lab: LabModel, connect: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 Text("Used for this run only. Only the free TinyFish route is allowed.", style = type.bodySmall)
                 Button(onClick = { focus.clearFocus(); confirm = true }, modifier = Modifier.fillMaxWidth(),
-                    enabled = key.isNotEmpty() && model != null) { Text("Review $count topics") }
+                    enabled = key.isNotEmpty() && model != null) { Text(if (count == 1) "Review 1 topic" else "Review $count topics") }
             }
         } else {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -207,6 +222,7 @@ private fun LabScreen(lab: LabModel, connect: () -> Unit) {
         title = { Text("Run paired searches?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (lab.retryPix) Text("Round ${lab.round} · Retry Pix only. Keep your saved Copom export for this round.")
                 Text("Send the following queries and dates to OpenAI and Monid. ${count * 2} ChatGPT requests may count toward your plan. ${count * 2} TinyFish searches plus a price check.")
                 if (lab.readLinks) Text("The phone will also open up to ${count * 40} public pages. Keep this screen open.")
                 if (lab.results.isNotEmpty()) Text("Starting again replaces any unsaved results.")

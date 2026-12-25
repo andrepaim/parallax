@@ -14,7 +14,7 @@ data class WebLink(val start: Int, val url: String) {
     }
 }
 
-data class WebAnswer(val text: String, val links: List<WebLink>) {
+data class WebAnswer(val text: String, val links: List<WebLink>, val omittedCitations: Int = 0) {
     init {
         require(text.length in 1..16000 && links.size in 1..32)
         var end = 0
@@ -48,7 +48,7 @@ private data class Citation(val start: Int, val end: Int, val url: String)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
 /** Use the final annotated message, never partial text, tool queries or addresses written in prose. */
-internal fun parseWebAnswer(output: JSONArray): WebAnswer {
+internal fun parseWebAnswer(output: JSONArray, allowCitationOverflow: Boolean = false): WebAnswer {
     val items = output.objects()
     val search = items.indexOfLast { it.optString("type") == "web_search_call" && it.optString("status") == "completed" }
     require(search >= 0)
@@ -57,16 +57,19 @@ internal fun parseWebAnswer(output: JSONArray): WebAnswer {
     val raw = part.getString("text")
     require(raw.length in 1..12000)
     val annotated = part.optJSONArray("annotations")?.objects().orEmpty().filter { it.optString("type") == "url_citation" }
-    require(annotated.size <= 32)
+    val limit = if (allowCitationOverflow) 64 else 32
+    require(annotated.size <= limit)
     val annotations = if (annotated.isEmpty()) markdownCitations(raw, items) else annotated.map {
         // Provider character ranges are relative to this content part. Compose uses UTF-16 offsets.
         Citation(raw.offsetByCodePoints(0, it.getInt("start_index")), raw.offsetByCodePoints(0, it.getInt("end_index")), it.getString("url"))
     }
-    require(annotations.size in 1..32)
+    require(annotations.size in 1..limit)
     val text = StringBuilder()
     val links = mutableListOf<WebLink>()
     var cursor = 0
-    for (group in annotations.sortedBy { it.start }.groupBy { it.start to it.end }.values) {
+    // The Lab only ranks links. Keep the WebAnswer limit and original citation order
+    // even when a completed search includes more annotations than the reader displays.
+    for (group in annotations.sortedBy { it.start }.take(32).groupBy { it.start to it.end }.values) {
         val (start, end) = group.first()
         require(start >= cursor && end > start)
         text.append(raw, cursor, start)
@@ -83,7 +86,7 @@ internal fun parseWebAnswer(output: JSONArray): WebAnswer {
         cursor = end
     }
     text.append(raw.substring(cursor))
-    return WebAnswer(text.toString(), links)
+    return WebAnswer(text.toString(), links, (annotations.size - 32).coerceAtLeast(0))
 }
 
 /** When annotations are absent, only link addresses independently recorded by the search tool. */

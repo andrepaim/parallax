@@ -43,9 +43,11 @@ class Account(context: Context, private val preferredModel: () -> String) {
     fun connect(activity: Activity) = engine.connect(activity)
     fun disconnect() = engine.disconnect()
     suspend fun search(query: String): List<String> = research(query).links.map { it.url }.distinct()
-    suspend fun research(query: String): WebAnswer = engine.request(preferredModel()) { token, model, onCall ->
-        engine.provider.searchWeb(token, model, query, onCall)
-    }
+    suspend fun research(query: String): WebAnswer = research(query, allowCitationOverflow = false)
+    internal suspend fun research(query: String, allowCitationOverflow: Boolean): WebAnswer =
+        engine.request(preferredModel()) { token, model, onCall ->
+            engine.provider.searchWeb(token, model, query, onCall, allowCitationOverflow)
+        }
     suspend fun complete(instructions: String, input: String): String = engine.request(preferredModel()) { token, model, onCall ->
         engine.provider.respond(token, model, instructions, input, onCall)
     }
