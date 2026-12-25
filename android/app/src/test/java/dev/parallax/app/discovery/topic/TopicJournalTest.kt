@@ -44,6 +44,17 @@ class TopicJournalTest {
         }
     }
 
+    @Test fun blankMetadataCannotPoisonTheJournal() {
+        val original = run("Story")
+        val hit = original.hits.single()
+        val bad = hit.copy(article = hit.article!!.copy(title = "  "))
+        val mixed = original.copy(hits = listOf(bad, hit))
+        assertEquals("New route", observe(mixed, null, 1).items.single().title)
+        assertThrows(IllegalArgumentException::class.java) {
+            observe(original.copy(hits = listOf(bad)), null, 1)
+        }
+    }
+
     @Test fun limitsAndPause() {
         var topic = observe(run("One"), null, 1)
         for (i in 2..60) topic = observe(run("More", i.toString()), topic, i.toLong())

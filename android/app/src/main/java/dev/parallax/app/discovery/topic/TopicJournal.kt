@@ -45,6 +45,7 @@ internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): Followe
     var changed = 0
     for (hit in run.hits.filter { it.access == Access.REPORT }.take(20)) {
         val article = hit.article ?: continue
+        if (article.title.isBlank() || article.publisher.isBlank()) continue
         val url = PublicWeb.cleanUrl(article.url).toString()
         if (url in items || url.length > 2048) continue
         val old = prior[url]
@@ -59,8 +60,7 @@ internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): Followe
     }
     require(items.isNotEmpty())
     // A missing result is neither a withdrawal nor proof that a report vanished.
-    val retained = (items.values + prior.values.filter { it.url !in items }
-        .sortedByDescending { it.changed }).take(40)
+    val retained = (items.values + prior.values.filter { it.url !in items }).take(40)
     val check = TopicCheck(at, items.size, added, changed, run.stage == Stage.PARTIAL, q.start.toString(), q.end.toString())
     return FollowedTopic(previous?.id ?: UUID.randomUUID().toString(), q.phrase, q.language, q.region,
         q.days().toInt(), q.searches, retained, (listOf(check) + previous?.checks.orEmpty()).take(12))
@@ -105,18 +105,22 @@ internal class TopicJournal private constructor(file: File) {
         }
         if (stored != null) {
             val rows = codec.fromJson(String(stored, Charsets.UTF_8), Array<FollowedTopic>::class.java)
-            require(rows.size <= 12)
-            for (topic in rows) {
-                require(topic.days in 1..366 && topic.checks.size in 1..12 && topic.items.size <= 40)
-                topic.query(LocalDate.now(java.time.ZoneOffset.UTC))
-                require(topic.id.isNotBlank() && topic.items.isNotEmpty())
-                topic.checks.forEach { require(topic.query(LocalDate.parse(it.end)).start == LocalDate.parse(it.start)) }
-                topic.items.forEach {
-                    PublicWeb.cleanUrl(it.url)
-                    require(it.title.isNotBlank() && it.fingerprint.length == 64 && it.publisher.isNotBlank())
-                }
-            }
+            validate(rows.toList())
             topics.value = rows.toList()
+        }
+    }
+
+    private fun validate(rows: List<FollowedTopic>) {
+        require(rows.size <= 12)
+        for (topic in rows) {
+            require(topic.days in 1..366 && topic.checks.size in 1..12 && topic.items.size <= 40)
+            topic.query(LocalDate.now(java.time.ZoneOffset.UTC))
+            require(topic.id.isNotBlank() && topic.items.isNotEmpty())
+            topic.checks.forEach { require(topic.query(LocalDate.parse(it.end)).start == LocalDate.parse(it.start)) }
+            topic.items.forEach {
+                PublicWeb.cleanUrl(it.url)
+                require(it.title.isNotBlank() && it.fingerprint.length == 64 && it.publisher.isNotBlank())
+            }
         }
     }
 
@@ -125,7 +129,7 @@ internal class TopicJournal private constructor(file: File) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 val next = transform(topics.value)
-                require(next.size <= 12)
+                validate(next)
                 val bytes = codec.toJson(next).toByteArray()
                 ensureActive()
                 val stream = disk.startWrite()
@@ -136,6 +140,7 @@ internal class TopicJournal private constructor(file: File) {
                     disk.failWrite(stream)
                     throw e
                 }
+                check(disk.readFully().contentEquals(bytes))
                 topics.value = next
             }
         }

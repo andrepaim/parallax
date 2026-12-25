@@ -329,7 +329,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is Action.RevisitTopic -> {
-                if (story != null || current.progress.isNotBlank() || current.explore != null) return
+                if (story != null || current.progress.isNotBlank() || current.explore != null)
+                    return fail("Finish the current task before starting a new search.")
                 val follow = current.follows.singleOrNull { it.id == action.id && !it.paused } ?: return
                 val query = follow.query(java.time.LocalDate.now(java.time.ZoneOffset.UTC))
                 topics.open(TopicDraft(query.phrase, query.start.toString(), query.end.toString(),
