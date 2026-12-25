@@ -125,8 +125,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             account.connection.collect { connection ->
                 if (state.value.connected && !connection.connected) automatic.cancelAll()
-                if (state.value.explore?.let { it.session != account.generation || !connection.connected && it.run != null } == true)
-                    topics.close()
+                val plan = state.value.explore
+                if (plan != null && (plan.session != account.generation || !connection.connected)) {
+                    if (plan.run == null && !state.value.connected)
+                        state.update { it.copy(explore = plan.copy(session = account.generation)) }
+                    else topics.close()
+                }
                 state.update { it.copy(connected = connection.connected, accountMessage = connection.message,
                     signInPhase = connection.phase, catalog = connection.catalog) }
             }
@@ -283,6 +287,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             Action.CloseTopics -> topics.close()
             is Action.SearchTopic -> if (story == null) topics.start(action)
             Action.CancelTopic -> topics.cancel()
+            is Action.EditTopic -> state.update { it.copy(explore = it.explore?.copy(draft = action.draft)) }
+            is Action.SelectTopic -> if (current.explore?.run?.revision == action.revision)
+                state.update { it.copy(explore = it.explore?.copy(selection = action.urls)) }
             is Action.ReadTopic -> {
                 if (story != null || current.progress.isNotEmpty()) return
                 val article = topics.choose(action) ?: return

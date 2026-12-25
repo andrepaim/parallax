@@ -82,7 +82,7 @@ internal fun order(query: TopicQuery, results: List<TopicHit>): List<TopicHit> {
         val copy = reports.firstOrNull {
             val other = requireNotNull(it.article)
             article.url == other.url || article.sentences == other.sentences ||
-                (!correction.containsMatchIn(article.title + other.title) &&
+                (!correction.containsMatchIn(article.title) && !correction.containsMatchIn(other.title) &&
                     article.sentences.size >= 3 && other.sentences.size >= 3 && ArticleText.reprint(article, other))
         }
         if (copy == null) reports.add(hit) else rest.add(hit.copy(access = Access.COPY, copyOf = copy.url))
@@ -100,13 +100,18 @@ internal class TopicSearch(
         val hit = TopicHit(url, positions, now(), PublicWeb.publisher(url), Access.UNAVAILABLE)
         if (original.encodedPath.endsWith(".pdf", true))
             return hit.copy(access = if (original.host.isOfficial()) Access.OFFICIAL else Access.DOCUMENT)
-        val article = try {
-            withTimeoutOrNull(25_000) { read(url) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) { null }
+        return try {
+            val article = withTimeoutOrNull(25_000) { read(url) }
+            classify(query, hit, original.host, article)
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            hit
+        }
+    }
+
+    private fun classify(query: TopicQuery, hit: TopicHit, host: String, article: Article?): TopicHit {
         if (article == null || article.restricted || article.sentences.isEmpty()) return hit.copy(access = when {
-            original.host.isOfficial() -> Access.OFFICIAL
+            host.isOfficial() -> Access.OFFICIAL
             article?.restricted == true -> Access.RESTRICTED
             else -> Access.UNAVAILABLE
         })
@@ -134,6 +139,9 @@ internal class TopicSearch(
                 publish(run)
                 val answer = try {
                     withTimeoutOrNull(75_000) { provider.search(query.prompt(page)) }
+                } catch (_: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    null
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: AiFailure) {

@@ -45,6 +45,19 @@ class TopicSearchTest {
         assertEquals(4, result.hits.single { it.url == url(1) }.positions.size)
     }
 
+    @Test fun childTimeoutAndMalformedRedirectDoNotLoseOtherResults() = runBlocking {
+        val engine = TopicSearch({ answer(listOf(url(0), url(1), url(2))) }, { u ->
+            when (u) {
+                url(0) -> withTimeout(1) { awaitCancellation() }
+                url(1) -> article(1).copy(url = "https://127.0.0.1/x")
+                else -> article(2)
+            }
+        })
+        val result = withTimeout(5000) { engine.run(TopicRun(query, 1)) {} }
+        assertEquals(2, result.hits.count { it.access == Access.UNAVAILABLE })
+        assertEquals(Access.REPORT, result.hits.first().access)
+    }
+
     @Test fun partialAndInaccessibleAreDistinct() = runBlocking {
         var calls = 0
         val engine = TopicSearch({
@@ -75,6 +88,8 @@ class TopicSearchTest {
         val ordered = order(query, copies)
         assertEquals(2, ordered.count { it.access == Access.REPORT })
         assertEquals(5, ordered.count { it.access == Access.COPY })
+        val correction = copies.last().copy(positions = listOf(0 to 0))
+        assertEquals(2, order(query, listOf(correction, copies.first())).count { it.access == Access.REPORT })
     }
 
     @Test fun accountAndCancellationInvalidateCallbacks() = runTest {

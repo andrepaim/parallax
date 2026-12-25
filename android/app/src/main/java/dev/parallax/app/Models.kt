@@ -67,6 +67,8 @@ data class State(
 sealed interface Action {
     data object ExploreTopics : Action
     data object CloseTopics : Action
+    data class EditTopic(val draft: TopicDraft) : Action
+    data class SelectTopic(val revision: Long, val urls: Set<String>) : Action
     data class SearchTopic(val query: TopicQuery, val session: Long) : Action
     data object CancelTopic : Action
     data class ReadTopic(val revision: Long, val url: String, val also: List<String>) : Action

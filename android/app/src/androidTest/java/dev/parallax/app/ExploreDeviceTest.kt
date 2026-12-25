@@ -17,6 +17,7 @@ class ExploreDeviceTest {
         val actions = mutableListOf<Action>()
         ui.setContent { Parallax(state.value) {
             if (it == Action.ExploreTopics) state.value = state.value.copy(explore = Explore(1))
+            else if (it is Action.EditTopic) state.value = state.value.copy(explore = state.value.explore?.copy(draft = it.draft))
             else actions.add(it)
         } }
         ui.onNodeWithText("Explore a topic").performScrollTo().performClick()

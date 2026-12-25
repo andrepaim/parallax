@@ -8,8 +8,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
+data class TopicDraft(
+    val phrase: String, val from: String, val to: String, val language: String, val region: String, val searches: Int,
+)
+
 data class Explore(
     val session: Long, val run: TopicRun? = null,
+    val draft: TopicDraft? = null, val selection: Set<String> = emptySet(),
     val reference: String? = null, val also: List<String> = emptyList(),
 )
 
@@ -60,7 +65,9 @@ internal class TopicSession(
                 if (run.revision == revision) close()
                 throw cancelled
             } catch (_: Exception) {
-                publish(run.copy(stage = Stage.FAILED, warnings = listOf("Could not complete topic search.")))
+                val last = state.value.explore?.run ?: run
+                publish(last.copy(stage = if (last.hits.isEmpty()) Stage.FAILED else Stage.PARTIAL,
+                    warnings = last.warnings + "Could not complete topic search."))
             }
         }
     }

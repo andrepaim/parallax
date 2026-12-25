@@ -46,30 +46,28 @@ internal fun ExplorePage(state: State, explore: Explore, act: (Action) -> Unit, 
 private fun TopicForm(state: State, explore: Explore, act: (Action) -> Unit, openAccount: () -> Unit) {
     val last = explore.run?.query
     val today = remember { LocalDate.now(ZoneOffset.UTC) }
-    var phrase by remember { mutableStateOf(last?.phrase.orEmpty()) }
-    var from by remember { mutableStateOf((last?.start ?: today.minusDays(6)).toString()) }
-    var to by remember { mutableStateOf((last?.end ?: today).toString()) }
-    var language by remember { mutableStateOf(last?.language ?: "pt") }
-    var region by remember { mutableStateOf(last?.region ?: "BR") }
-    var searches by remember { mutableIntStateOf(last?.searches ?: 1) }
+    val draft = explore.draft ?: TopicDraft(last?.phrase.orEmpty(), (last?.start ?: today.minusDays(6)).toString(),
+        (last?.end ?: today).toString(), last?.language ?: "pt", last?.region ?: "BR", last?.searches ?: 1)
+    val (phrase, from, to, language, region, searches) = draft
+    fun change(next: TopicDraft) = act(Action.EditTopic(next))
     var review by remember(explore.session, state.connected) { mutableStateOf<TopicQuery?>(null) }
     val query = runCatching { TopicQuery(phrase.trim(), language, region, LocalDate.parse(from),
         LocalDate.parse(to), searches) }.getOrNull()?.takeIf { it.end <= today }
 
     Headline("Explore a topic")
     Body("Look for reports and official sources. Coverage varies by publisher. Leave out private details.")
-    OutlinedTextField(phrase, { phrase = it.take(240) }, label = { Text("Public question or topic") },
+    OutlinedTextField(phrase, { change(draft.copy(phrase = it.take(240))) }, label = { Text("Public question or topic") },
         modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
-    Choice("Language", listOf("pt" to "Português", "en" to "English"), language) { language = it }
-    Choice("Country", listOf("BR" to "Brazil", "US" to "United States"), region) { region = it }
+    Choice("Language", listOf("pt" to "Português", "en" to "English"), language) { change(draft.copy(language = it)) }
+    Choice("Country", listOf("BR" to "Brazil", "US" to "United States"), region) { change(draft.copy(region = it)) }
     Eyebrow("Publication dates · UTC")
-    OutlinedTextField(from, { from = it.take(10) }, label = { Text("From · YYYY-MM-DD") },
+    OutlinedTextField(from, { change(draft.copy(from = it.take(10))) }, label = { Text("From · YYYY-MM-DD") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(to, { to = it.take(10) }, label = { Text("Through · YYYY-MM-DD") },
+    OutlinedTextField(to, { change(draft.copy(to = it.take(10))) }, label = { Text("Through · YYYY-MM-DD") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
     if (phrase.isNotBlank() && query == null) Body("Check the dates and use one line for the question. End by today.")
     Choice("Search depth", listOf("1" to "Quick", "2" to "Local + national"), searches.toString()) {
-        searches = it.toInt()
+        change(draft.copy(searches = it.toInt()))
     }
     Body("Up to $searches ChatGPT web search requests and ${searches * 10} public links. No background searches.")
     if (state.connected) Primary("Review search", { review = query }, Modifier.fillMaxWidth(), query != null)
@@ -104,7 +102,7 @@ private val sections = mapOf(
 @Composable
 private fun TopicResults(state: State, run: TopicRun, act: (Action) -> Unit, edit: () -> Unit) {
     val active = run.stage == Stage.SEARCHING
-    var selected by remember(run.revision) { mutableStateOf(emptySet<String>()) }
+    val selected = state.explore?.selection.orEmpty()
     val reports = run.hits.filter { it.access == Access.REPORT }
     val publishers = reports.filter { it.url in selected }.map { it.publisher }
     Headline(run.query.phrase, size = 28)
@@ -145,7 +143,7 @@ private fun TopicResults(state: State, run: TopicRun, act: (Action) -> Unit, edi
             if (article != null) {
                 Body(article.sentences.firstOrNull().orEmpty().take(240))
                 if (type == Access.REPORT && reports.size > 1) {
-                    FilterChip(selectedHere, { selected = if (selectedHere) selected - hit.url else selected + hit.url },
+                    FilterChip(selectedHere, { act(Action.SelectTopic(run.revision, if (selectedHere) selected - hit.url else selected + hit.url)) },
                         { Text(if (selectedHere) "Selected for Compare" else "Add to Compare") },
                         enabled = selectedHere || (!samePublisher && selected.size < 8))
                 }
