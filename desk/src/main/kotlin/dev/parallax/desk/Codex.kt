@@ -2,9 +2,8 @@ package dev.parallax.desk
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
@@ -55,16 +54,13 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
                 val process = try { builder.start() } catch (_: IOException) {
                     throw AiFailed("The Codex CLI could not start. Install it and run “codex login”.")
                 }
+                // Reading a pipe cannot be interrupted, so both ends have their own thread and only the wait for them is cancelled.
+                // Killing the process then ends the threads.
+                val output = CompletableDeferred<List<String>>()
+                thread(isDaemon = true) { runCatching { process.outputStream.bufferedWriter().use { it.write(task.instructions + "\n\n" + input) } } }
+                thread(isDaemon = true) { output.complete(runCatching { process.inputStream.bufferedReader().readLines() }.getOrDefault(emptyList())) }
                 val lines = try {
-                    withTimeout(timeoutMs) {
-                        runInterruptible(Dispatchers.IO) {
-                            // Write from another thread: a long input could fill the pipe while Codex waits to print.
-                            val writer = thread(isDaemon = true) {
-                                runCatching { process.outputStream.bufferedWriter().use { it.write(task.instructions + "\n\n" + input) } }
-                            }
-                            process.inputStream.bufferedReader().readLines().also { process.waitFor(); writer.join(1000) }
-                        }
-                    }
+                    withTimeout(timeoutMs) { output.await() }
                 } catch (_: TimeoutCancellationException) {
                     throw AiFailed("The AI took too long to answer.")
                 } finally {

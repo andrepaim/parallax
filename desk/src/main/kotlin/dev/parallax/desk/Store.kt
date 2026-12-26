@@ -24,6 +24,7 @@ class Store(file: Path?) : Usage.Calls, AutoCloseable {
         db.createStatement().use {
             it.execute("PRAGMA journal_mode=WAL")
             it.execute("PRAGMA synchronous=FULL")
+            it.execute("PRAGMA busy_timeout=5000")
             it.execute("CREATE TABLE IF NOT EXISTS story(id TEXT PRIMARY KEY, link TEXT UNIQUE, saved_at INTEGER NOT NULL, deleted_at INTEGER, body TEXT NOT NULL)")
             it.execute("CREATE TABLE IF NOT EXISTS job(story TEXT PRIMARY KEY REFERENCES story(id) ON DELETE CASCADE, step TEXT NOT NULL, run_at INTEGER NOT NULL, attempts INTEGER NOT NULL)")
             it.execute("CREATE TABLE IF NOT EXISTS call(bucket TEXT NOT NULL, at INTEGER NOT NULL)")

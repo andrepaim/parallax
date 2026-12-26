@@ -8,12 +8,13 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.ConcurrentHashMap
 
 /** Step 0: runs real links one at a time and measures what the plan needs to know. Results contain other people's text, so keep them outside Git. */
-suspend fun probe(links: List<String>, folder: Path) = coroutineScope {
+suspend fun probe(links: List<String>, folder: Path, ledger: Store) = coroutineScope {
     require(!Files.exists(folder)) { "Choose a new folder for the results." }
     Files.createDirectories(folder)
     Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"))
     val store = Store(folder.resolve("probe.db"))
-    val usage = Usage(store, store::settings)
+    // The limits belong to the reader's accounts, so every run counts towards the same ones as the desk.
+    val usage = Usage(ledger, ledger::settings)
     val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
     val times = ConcurrentHashMap<String, MutableMap<String, Double>>()
     fun mark(id: String, name: String, since: Long) { times.getOrPut(id) { ConcurrentHashMap() }.putIfAbsent(name, (System.currentTimeMillis() - since) / 1000.0) }

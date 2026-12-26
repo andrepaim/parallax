@@ -5,9 +5,12 @@ import dev.parallax.app.discovery.xPostUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 
-data class Link(val site: Site, val url: String, val id: String = "")
+data class Link(val site: Site, val url: String, val id: String = "") {
+    /** What makes two links the same. A short Reddit link does not name the community that the full one has. */
+    val key get() = if (site == Site.REDDIT) "reddit:$id" else url
+}
 
-private val redditPost = Regex("""/(?:r|user)/[^/]+/comments/([a-z0-9]{4,12})(?:/.*)?""", RegexOption.IGNORE_CASE)
+private val redditPost = Regex("""(/(?:r|user)/[^/]+)?/comments/([a-z0-9]{4,12})(?:/.*)?""", RegexOption.IGNORE_CASE)
 private val redditShort = Regex("""/([a-z0-9]{4,12})/?""", RegexOption.IGNORE_CASE)
 
 /** The same post reached through different addresses must give the same link, so that it is saved once. */
@@ -19,8 +22,8 @@ fun parseLink(input: String): Link {
     when (host) {
         "reddit.com" -> {
             redditPost.matchEntire(url.encodedPath)?.let {
-                val path = url.encodedPath.split('/').filter(String::isNotEmpty)
-                return Link(Site.REDDIT, "https://www.reddit.com/${path[0]}/${path[1]}/comments/${path[3].lowercase()}/", path[3].lowercase())
+                val id = it.groupValues[2].lowercase()
+                return Link(Site.REDDIT, "https://www.reddit.com${it.groupValues[1]}/comments/$id/", id)
             }
             throw IOException("Open the Reddit post and copy the address from there. This link does not name one post.")
         }

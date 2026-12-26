@@ -31,10 +31,11 @@ data class Hit(val url: String, val title: String, val date: String)
 class Monid(private val key: () -> String?, private val usage: Usage, private val base: HttpUrl = "https://api.monid.ai/v1/".toHttpUrl(),
             private val http: OkHttpClient = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
                 .connectTimeout(10, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS).build()) {
-    private enum class Route(val provider: String, val path: String, val bucket: String) {
-        SEARCH("tinyfish", "/free/search", Usage.SEARCH), FETCH("tinyfish", "/free/fetch", Usage.PAGES),
-        REDDIT_POST("sft", "/free/reddit/post", Usage.SOCIAL), REDDIT_COMMENTS("sft", "/free/reddit/comments", Usage.SOCIAL),
-        REDDIT_SEARCH("sft", "/free/reddit/search", Usage.SOCIAL), X_REPLIES("sft", "/free/x/replies", Usage.SOCIAL)
+    /** [list] is the field that a complete reply always has, even when it is empty. */
+    private enum class Route(val provider: String, val path: String, val bucket: String, val list: String?) {
+        SEARCH("tinyfish", "/free/search", Usage.SEARCH, "results"), FETCH("tinyfish", "/free/fetch", Usage.PAGES, "results"),
+        REDDIT_POST("sft", "/free/reddit/post", Usage.SOCIAL, null), REDDIT_COMMENTS("sft", "/free/reddit/comments", Usage.SOCIAL, "comments"),
+        REDDIT_SEARCH("sft", "/free/reddit/search", Usage.SOCIAL, "posts"), X_REPLIES("sft", "/free/x/replies", Usage.SOCIAL, "replies")
     }
     private val free = mutableSetOf<Route>()
     @Volatile private var stopped: String? = null
@@ -81,7 +82,15 @@ class Monid(private val key: () -> String?, private val usage: Usage, private va
             stopped = "Monid reported a charge for a free route. Parallax stopped using it until the next restart."
             throw IOException(stopped)
         }
-        return reply.get("output")?.takeIf { it.isJsonObject }?.asJsonObject ?: throw IOException("The search service returned no result.")
+        // Monid answers 200 even when the site behind it failed. An error must not look like an empty result.
+        when (val status = reply.get("providerResponse")?.takeIf { it.isJsonObject }?.asJsonObject?.number("httpStatus") ?: 0) {
+            200 -> if (reply.text("status") != "COMPLETED") throw IOException("The search service did not finish.")
+            403, 404, 410, 451 -> throw NotFound()
+            429 -> throw LimitReached("Monid", System.currentTimeMillis() + 3_600_000)
+            else -> throw IOException("The search service failed" + (if (status > 0) " ($status)." else "."))
+        }
+        return reply.get("output")?.takeIf { it.isJsonObject }?.asJsonObject?.takeIf { route.list == null || it.get(route.list)?.isJsonArray == true }
+            ?: throw IOException("The search service returned no result.")
     }
     private fun params(vararg values: Pair<String, Any?>) = Gson().toJsonTree(values.toMap().filterValues { it != null }).asJsonObject
 

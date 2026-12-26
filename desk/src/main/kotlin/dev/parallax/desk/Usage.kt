@@ -10,8 +10,9 @@ private const val HOUR = 60 * MINUTE
 const val DAY = 24 * HOUR
 
 /**
- * Counts every outside call. Monid's advertised limits are 50 social calls an hour, 200 a day, and 300 a day for the whole
- * provider; the key may be used elsewhere, so the desk stops a little earlier.
+ * Counts every outside call. Monid lists limits per provider. Its social provider allows 50 calls an hour and 200 a day on these
+ * routes. Search and page reading belong to another provider, with 30 searches a minute, 500 an hour, and 1,000 pages a day.
+ * The key may be used elsewhere, so the desk stops a little earlier.
  */
 class Usage(private val calls: Calls, private val settings: () -> Settings, private val clock: () -> Long = System::currentTimeMillis) {
     interface Calls {

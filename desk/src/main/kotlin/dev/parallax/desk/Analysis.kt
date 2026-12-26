@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import dev.parallax.app.discovery.takeWhileBudget
+import java.text.Normalizer
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -127,12 +128,21 @@ private fun JsonObject.flag(key: String) = get(key)?.takeIf { it.isJsonPrimitive
 private const val PER_SOURCE = 7_000
 private const val ALL_SOURCES = 85_000
 
-private fun Story.sentencesInput(sources: List<Source>): String = buildString {
+/** One request about sources. [sent] is how many sentences of each source it contains, which is all that its reply may refer to. */
+class AiRequest(val text: String, val sent: Map<Int, Int>)
+
+private fun Story.request(sources: List<Source>, lists: String): AiRequest {
+    val sent = mutableMapOf<Int, Int>()
+    val text = sentencesInput(sources, sent)
+    return AiRequest("<data>\nStory: ${topic?.name.orEmpty().asData()}\n$lists$text</data>", sent)
+}
+private fun sentencesInput(sources: List<Source>, sent: MutableMap<Int, Int>): String = buildString {
     var used = 0
     for (source in sources) {
         val part = source.sentences.take(55).takeWhileBudget(PER_SOURCE)
         if (used + part.sumOf { it.length } > ALL_SOURCES) continue
         used += part.sumOf { it.length }
+        sent[source.id] = part.size
         append("\nSOURCE ${source.id}: ${source.publisher}${if (source.origin == Origin.OFFICIAL) " (official record)" else ""}, published ${source.published.take(10).ifEmpty { "on an unknown date" }}. ${source.title.asData()}\n")
         part.forEachIndexed { index, sentence -> append("${source.id}.$index ${sentence.asData()}\n") }
     }
@@ -142,22 +152,24 @@ private fun Story.listedEvents() = if (events.isEmpty()) "Listed events: none\n"
 private fun Story.listedPositions() = (if (question.isEmpty()) "Listed question: none\n" else "Listed question: ${question.asData()}\n") +
     if (positions.isEmpty()) "Listed positions: none\n" else "Listed positions:\n" + positions.joinToString("") { "id ${it.id}: ${it.name.asData()}. ${it.summary.asData()}\n" }
 
-private fun Story.ref(raw: String): Ref? {
+/** A number that was not in the request is a guess, even if it happens to match a stored sentence. */
+private fun Story.ref(raw: String, sent: Map<Int, Int>): Ref? {
     val parts = raw.trim().trim('[', ']').split('.')
     if (parts.size != 2) return null
-    return Ref(parts[0].toIntOrNull() ?: return null, parts[1].toIntOrNull() ?: return null).takeIf { quote(it) != null }
+    return Ref(parts[0].toIntOrNull() ?: return null, parts[1].toIntOrNull() ?: return null).takeIf { it.sentence < (sent[it.source] ?: 0) && quote(it) != null }
 }
-private fun Story.refs(raw: List<String>, max: Int = 4) = raw.mapNotNull(::ref).distinct().take(max)
+private fun Story.refs(raw: List<String>, sent: Map<Int, Int>, max: Int = 4) = raw.mapNotNull { ref(it, sent) }.distinct().take(max)
 
 // Events
 
 fun Story.toGroup() = usable.filter { !it.grouped }
-fun groupInput(story: Story) = "<data>\nStory: ${story.topic?.name.orEmpty().asData()}\n${story.listedEvents()}${story.sentencesInput(story.toGroup())}</data>"
+fun groupInput(story: Story) = story.request(story.toGroup(), story.listedEvents())
 
 private fun day(time: Long) = Instant.ofEpochMilli(time).atOffset(ZoneOffset.UTC).toLocalDate().toString()
 
-/** [asked] are the sources the request contained. Existing events keep their id and are never removed. */
-fun Story.withEvents(reply: JsonObject, asked: Set<Int>, now: Long): Story {
+/** [sent] is what the request contained. Existing events keep their id and are never removed. */
+fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
+    val asked = sent.keys
     val offTopic = reply.numbers("offTopic").toSet() intersect asked
     val checked = copy(sources = sources.map {
         when {
@@ -170,12 +182,13 @@ fun Story.withEvents(reply: JsonObject, asked: Set<Int>, now: Long): Story {
     val merged = events.associateByTo(linkedMapOf()) { it.id }
     var next = nextId
     for (item in reply.objects("events").take(16)) {
-        val refs = checked.refs(item.strings("refs"))
+        val refs = checked.refs(item.strings("refs"), sent)
         val title = item.text("title").brief(90)
         if (refs.isEmpty() || title.isEmpty()) continue
         val given = validEventDate(item.text("date"))?.takeIf { item.flag("stated") }
         // A plan without a stated date has no date. The day it was reported would look like the day it happens.
-        val date = given ?: if (item.flag("planned")) "" else refs.mapNotNull { checked.source(it.source)?.published?.take(10)?.takeIf(String::isNotEmpty) }.minOrNull().orEmpty()
+        fun firstReport(from: List<Ref>) = from.mapNotNull { checked.source(it.source)?.published?.take(10)?.takeIf(String::isNotEmpty) }.minOrNull().orEmpty()
+        val date = given ?: if (item.flag("planned")) "" else firstReport(refs)
         val planned = item.flag("planned") && (given == null || given >= today.take(given.length)) || given != null && given > today
         val end = validEventDate(item.text("end"))?.takeIf { given != null && it > given }
         val old = merged[item.number("existing")]
@@ -187,16 +200,20 @@ fun Story.withEvents(reply: JsonObject, asked: Set<Int>, now: Long): Story {
             val happened = old.planned && !planned
             merged[old.id] = (if (happened) old.copy(date = date, end = end, stated = given != null, planned = false, title = title,
                 text = item.text("text").brief(260), addedAt = now, refs = (refs + old.refs).distinct().take(8))
-            else old.copy(refs = (old.refs + refs).distinct().take(8), date = if (!old.stated && given != null) given else old.date,
+            else old.copy(refs = (old.refs + refs).distinct().take(8), date = when {
+                old.stated || old.planned && given == null -> old.date
+                // An earlier report of the same event can turn up later.
+                else -> given ?: firstReport(old.refs + refs).ifEmpty { old.date }
+            },
                 end = if (!old.stated && given != null) end else old.end, stated = old.stated || given != null))
         }
     }
-    val summaryRefs = checked.refs(reply.strings("summaryRefs"))
+    val summaryRefs = checked.refs(reply.strings("summaryRefs"), sent)
     val summary = reply.text("summary").brief(420)
     val news = merged.values.any { it.addedAt == now }
     val headline = reply.text("headline").brief(110)
     val conflicts = reply.objects("conflicts").take(4).mapNotNull {
-        val first = checked.ref(it.text("firstRef")); val second = checked.ref(it.text("secondRef"))
+        val first = checked.ref(it.text("firstRef"), sent); val second = checked.ref(it.text("secondRef"), sent)
         if (first == null || second == null || first.source == second.source || it.text("first").isBlank() || it.text("second").isBlank()) null
         else Conflict(it.text("about").brief(120), it.text("first").brief(60), first, it.text("second").brief(60), second, it.text("note").brief(200))
     }
@@ -209,7 +226,7 @@ fun Story.withEvents(reply: JsonObject, asked: Set<Int>, now: Long): Story {
 // Points of view
 
 fun Story.toPlace() = usable.filter { !it.placed }
-fun positionsInput(story: Story) = "<data>\nStory: ${story.topic?.name.orEmpty().asData()}\n${story.listedEvents()}${story.listedPositions()}${story.sentencesInput(story.toPlace())}</data>"
+fun positionsInput(story: Story) = story.request(story.toPlace(), story.listedEvents() + story.listedPositions())
 
 const val MAX_POSITIONS = 3
 
@@ -230,34 +247,46 @@ private fun Story.takePositions(items: List<JsonObject>, now: Long): Pair<Story,
     return copy(positions = stored, nextId = next) to keys
 }
 
-/** The speaker's name has to appear in the source. Otherwise the publisher is shown. */
+private val titles = setOf("president", "vice", "prime", "minister", "secretary", "senator", "senators", "representative", "representatives", "congressman", "congresswoman",
+    "governor", "mayor", "judge", "justice", "chief", "director", "chair", "chairman", "chairwoman", "professor", "doctor", "general", "attorney", "king", "queen", "pope", "sir", "the",
+    "presidente", "ministro", "ministra", "senador", "senadora", "deputado", "deputada", "governador", "governadora", "prefeito", "prefeita", "juiz", "juíza", "professora", "secretário", "secretária")
+private fun String.words() = Normalizer.normalize(this, Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "").replace(Regex("""['’]s\b"""), "")
+    .let { Regex("""[\p{L}\p{N}]+""").findAll(it).map { word -> word.value }.toList() }
+
+/** Every word of the speaker's name has to appear in the source, and a shared title proves nothing. Otherwise the publisher is shown. */
 private fun Source.speaker(name: String): String {
     val given = name.brief(90)
-    val text = (sentences + title + publisher).joinToString(" ")
-    val words = Regex("""\p{Lu}[\p{L}'’-]{2,}""").findAll(given).map { it.value }.toList()
-    return if (words.isNotEmpty() && words.any { Regex("""(?<!\p{L})${Regex.escape(it)}(?!\p{L})""").containsMatchIn(text) }) given else publisher
+    val present = (sentences + title + publisher).joinToString(" ").words().map { it.lowercase() }.toSet()
+    fun unknown(text: String) = text.words().filter { it.first().isUpperCase() && it.length > 1 && it.lowercase() !in titles }.partition { it.lowercase() in present }
+    val who = given.substringBefore(',').trim()
+    val (found, missing) = unknown(who)
+    return when {
+        found.isEmpty() || missing.isNotEmpty() -> publisher
+        unknown(given.substringAfter(',', "")).second.isEmpty() -> given
+        else -> who
+    }
 }
 
-fun Story.withPositions(reply: JsonObject, asked: Set<Int>, now: Long): Story {
+fun Story.withPositions(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
     val (base, keys) = takePositions(reply.objects("positions"), now)
     var next = base.nextId
     val sayings = base.sayings.toMutableList()
     for (item in reply.objects("sayings").take(20)) {
         val position = keys[item.number("position")] ?: continue
-        val ref = base.ref(item.text("ref"))?.takeIf { it.source in asked } ?: continue
+        val ref = base.ref(item.text("ref"), sent) ?: continue
         if (sayings.any { it.ref == ref }) continue
         val event = base.events.firstOrNull { it.id == item.number("event") } ?: base.events.filter { e -> e.refs.any { it.source == ref.source } }.maxByOrNull { it.date }
         sayings.add(Saying(next++, position, event?.id, ref, base.source(ref.source)!!.speaker(item.text("speaker")), addedAt = now))
     }
     fun notes(key: String, old: List<Note>) = reply.objects(key).mapNotNull { item ->
-        val refs = base.refs(item.strings("refs")); val text = item.text("text").brief(260)
+        val refs = base.refs(item.strings("refs"), sent); val text = item.text("text").brief(260)
         if (refs.isEmpty() || text.isEmpty()) null else Note(text, refs)
     }.take(2).ifEmpty { old }
     // A position that nobody in the story was found to hold is not shown to anyone.
     val held = sayings.map { it.position }.toSet() + talk.map { it.position } + positions.map { it.id }
     return base.copy(positions = base.positions.filter { it.id in held }, sayings = sayings, nextId = next,
         question = question.ifEmpty { reply.text("question").brief(160) }, agreed = notes("agreed", agreed), open = notes("open", open),
-        sources = base.sources.map { if (it.id in asked) it.copy(placed = true) else it })
+        sources = base.sources.map { if (it.id in sent) it.copy(placed = true) else it })
 }
 
 // Discussion

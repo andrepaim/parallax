@@ -8,6 +8,9 @@ class LinksTest {
     @Test fun `addresses of one post give one link`() {
         for (url in listOf("https://www.reddit.com/r/canada/comments/1YOZRLD/some_title/?utm_source=share", "https://old.reddit.com/r/canada/comments/1yozrld", "reddit.com/r/canada/comments/1yozrld/some_title/abc123/"))
             assertEquals(Link(Site.REDDIT, "https://www.reddit.com/r/canada/comments/1yozrld/", "1yozrld"), parseLink(url))
+        val short = parseLink("https://redd.it/1yozrld")
+        assertEquals("a stored link can be opened again", short, parseLink(short.url))
+        assertEquals(parseLink("https://www.reddit.com/r/canada/comments/1yozrld/").key, short.key)
         for (url in listOf("https://x.com/tobi/status/21330?s=20", "https://twitter.com/tobi/status/21330/photo/1"))
             assertEquals(Link(Site.X, "https://x.com/tobi/status/21330", "21330"), parseLink(url))
         assertEquals(Link(Site.HACKER_NEWS, "https://news.ycombinator.com/item?id=509", "509"), parseLink("https://news.ycombinator.com/item?id=509#510"))
@@ -36,7 +39,7 @@ class LinksTest {
         assertEquals("2026-12-26", readDate("11 hours ago", now))
         assertEquals("2026-12-16", readDate("Dec 16, 2026", now))
         assertEquals("2026-12-16T19:41Z", readDate("2026-12-16T19:41:06Z", now))
-        for (bad in listOf("", "soon", "2027-05-01", "2026-13-01", "Dec 16")) assertEquals(bad, "", readDate(bad, now))
+        for (bad in listOf("", "soon", "2027-05-01", "2026-13-01", "Dec 16", "Feb 30, 2026")) assertEquals(bad, "", readDate(bad, now))
         assertEquals("2026-12", validEventDate("2026-12"))
         assertNull(validEventDate("2026-02-30")); assertNull(validEventDate("December"))
     }

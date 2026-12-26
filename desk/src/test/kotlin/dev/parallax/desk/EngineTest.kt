@@ -14,6 +14,7 @@ class EngineTest {
     private val server = MockWebServer()
     private var time = java.time.Instant.parse("2026-12-26T12:00:00Z").toEpochMilli()
     private var charge = 0
+    private var upstream = 200
     private val runs = mutableListOf<String>()
 
     private inner class Replies : Dispatcher() {
@@ -26,7 +27,7 @@ class EngineTest {
             if (path == "/v1/inspect") return MockResponse().setBody("""{"price":{"type":"PER_CALL","amount":{"value":0,"currency":"USD"}}}""")
             synchronized(runs) { runs.add(body.text("endpoint")) }
             val output = if (body.text("endpoint") == "/free/search") """{"results":[]}""" else """{"posts":[]}"""
-            return MockResponse().setBody("""{"cost":{"value":$charge,"currency":"USD"},"output":$output}""")
+            return MockResponse().setBody("""{"cost":{"value":$charge,"currency":"USD"},"status":"COMPLETED","providerResponse":{"httpStatus":$upstream},"output":$output}""")
         }
     }
     @Before fun start() { server.dispatcher = Replies(); server.start() }
@@ -90,6 +91,45 @@ class EngineTest {
         val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
         repeat(2) { assertTrue(runCatching { monid.search("a", Topic(), true) }.isFailure) }
         assertEquals(1, runs.size); assertFalse(monid.available)
+    }
+
+    @Test fun `a failure behind Monid is not an empty result`() = runBlocking {
+        val store = Store(null); val usage = Usage(store, store::settings) { time }
+        val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
+        assertTrue(monid.search("a", Topic(), true).isEmpty())
+        upstream = 429; assertTrue(runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is LimitReached)
+        upstream = 502; assertTrue(runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is java.io.IOException)
+        upstream = 404; assertTrue(runCatching { monid.redditPost("a") }.exceptionOrNull() is NotFound)
+        upstream = 200; assertTrue("a reply without its list", runCatching { monid.redditComments("a") }.isFailure)
+        assertTrue(monid.available)
+    }
+
+    @Test fun `a silent AI process is stopped in time`() = runBlocking {
+        val script = folder.newFile("codex"); script.writeText("#!/bin/sh\nexec sleep 20\n"); script.setExecutable(true)
+        val store = Store(null); val start = System.nanoTime()
+        val codex = Codex(Usage(store, store::settings), script.path, timeoutMs = 200)
+        assertEquals("The AI took too long to answer.", runCatching { codex.ask(Tasks.name, "x") }.exceptionOrNull()?.message)
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
+    }
+
+    @Test fun `a failed web search is tried again and slow pages are still read`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi { it == "extend" }, this); val loop = engine.start()
+        val seed = Seed(Site.TEXT, sentences = listOf("Quarry changed its licence."))
+        store.add(Story("s", time, seed, Topic("Quarry", queries = listOf("quarry")), sources = listOf(Source(1, "http://127.0.0.1/a", publisher = "a.com")), nextId = 2), null, time)
+        store.schedule(Job("s", Step.EXTEND, time)); engine.refresh("s")
+        until { store.get("s")!!.builtAt > 0 }
+        assertEquals(0L, store.get("s")!!.searchedWebAt)
+        assertNotEquals(SourceState.WAITING, store.get("s")!!.source(1)!!.state)
+        loop.cancelAndJoin()
+    }
+
+    @Test fun `pasting cannot replace a text that is already quoted`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this)
+        store.add(Story("s", time, sources = listOf(page(1, "a.com", "", "One."), Source(2, "https://b.com/2", state = SourceState.LIMITED))), null, time)
+        assertTrue(runCatching { engine.paste("s", 1, "Something else entirely.") }.isFailure)
+        assertTrue(runCatching { engine.paste("s", null, "Something else entirely.") }.isFailure)
+        assertEquals(listOf("One."), store.get("s")!!.source(1)!!.sentences)
+        engine.paste("s", 2, "The text of the closed page."); assertEquals(SourceState.READ, store.get("s")!!.source(2)!!.state)
     }
 
     @Test fun `limits stop before the call and say when to continue`() {

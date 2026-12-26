@@ -13,7 +13,8 @@ fun main(args: Array<String>) {
     when (args.firstOrNull()) {
         "probe" -> {
             if (args.size != 3) usage()
-            runBlocking { probe(Files.readAllLines(Path.of(args[1])).map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }, Path.of(args[2])) }
+            val links = Files.readAllLines(Path.of(args[1])).map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
+            Store(dataFolder.resolve("desk.db")).use { ledger -> runBlocking { probe(links, Path.of(args[2]), ledger) } }
             exitProcess(0)
         }
         else -> usage()

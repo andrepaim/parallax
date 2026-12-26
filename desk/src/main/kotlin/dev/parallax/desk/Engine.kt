@@ -59,7 +59,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
         return if (links == null) {
             if (input.trim().length < 40) throw IOException("Paste a link, or at least a sentence or two of text.")
             listOf(create(openText(input).seed, null))
-        } else links.map(::parseLink).distinctBy { it.url }.map { create(Seed(it.site, it.url), it.url) }
+        } else links.map(::parseLink).distinctBy { it.key }.map { create(Seed(it.site, it.url), it.key) }
     }
     private fun create(seed: Seed, link: String?): Pair<Story, Boolean> {
         val now = clock()
@@ -69,6 +69,10 @@ class Engine(private val store: Store, private val readers: Readers, private val
     /** Text the reader copied from a page that Parallax could not open: either the saved post or one of the sources. */
     suspend fun paste(id: String, source: Int?, text: String) {
         val opened = openText(text)
+        val story = store.get(id) ?: return
+        // Quotes point at stored sentences. Replacing a text that was already used would change what people are shown to have said.
+        val missing = if (source == null) story.needsText else story.source(source)?.state in setOf(SourceState.LIMITED, SourceState.FAILED)
+        if (!missing) throw IOException("Parallax already has the text of this page.")
         halt(id)
         store.change(id, Job(id, if (source == null) Step.NAME else Step.GROUP, clock())) { story ->
             if (source == null) {
@@ -230,24 +234,29 @@ class Engine(private val store: Store, private val readers: Readers, private val
             if (read.state == SourceState.READ && source.origin == Origin.SEARCH && topic != null && !topic.mentioned((read.sentences + read.title).joinToString(" ")))
                 read.copy(state = SourceState.OFF_TOPIC, reason = "About something else.") else read
         } catch (_: PublicWeb.AccessBlocked) { source.copy(state = SourceState.LIMITED, reason = "The publisher refused access.", addedAt = now)
-        } catch (_: LimitReached) { failed("The daily limit for pages has been reached.")
+        } catch (_: LimitReached) { source // Still waiting, so the next check reads it.
         } catch (error: IOException) { failed(error.message ?: "The connection failed.")
         } catch (error: IllegalArgumentException) { failed("The page could not be read.") }
     }
 
+    // One request holds a limited amount of text. Each round marks what it contained, so what did not fit goes into the next one.
     private suspend fun group(id: String) {
-        val story = store.get(id) ?: return
-        val asked = story.toGroup().map { it.id }.toSet()
-        if (asked.isEmpty()) return
-        val reply = ai.ask(Tasks.group.inLanguage(story.topic?.language ?: "en"), groupInput(story))
-        show(id) { it.withEvents(reply, asked, clock()) }
+        while (true) {
+            val story = store.get(id) ?: return
+            val request = groupInput(story)
+            if (request.sent.isEmpty()) return
+            val reply = ai.ask(Tasks.group.inLanguage(story.topic?.language ?: "en"), request.text)
+            show(id) { it.withEvents(reply, request.sent, clock()) }
+        }
     }
     private suspend fun positions(id: String) {
-        val story = store.get(id) ?: return
-        val asked = story.toPlace().map { it.id }.toSet()
-        if (asked.isEmpty()) return
-        val reply = ai.ask(Tasks.positions.inLanguage(story.topic?.language ?: "en"), positionsInput(story))
-        show(id) { it.withPositions(reply, asked, clock()) }
+        while (true) {
+            val story = store.get(id) ?: return
+            val request = positionsInput(story)
+            if (request.sent.isEmpty()) return
+            val reply = ai.ask(Tasks.positions.inLanguage(story.topic?.language ?: "en"), request.text)
+            show(id) { it.withPositions(reply, request.sent, clock()) }
+        }
     }
     private suspend fun discuss(story: Story) = coroutineScope {
         val now = clock()
@@ -263,19 +272,23 @@ class Engine(private val store: Store, private val readers: Readers, private val
         }.joinAll()
     }
     private suspend fun comments(id: String) {
-        val story = store.get(id) ?: return
-        if (!story.hasUnsortedComments()) return
-        val reply = ai.ask(Tasks.comments.inLanguage(story.topic?.language ?: "en"), commentsInput(story))
-        show(id) { it.withTalk(reply, story, clock()) }
+        while (true) {
+            val story = store.get(id) ?: return
+            if (!story.hasUnsortedComments()) return
+            val reply = ai.ask(Tasks.comments.inLanguage(story.topic?.language ?: "en"), commentsInput(story))
+            show(id) { it.withTalk(reply, story, clock()) }
+        }
     }
     private suspend fun extend(story: Story) {
         val topic = story.topic
         val now = clock()
         // On an update, search the web again only if something happened since the last time.
         val due = story.searchedWebAt == 0L || now - story.searchedWebAt > DAY && story.newsAt > story.searchedWebAt
-        if (topic == null || !due) return save(story.id, Step.DONE)
+        // Pages that were too slow for the first round still have to be read when there is nothing else to look for.
+        val rest = if (story.sources.any { it.state == SourceState.WAITING }) Step.READ_MORE else Step.DONE
+        if (topic == null || !due) return save(story.id, rest)
         val pages = try { ai.search(Tasks.extend, "News story: ${topic.name}\nSearch phrases: ${topic.queries.joinToString("; ")}\nToday: ${Instant.ofEpochMilli(now).toString().take(10)}").objects("pages") }
-            catch (error: AiFailed) { return save(story.id, Step.DONE) { it.copy(searchedWebAt = now) } }
+            catch (_: AiFailed) { return save(story.id, rest) } // Not recorded as done, so the next check tries again.
         save(story.id, Step.READ_MORE) { current ->
             val (official, other) = pages.partition { (it.get("official")?.takeIf { v -> v.isJsonPrimitive }?.asBoolean) == true }
             fun hits(list: List<com.google.gson.JsonObject>) = list.map { Hit(it.text("url"), it.text("title"), "") }

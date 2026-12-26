@@ -89,7 +89,8 @@ class Readers(private val monid: Monid, private val hackerNews: HttpUrl = "https
         } catch (error: IOException) { error }
         if (!monid.available || direct.message.orEmpty().let { "not a public" in it || "no longer available" in it }) throw direct
         val page = try { monid.pages(listOf(url))[url] } catch (error: Exception) {
-            if (error is kotlinx.coroutines.CancellationException) throw error
+            // A limit is not the page's fault. Whoever asked can come back to it.
+            if (error is kotlinx.coroutines.CancellationException || error is LimitReached) throw error
             null
         } ?: throw direct
         return rendered(url, page) ?: throw direct
