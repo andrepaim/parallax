@@ -34,9 +34,9 @@ internal fun FollowedTopic.finishWatch(reserved: FollowedTopic, article: Article
     if (article == null || article.restricted || article.url != old.url || article.title.isBlank() || article.sentences.isEmpty())
         return copy(watch = active.copy(status = "Unavailable · saved text fingerprint retained"))
     val fingerprint = digest(article.title + "\n" + article.sentences.joinToString("\n"))
-    val correction = article.correctionMarker()
+    val correction = article.correctionMarker().ifEmpty { old.marker.orEmpty() }
     if (fingerprint == old.fingerprint) return copy(
-        items = items.map { if (it.url == old.url) old.copy(marker = correction) else it },
+        items = items.map { if (it.url == old.url && old.marker == null) old.copy(marker = correction) else it },
         watch = active.copy(status = "No text change"))
     val label = old.changeLabel(correction)
     val next = old.copy(title = article.title.take(500), fingerprint = fingerprint, changed = time, change = label,

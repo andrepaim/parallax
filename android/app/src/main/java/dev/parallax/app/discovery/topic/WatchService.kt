@@ -90,15 +90,18 @@ class WatchService : JobService() {
             }
             if (!valid()) continue
             val at = System.currentTimeMillis()
-            journal.update { rows -> rows.map {
-                if (it.id == ticket.id) it.finishWatch(ticket, article, at) else it
-            } }
-            val committed = journal.topics.value.singleOrNull { it.id == ticket.id }
-            if (watch.alerts && committed != null && !committed.paused && !committed.muted &&
-                committed.watch?.id == watch.id && committed.items.any {
-                    it.url == watch.url && it.changed == at && it.change == "Possible correction" &&
-                        it.marker != ticket.items.single { previous -> previous.url == watch.url }.marker
-                }) postAlert()
+            // Commit and consider the alert together. Never extend the network operation.
+            withContext(NonCancellable) {
+                journal.update { rows -> rows.map {
+                    if (it.id == ticket.id) it.finishWatch(ticket, article, at) else it
+                } }
+                val committed = journal.topics.value.singleOrNull { it.id == ticket.id }
+                if (watch.alerts && committed != null && !committed.paused && !committed.muted &&
+                    committed.watch?.id == watch.id && committed.items.any {
+                        it.url == watch.url && it.changed == at && it.change == "Possible correction" &&
+                            it.marker != ticket.items.single { previous -> previous.url == watch.url }.marker
+                    }) postAlert()
+            }
         }
     }
 

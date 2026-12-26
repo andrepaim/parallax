@@ -21,6 +21,7 @@ internal fun WatchControls(topic: FollowedTopic, act: (Action) -> Unit) {
         Body("Page checks · " + if (topic.paused) "Paused" else active.status)
         Body(active.url)
         if (topic.lastAttempt > 0) {
+            if (topic.lastAttempt > System.currentTimeMillis()) Body("The device clock moved back. Checks wait until the next eligible time to protect the daily limit.")
             Body("Last topic attempt ${formatSavedAt(topic.lastAttempt)} · Next eligible ${formatSavedAt(topic.lastAttempt + CHECK_INTERVAL)}")
         }
         Body(if (active.alerts && !topic.muted) "Possible correction alerts requested. Device settings apply."

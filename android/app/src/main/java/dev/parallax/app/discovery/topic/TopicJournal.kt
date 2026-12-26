@@ -57,7 +57,7 @@ internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): Followe
             continue
         }
         if (old == null) added++ else changed++
-        val marker = article.correctionMarker()
+        val marker = article.correctionMarker().ifEmpty { old?.marker.orEmpty() }
         val label = old?.changeLabel(marker) ?: "New report"
         items[url] = TopicItem(url, article.title.take(500), article.publisher, hit.date.orEmpty(),
             fingerprint, label, old?.firstSeen ?: at, at, marker = marker)
