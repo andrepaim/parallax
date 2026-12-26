@@ -54,12 +54,16 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         var settings by rememberSaveable(state.story?.seed?.url, state.url) { mutableStateOf(false) }
         val openSettings = { settings = true }
         // Incoming Android shares must reveal the link field, even from a nested library page.
-        LaunchedEffect(state.url) {
-            if (state.url.isNotEmpty() && state.story == null) {
+        var seenShare by rememberSaveable { mutableLongStateOf(state.shareId) }
+        var previousUrl by remember { mutableStateOf(state.url) }
+        LaunchedEffect(state.url, state.shareId) {
+            if ((seenShare != state.shareId || state.url.isNotEmpty() && previousUrl != state.url) && state.story == null) {
                 section = Section.HOME
                 following = false
                 today = false
             }
+            seenShare = state.shareId
+            previousUrl = state.url
         }
         val previous = rememberSaveableStateHolder()
         BackHandler(settings) { settings = false }

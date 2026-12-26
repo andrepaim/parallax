@@ -27,6 +27,7 @@ class TodayTest {
         val card = today(first + next).single { it.report.url == edit.url }
         assertFalse(card.unread)
         assertEquals("Text changed", card.report.change)
+        assertEquals(edit.changed, card.report.changed)
         assertTrue(today(listOf(next)).none { it.unread })
     }
 
@@ -39,6 +40,13 @@ class TodayTest {
         val old = codec.fromJson(earlier, FollowedTopic::class.java)
         assertFalse(old.muted)
         assertFalse(old.items.single().read)
+    }
+
+    @Test fun newTopicMayFindAnEditToAnExistingStory() {
+        val update = link.copy(fingerprint = "different", changed = 9)
+        val entry = today(listOf(topic, topic.copy(id = "b", items = listOf(update)))).first()
+        assertEquals("Text changed", entry.report.change)
+        assertEquals(9L, entry.report.changed)
     }
 
     @Test fun markReadOnlyAffectsTheInspectedText() {

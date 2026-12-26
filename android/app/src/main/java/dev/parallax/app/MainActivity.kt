@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
             reader.act(Action.Home)
             val link = sharedLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
             reader.act(Action.Url(link.orEmpty()))
+            reader.state.update { it.copy(shareId = it.shareId + 1) }
             if (link == null) reader.fail("No article link found in the shared text. Paste a public URL.")
         }
     }

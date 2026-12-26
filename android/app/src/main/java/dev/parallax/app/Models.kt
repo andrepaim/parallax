@@ -50,6 +50,7 @@ data class State(
     val accountMessage: String = "",
     val signInPhase: SignInPhase = SignInPhase.READY,
     val url: String = "",
+    val shareId: Long = 0,
     val story: Story? = null,
     val openHighlight: Highlight? = null,
     val analysis: Map<String, AnalysisStatus> = emptyMap(),

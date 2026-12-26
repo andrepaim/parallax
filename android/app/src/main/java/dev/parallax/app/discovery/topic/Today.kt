@@ -13,7 +13,10 @@ internal fun today(follows: List<FollowedTopic>, chronological: Boolean = false)
     val entries = pairs.groupBy { it.second.url }.values.map { group ->
         val latest = group.maxBy { it.second.changed }.second
         val same = group.map { it.second }.filter { it.fingerprint == latest.fingerprint }
-        val display = if (same.any { it.change == "Text changed" }) latest.copy(change = "Text changed") else latest
+        val prior = group.map { it.second }.filter { it.fingerprint != latest.fingerprint && it.changed < latest.changed }
+            .maxOfOrNull { it.changed }
+        val first = same.filter { prior == null || it.changed > prior }.minBy { it.changed }
+        val display = if (prior != null || same.any { it.change == "Text changed" }) first.copy(change = "Text changed") else first
         TodayItem(display, group.map { it.first }, same.none { it.read })
     }
     val recent = compareByDescending<TodayItem> { it.report.changed }.thenBy { it.report.url }
