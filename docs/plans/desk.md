@@ -15,7 +15,7 @@ Agreed in the design review:
 
 Defaults that can still change: short summaries with quotes, changes shown only on the desk, and summaries in the language of the saved post.
 
-The Android app stays as it is. This plan adds no features to it.
+The web app is now Parallax’s official interface, and the Android app is the legacy one. This plan adds no features to it.
 
 ## Why 2.0 is slow, and what changes
 
