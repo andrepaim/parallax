@@ -58,6 +58,41 @@ class AnalysisTest {
         "sayings":[{"position":1,"ref":"1.1","speaker":"Ana Reis, minister","event":0},{"position":2,"ref":"2.1","speaker":"Carl Invented","event":0},{"position":2,"ref":"9.9","speaker":"Bo Lind","event":0},{"position":7,"ref":"2.1","speaker":"Bo Lind","event":0}],
         "agreed":[{"text":"It passed","refs":["1.0"]},{"text":"No support","refs":[]}],"open":[]}""")
 
+    @Test fun `the quote that states an event comes first and the others are marked`() {
+        val event = Event(4, "2026-12-09", stated = true, title = "Law passes", text = "It passed.", refs = listOf(Ref(3, 0), Ref(1, 0), Ref(2, 0)), addedAt = 7)
+        val base = story.copy(events = listOf(event))
+        val asked = base.toJudge(); assertEquals(listOf(event), asked)
+        val input = quotesInput(base, asked.map { it.claim() })
+        assertTrue(input, "ITEM 1: Law passes. It passed. Date: 2026-12-09\n1 (source 3, article \"Title 3\"): A football match.\n2 (source 1" in input)
+        val reply = json("""{"items":[{"item":1,"states":[3,3,9],"dates":[1,3],"passing":[3,8]}]}""")
+        val done = base.withQuotes(reply, asked)
+        assertEquals("nothing is thrown away", listOf(Ref(2, 0), Ref(1, 0), Ref(3, 0)), done.events.single().refs)
+        val shown = done.view(null, false).events.single().passages
+        assertEquals(listOf(false, false, true), shown.map { it.dated }); assertEquals(listOf(false, false, true), shown.map { it.passing })
+        assertEquals("this is not news", 7L, done.events.single().addedAt)
+        assertTrue("it is judged once", done.toJudge().isEmpty())
+        val more = done.withEvents(group("""{"existing":4,"date":"","end":"","stated":false,"planned":false,"title":"Law passes","text":"","refs":["1.1"]}"""), sent(1), now)
+        assertEquals("a new quote is judged", 4, more.toJudge().single().refs.size)
+        assertEquals("an event that changed in the meantime is left alone", more, more.withQuotes(reply, asked))
+        val none = base.withQuotes(json("""{"items":[{"item":1,"states":[],"dates":[1,2,3],"passing":[]}]}"""), asked).events.single()
+        assertTrue(none.dated.isEmpty()); assertEquals(event.refs, none.refs)
+        assertEquals(base, base.withQuotes(json("{}"), asked))
+    }
+    @Test fun `a quote that hardly matches gives way until it is judged`() {
+        val base = story.copy(sources = listOf(page(1, "a.com", "", "None gave money before the bill was introduced.", "The bill would require platforms to register people who upload models.", "Outro texto.")))
+        val text = "The bill would require platforms to register people."
+        assertEquals(listOf(Ref(1, 1), Ref(1, 0), Ref(1, 2)), base.clearestFirst(text, listOf(Ref(1, 0), Ref(1, 1), Ref(1, 2))))
+        assertEquals("another language says nothing about fit", listOf(Ref(1, 2), Ref(1, 0)), base.clearestFirst("Uma lei nova.", listOf(Ref(1, 2), Ref(1, 0))))
+        assertTrue(base.clearestFirst(text, emptyList()).isEmpty())
+        val asked = base.copy(asked = listOf(Question(5, "What is it?", 1, 2, listOf(Point(text, listOf(Ref(1, 0), Ref(1, 1)), passing = setOf(1))))))
+        val shown = asked.view(null, false).asked.single().points.single().passages
+        assertTrue(shown.first().quote.startsWith("The bill would")); assertTrue(shown.all { it.passing })
+        val points = asked.asked.single().points
+        val marked = asked.withQuotes(json("""{"items":[{"item":1,"states":[2],"dates":[1],"passing":[]}]}"""), 5, points)
+        assertEquals(listOf(false, true), marked.view(null, false).asked.single().points.single().passages.map { it.dated })
+        assertEquals("the answer was replaced in the meantime", marked, marked.withQuotes(json("""{"items":[{"item":1,"states":[1],"dates":[2],"passing":[1]}]}"""), 5, points))
+    }
+
     @Test fun `positions need a holder and speakers must be in the source`() {
         val result = story.withPositions(positions(), sent(1, 2, 3), now)
         assertEquals(listOf("Fair", "Unfair"), result.positions.map { it.name })

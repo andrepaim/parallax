@@ -398,13 +398,20 @@ document.addEventListener('keydown', e => {
   // The first press belongs to a selected word and its dictionary card.
   if (!getSelection().isCollapsed) getSelection().removeAllRanges(); else shut();
 });
-const passage = p => h('div', null, h('p', {class: 's mute', style: {marginTop: '18px'}}, [p.publisher, date(p.date)].filter(Boolean).join(', ')), h('p', {class: 'quote', style: {marginTop: '6px'}}, p.before ? p.before + ' ' : '', h('mark', null, p.quote), p.after ? ' ' + p.after : ''),
+const passage = p => h('div', null, h('p', {class: 's mute', style: {marginTop: '18px'}}, [p.publisher, date(p.date)].filter(Boolean).join(', ')),
+  p.dated || p.passing ? h('p', {class: 's'}, p.dated ? h('span', {class: 'chip'}, 'Only for the date') : '', p.dated && p.passing ? ' ' : '', p.passing ? h('span', {class: 'chip'}, 'Mentioned in passing') : '') : '', h('p', {class: 'quote', style: {marginTop: '6px'}}, p.before ? p.before + ' ' : '', h('mark', null, p.quote), p.after ? ' ' + p.after : ''),
   h('p', {class: 's'}, outside(p.url, 'Open original', 'link'), h('span', {class: 'mute'}, ' ' + p.title)));
+/** Says it once when no article is about the thing itself, and otherwise marks the quotes that come from an article about something else. */
+function proof(passages) {
+  const only = passages.length > 0 && passages.every(p => p.passing);
+  return [only ? h('p', {class: 's', style: {marginTop: '12px'}}, passages.every(p => p.source === passages[0].source) ? 'The only article Parallax found on this is about something else and mentions it in passing.' : 'Parallax found no article about this itself. These are about something else and mention it in passing.') : '',
+    passages.map(p => passage(only ? {...p, passing: false} : p))];
+}
 function openEvent(e) {
-  open(e.title, h('p', {class: 's mute'}, when(e) + (e.stated || !e.date ? '' : ', when it was reported')), story.provisional ? '' : h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${e.text}” from the highlighted ${e.passages.length === 1 ? 'sentence' : 'sentences'}.`), e.passages.map(passage));
+  open(e.title, h('p', {class: 's mute'}, when(e) + (e.stated || !e.date ? '' : ', when it was reported')), story.provisional ? '' : h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${e.text}” from the highlighted ${e.passages.length === 1 ? 'sentence' : 'sentences'}.`), proof(e.passages));
 }
 function openPoint(p) {
-  open('Behind this answer', h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${p.text}” from the highlighted ${p.passages.length === 1 ? 'words' : 'quotes'}.`), p.passages.map(passage),
+  open('Behind this answer', h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${p.text}” from the highlighted ${p.passages.length === 1 ? 'words' : 'quotes'}.`), proof(p.passages),
     p.discussion ? h('p', {class: 's', style: {marginTop: '14px'}}, 'Comments show what people are saying. They never count as sources.') : '');
 }
 const openPassages = (title, passages) => open(title, passages.map(passage));

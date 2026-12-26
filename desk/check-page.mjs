@@ -43,7 +43,12 @@ try {
     assert.match(await page.locator('#sheet mark').first().innerText(), /OpenQuarry joins the Commons Foundation/);
     assert.match(await page.locator('#sheet').innerText(), /<img src=x/, 'source text is shown as text');
     assert.equal(await page.locator('#sheet img').count(), 0);
+    assert.deepEqual(await page.locator('#sheet .chip').allInnerTexts(), ['Only for the date', 'Mentioned in passing'], 'weak quotes are marked');
     await shot(page, `${name}-panel`);
+    await page.getByRole('button', {name: 'Close'}).click();
+
+    await page.getByRole('button', {name: /Quarry 5 is due/}).click(); await page.waitForSelector('text=The only article Parallax found on this is about something else');
+    assert.equal(await page.locator('#sheet .chip').count(), 0, 'said once'); await shot(page, `${name}-passing`);
     await page.getByRole('button', {name: 'Close'}).click();
 
     await page.getByRole('button', {name: 'Positions'}).click();

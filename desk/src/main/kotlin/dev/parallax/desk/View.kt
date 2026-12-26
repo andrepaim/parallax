@@ -4,7 +4,9 @@ import dev.parallax.app.discovery.PublicWeb
 
 // What the page receives. Text from other sites stays plain text here and is inserted as text by the page.
 
-data class Passage(val source: Int?, val title: String, val url: String, val publisher: String, val date: String, val before: String, val quote: String, val after: String)
+/** [dated] supports only the date. [passing] comes from an article about something else. */
+data class Passage(val source: Int?, val title: String, val url: String, val publisher: String, val date: String, val before: String, val quote: String, val after: String,
+    val dated: Boolean = false, val passing: Boolean = false)
 data class SayingView(val id: Int, val position: Int, val passage: Passage, val by: String, val count: Int, val site: String?, val at: Long)
 data class EventView(val id: Int, val date: String, val end: String?, val stated: Boolean, val planned: Boolean, val title: String, val text: String,
     val at: Long, val saved: Boolean, val sayings: List<SayingView>, val passages: List<Passage>)
@@ -42,7 +44,7 @@ private fun passage(thread: Thread, comment: Comment) = Passage(null, thread.tit
 }, thread.site.label, comment.posted, "", comment.text, "")
 
 private fun Story.view(question: Question) = QuestionView(question.id, question.text, question.waiting, question.answeredAt, question.points.filter(::supports).map { point ->
-    PointView(point.text, point.refs.isEmpty(), point.refs.mapNotNull(::passage) + point.comments.mapNotNull { said ->
+    PointView(point.text, point.refs.isEmpty(), (clearestFirst(point.text, point.refs - point.dated.toSet()) + point.dated).mapNotNull { passage(it)?.copy(dated = it in point.dated, passing = it.source in point.passing) } + point.comments.mapNotNull { said ->
         threads.firstOrNull { it.id == said.thread }?.let { thread -> thread.comments.firstOrNull { it.id == said.comment }?.let { passage(thread, it) } } })
 }.filter { it.passages.isNotEmpty() }, question.missing, question.problem, question.read.size, if (question.answeredAt == 0L) 0 else usable.count { it.id !in question.known })
 
@@ -82,7 +84,8 @@ private fun Story.timeline(positions: List<PositionView>): List<EventView> {
         val own = shown.filter { it.id >= 0 && byEvent[it.id] == event.id } +
             talk.filter { it.event == event.id }.mapNotNull(::view).filter { t -> positions.any { it.id == t.position } }
         EventView(event.id, event.date, event.end, event.stated, event.planned, event.title, event.text, event.addedAt, event.id == saved,
-            own.sortedBy { it.site != null }, event.refs.mapNotNull(::passage))
+            own.sortedBy { it.site != null }, (if (event.judged.isEmpty()) clearestFirst(event.title + " " + event.text, event.refs) else event.refs)
+                .mapNotNull { passage(it)?.copy(dated = it in event.dated, passing = it.source in event.passing) })
     }.sortedWith(compareByDescending<EventView> { it.date.ifEmpty { if (it.planned) "9999" else "0" } }.thenByDescending { it.id })
 }
 

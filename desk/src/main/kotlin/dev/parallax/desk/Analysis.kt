@@ -57,6 +57,16 @@ object Tasks {
         "conflicts" to Schema.list(Schema.of("about" to Schema.text, "first" to Schema.text, "firstRef" to Schema.text, "second" to Schema.text,
             "secondRef" to Schema.text, "note" to Schema.text))))
 
+    val quotes = Task("quotes", """
+        Each item below is an event or a statement from a news story, followed by numbered sentences from articles that mention it. A reader who opens the item sees these sentences as its proof.
+        $DATA
+        For every item return:
+        - item: its number.
+        - states: numbers of the sentences that say what the item says, the clearest first. The first one must make sense as proof to someone who reads only that sentence. A sentence whose main point is something else goes last, even if it names the event.
+        - dates: numbers of the sentences that are of use only because they say when it happened, and are mainly about something else. Usually empty. Never repeat a number from states.
+        - passing: numbers of the sources whose article has a different subject and mentions this event only as background. Judge by the title. An article about gifts to a mayor is passing for the opening of the mayor's new bridge, even if its title names the bridge. An article about a product, a company or a law is not passing for any fact about that same product, company or law. An official record is never passing.
+    """.trimIndent(), Schema.json("items" to Schema.list(Schema.of("item" to Schema.number, "states" to Schema.numbers, "dates" to Schema.numbers, "passing" to Schema.numbers))), quick = true)
+
     val positions = Task("positions", """
         Find who sees a news story differently, using numbered sentences. A reference such as "3.12" means sentence 12 of source 3.
         $DATA
@@ -92,7 +102,7 @@ object Tasks {
         The reader's question comes after the data. Earlier questions are there only to show what it refers to.
         - points: one to four short statements that together answer the question, the most direct first. Usually one or two. At most 45 words each, in plain neutral words.
           - Say only what the references support. When it is a claim or an opinion, say whose it is. When sources disagree, say so.
-          - refs: one to three references that directly support the statement, the clearest first. Use comments only to show what commenters say, never to support a fact, and do not mix them with sentences in one statement.
+          - refs: one to three references that directly support the statement. The first is shown right under it, so a reader must see the main point there. A sentence that is mainly about something else and only gives a date goes last. Use comments only to show what commenters say, never to support a fact, and do not mix them with sentences in one statement.
         - missing: if the question is not fully answered, the information that the data does not contain, as a short phrase of at most 15 words that completes "Not in the sources:". Otherwise an empty string. Never put an answer here. If nothing in the data answers the question, return no points.
         Write in the language of the question.
     """.trimIndent(), Schema.json("points" to Schema.list(Schema.of("text" to Schema.text, "refs" to Schema.texts)), "missing" to Schema.text), urgent = true)
@@ -211,7 +221,7 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
             // A plan that came true is news. Otherwise the wording the reader has seen stays.
             val happened = old.planned && !planned
             merged[old.id] = (if (happened) old.copy(date = date, end = end, stated = given != null, planned = false, title = title,
-                text = item.text("text").brief(260), addedAt = now, refs = (refs + old.refs).distinct().take(8))
+                text = item.text("text").brief(260), addedAt = now, dated = emptyList(), judged = emptySet(), refs = (refs + old.refs).distinct().take(8))
             else old.copy(refs = (old.refs + refs).distinct().take(8), date = when {
                 old.stated || old.planned && given == null -> old.date
                 // An earlier report of the same event can turn up later.
@@ -236,6 +246,55 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
         headline = if (headline.isNotEmpty() && (moved || this.headline.isEmpty() && summaryRefs.isNotEmpty())) headline else this.headline,
         summary = if (summary.isNotEmpty() && summaryRefs.isNotEmpty() && (moved || this.summary == null)) Note(summary, summaryRefs) else this.summary,
         conflicts = (this.conflicts + conflicts).distinctBy { setOf(it.firstRef, it.secondRef) }.take(6))
+}
+
+// Quotes
+
+fun Story.toJudge() = events.filter { it.judged != it.refs.toSet() && it.refs.any { ref -> quote(ref) != null } }.take(30)
+
+/** Something the page says, with the sentences behind it. */
+data class Claim(val text: String, val refs: List<Ref>)
+fun Event.claim() = Claim("$title. $text Date: ${date.ifEmpty { "unknown" }}", refs)
+
+fun quotesInput(story: Story, claims: List<Claim>) = "<data>\nStory: ${story.topic?.name.orEmpty().asData()}\n" + claims.withIndex().joinToString("") { (i, claim) ->
+    "\nITEM ${i + 1}: ${claim.text.asData()}\n" + claim.refs.withIndex().filter { story.quote(it.value) != null }.joinToString("") { (n, ref) ->
+        "${n + 1} (source ${ref.source}, article \"${story.source(ref.source)!!.title.brief(160).asData()}\"): ${story.quote(ref)!!.brief(700).asData()}\n" }
+} + "</data>"
+
+private class Judged(val states: List<Ref>, val dated: List<Ref>, val passing: Set<Int>)
+private fun JsonObject.judged(claims: List<Claim>): List<Judged?> = objects("items").associateBy { it.number("item") }.let { items -> claims.mapIndexed { index, claim ->
+    items[index + 1]?.let { item ->
+        fun chosen(key: String) = item.numbers(key).mapNotNull { claim.refs.getOrNull(it - 1) }.distinct()
+        val states = chosen("states")
+        // If no sentence states the claim, calling the rest dates would explain nothing.
+        Judged(states, if (states.isEmpty()) emptyList() else chosen("dates") - states.toSet(), item.numbers("passing").toSet() intersect claim.refs.map { it.source }.toSet())
+    }
+} }
+
+/** [asked] is the events in the request. One that has changed since then is left for the next time. */
+fun Story.withQuotes(reply: JsonObject, asked: List<Event>): Story {
+    val found = asked.zip(reply.judged(asked.map { it.claim() })).associate { it.first.id to it }
+    return copy(events = events.map { event ->
+        val (then, judged) = found[event.id] ?: return@map event
+        if (judged == null || then != event) event
+        // Nothing is thrown away.
+        else event.copy(refs = judged.states + (event.refs - judged.states.toSet() - judged.dated.toSet()) + judged.dated, dated = judged.dated, passing = judged.passing, judged = event.refs.toSet())
+    })
+}
+/** Marks the quotes of an answer that is already on screen, so they keep their order. Only one that merely gives a date moves to the end. */
+fun Story.withQuotes(reply: JsonObject, question: Int, asked: List<Point>): Story {
+    val judged = reply.judged(asked.map { Claim(it.text, it.refs) })
+    return copy(asked = this.asked.map { q -> if (q.id != question || q.points != asked) q else q.copy(points = asked.zip(judged) { point, mark ->
+        if (mark == null) point else point.copy(refs = point.refs - mark.dated.toSet() + mark.dated, dated = mark.dated, passing = mark.passing) }) })
+}
+
+/** For quotes the AI has not judged: the first one gives way if another shares at least twice as many words with the [text]. */
+fun Story.clearestFirst(text: String, refs: List<Ref>): List<Ref> {
+    fun stems(of: String) = of.words().filter { it.length > 3 }.map { it.lowercase().take(6) }.toSet()
+    val words = stems(text)
+    val shared = refs.associateWith { ref -> stems(quote(ref).orEmpty()).count { it in words } }
+    val best = refs.maxByOrNull { shared.getValue(it) } ?: return refs
+    return if (shared.getValue(best) >= 2 && shared.getValue(best) >= 2 * shared.getValue(refs.first())) listOf(best) + (refs - best) else refs
 }
 
 // Points of view
