@@ -1,6 +1,6 @@
 # Parallax desk · Build plan
 
-**Status: interface agreed on 26 December 2026. Nothing is built yet.** [Interface design](../design/desk.html) (open the file in a browser) · [Topic discovery RFC](topic-discovery-rfc.md) · [S22 measurements](paired-s22-2026-12-25.md)
+**Status: step 0 met every goal on 26 December 2026, and steps 1 to 5 are built. The checks that need the reader or a week of use are still open.** [Interface design](../design/desk.html) (open the file in a browser) · [Topic discovery RFC](topic-discovery-rfc.md) · [S22 measurements](paired-s22-2026-12-25.md)
 
 ## What we are building
 
@@ -60,17 +60,15 @@ Browser ── http://127.0.0.1:4747 ── Desk server (Kotlin, JVM)
 
 ### What we reuse from 2.0
 
-All the files below compile on a plain JVM 21 without Android, once the small changes listed after the table are made. Eleven of their existing test classes ran there and all 88 tests passed. They cover the page reader, X posts, source comparison, quote checks and most of the ChatGPT connection. `ChatGptAccount`, `AuthSession`, `DocumentDiscovery`, `SourceConnections` and `Evolution` have only been compiled. No live sign-in, search or page read was tried.
-
 | Existing code | Use on the desk |
 | --- | --- |
 | `ArticleText`, `StructuredDate`, `PublicWeb`, `PublicationDates` | Read a page, find its date, refuse private addresses |
 | `XPost` | Read one public X post |
-| `ChatGptAccount`, `AuthSession`, `LoopbackCallbackServer`, `SubscriptionProvider` | Sign in with ChatGPT and send requests |
-| `Discovery`, `DocumentDiscovery`, `SourceConnections` | Detect copied reports, find official records |
-| `PerspectiveAnalysis`, `Evolution` | The method for checking that each quote exists, and for comparing versions |
+| `CancellableCall` | Stop a request when its story is removed |
 
-Small Android changes make this possible, with no change in behaviour: move the shared data classes out of `Models.kt` and `Account.kt`, the browser launcher out of `AccountController.kt`, the storage interface out of `TokenVault.kt` and one constant out of `History.kt`. The full Android tests must pass afterwards. They need the Android SDK.
+One Android change makes this possible, with no change in behaviour: `Article` moved from `Models.kt` to its own file. The desk build compiles these files and their tests from the Android folder, so there is one copy of each.
+
+The ChatGPT connection, `Discovery`, `PerspectiveAnalysis` and `Evolution` are not used. The Codex CLI replaced the connection, and the desk compares sentences by number instead of by text.
 
 ### What is new
 
@@ -78,7 +76,7 @@ Small Android changes make this possible, with no change in behaviour: move the 
 - A Monid search client. The request format is already in `tools/retrieval/collect.py`. The key stays in `~/.config/parallax/retrieval.env`.
 - Points of view. 2.0 finds the angle, speakers and wording of each report. It does not group people by the position they hold.
 - Readers for Reddit and Hacker News discussions.
-- Token storage for the PC. Android protects the ChatGPT token with the phone's Keystore. The desk will use a file that only the user's account can read, which is weaker protection.
+- Requests to the Codex CLI, which is already signed in on the PC. The desk stores no ChatGPT token.
 
 ## How a story is built
 
@@ -91,7 +89,7 @@ Small Android changes make this possible, with no change in behaviour: move the 
 | 5. Order | Page dates | First timeline |
 | 6. Group | Sentences | Events, each linked to the sentences that support it |
 | 7. Positions | Sentences and comments | The disputed question, up to three positions, what is agreed, what is unanswered |
-| 8. Extend | Topic | Official records and further sources from ChatGPT web search |
+| 8. Extend | Topic | Official records and further sources from web search in Codex |
 
 Rules for steps 6 and 7:
 
@@ -100,7 +98,7 @@ Rules for steps 6 and 7:
 - An event uses the date it happened when a source states it. Otherwise it is labelled with the publication date.
 - If the sources hold one position, the points of view column is hidden.
 - Identical comments count once, and one person counts once per position. The count covers the comments that were read, and the page says so.
-- Page text goes to the AI as data. These requests have no tools, so text on a page cannot make the AI open a link or run a command.
+- Page text goes to the AI as data. These requests run with tools disabled in an empty folder, and an answer that used a tool anyway is discarded. Web search receives only the topic, never page text.
 
 ### Keeping it up to date
 
@@ -119,13 +117,13 @@ Saving a story is the go-ahead for its searches and AI requests. Settings hold a
 - Listen only on `127.0.0.1` and reject requests with another `Host`.
 - Reject changes whose `Origin` is not the desk, so other websites cannot add or delete stories.
 - Insert source text as text, never as HTML. The design mock builds HTML from fixed sample strings, so that code cannot be copied as it is.
-- Keep the Monid key and ChatGPT token out of the page, the logs and the database.
+- Keep the Monid key out of the page, the logs and the database.
 
 ## Order of work
 
 ### Step 0. Test the risky parts on the PC
 
-A command-line test with ten real links chosen by the reader: three from X, three from Reddit, two from Hacker News and two articles. It must run on the reader's PC, because sites respond differently to a cloud server.
+A command-line test with ten real links: three from X, three from Reddit, two from Hacker News and two articles. It must run on the reader's PC, because sites respond differently to a cloud server.
 
 | Question | Continue as planned if | Otherwise |
 | --- | --- | --- |
@@ -138,6 +136,8 @@ A command-line test with ten real links chosen by the reader: three from X, thre
 | Does ChatGPT sign-in work from the PC, including inside WSL? | Sign-in, one request and a restart all work | Use the Codex CLI with its tools disabled |
 
 Page access is a known risk. In the S22 trial, 11 of 78 pages that opened on the phone were refused on the desktop.
+
+All ten links met the goals in the middle column, except for the sign-in question. The reader chose the Codex CLI, so sign-in was not tested. The results stay outside Git with the stories.
 
 ### Step 1. Paste a link and see a timeline
 
@@ -179,9 +179,10 @@ The browser extension, then a question box on the story. Collections, exports an
 - A browser test covers saving, both story views, light and dark themes and a narrow window.
 - The ten stories from step 0 are kept outside Git, because they contain other people's text. They are run again before each step is accepted.
 
-## Decisions to confirm
+## Decisions
 
-1. **Kotlin for the server.** It reuses the tested 2.0 code. The PC needs Java 17 or later.
-2. **ChatGPT sign-in for the AI.** It uses the same subscription as the Android app and gives web pages no way to trigger actions. The Codex CLI is the fallback.
-3. **Plain HTML instead of a Pronto screen.** The Pronto reader in this repository is a static example without a server. Pronto was not installed where this plan was written, so its reference was not consulted. Check it before step 1 if the desk should use Pronto.
-4. **"HackerRank" was read as Hacker News.** Correct this if it meant the coding site.
+1. **Kotlin for the server.** It reuses the tested 2.0 code. The PC needs a JDK, version 17 or later.
+2. **The Codex CLI for the AI**, chosen by the reader on 26 December 2026. It uses the ChatGPT plan it is signed in with.
+3. **Plain HTML instead of a Pronto screen.** The design is already HTML and CSS, and the page needs no build step.
+4. **"HackerRank" was read as Hacker News.** Still to be confirmed by the reader.
+5. **Limits count for each provider.** Social calls stop at 45 an hour and 180 a day, a little before Monid's own limits.
