@@ -34,6 +34,7 @@ internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
                     FilterChip(latest, { latest = !latest }, { Text("Newest first") }, Modifier.weight(1f))
                 }
                 if (!latest) Body("Unread changes come first, followed by new links.")
+                LocalTrends(state, act)
                 if (state.error.isNotBlank()) Body(state.error)
                 if (visible.isEmpty()) Body(if (last == null) "No active topics. Review followed topics in Library."
                     else if (entries.isEmpty()) "No saved links yet."
