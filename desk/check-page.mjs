@@ -119,6 +119,17 @@ try {
   assert.equal(await page.locator('.row').count(), 4);
   await page.getByRole('button', {name: 'Undo'}).click();
   await page.waitForFunction(() => document.querySelectorAll('.row').length === 3);
+  // Stories can be removed from the list, and one Undo brings back all that were just removed.
+  const names = () => page.locator('.row h4').allInnerTexts(), before = await names(), removes = page.locator('.row').getByRole('button', {name: /^Remove /});
+  await removes.first().dblclick(); await page.waitForSelector('text=Story removed.'); await page.waitForTimeout(400);
+  assert.deepEqual(await names(), before.slice(1), 'a double-click removes one story');
+  await removes.first().focus(); await page.keyboard.press('Enter'); await page.waitForSelector('text=2 stories removed.');
+  await page.waitForFunction(() => document.querySelectorAll('.row').length === 1 && document.activeElement.dataset.key?.startsWith('remove'));
+  await shot(page, 'removed');
+  await page.getByRole('button', {name: 'Undo'}).click(); await page.waitForFunction(() => document.querySelectorAll('.row').length === 3);
+  assert.deepEqual(await names(), before);
+  await page.goto(base + '/#/story/talk'); await page.getByRole('button', {name: 'Remove this story'}).click(); await page.waitForFunction(() => document.querySelectorAll('.row').length === 2);
+  await page.getByRole('button', {name: 'Undo'}).click(); await page.waitForFunction(() => document.querySelectorAll('.row').length === 3);
   await page.locator('#field').fill('https://x.com/tomasreyk/status/2063381?s=20'); await page.keyboard.press('Enter');
   await page.waitForSelector('.spine'); assert.match(page.url(), /story\/quarry$/, 'a saved link opens its story');
   await page.goto(base); await page.locator('#field').fill('https://x.com/tomasreyk'); await page.keyboard.press('Enter');
