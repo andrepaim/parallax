@@ -50,6 +50,7 @@ data class State(
     val accountMessage: String = "",
     val signInPhase: SignInPhase = SignInPhase.READY,
     val url: String = "",
+    val shareId: Long = 0,
     val story: Story? = null,
     val openHighlight: Highlight? = null,
     val analysis: Map<String, AnalysisStatus> = emptyMap(),
@@ -80,6 +81,8 @@ sealed interface Action {
     data class SaveTopic(val revision: Long, val previous: FollowedTopic?) : Action
     data class RevisitTopic(val id: String) : Action
     data class PauseTopic(val id: String, val paused: Boolean) : Action
+    data class MarkTopicRead(val item: TopicItem, val read: Boolean) : Action
+    data class MuteTopic(val id: String, val muted: Boolean) : Action
     data class RemoveTopic(val id: String) : Action
     data object CloseTopics : Action
     data class EditTopic(val draft: TopicDraft) : Action

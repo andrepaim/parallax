@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
             reader.act(Action.Home)
             val link = sharedLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
             reader.act(Action.Url(link.orEmpty()))
+            reader.state.update { it.copy(shareId = it.shareId + 1) }
             if (link == null) reader.fail("No article link found in the shared text. Paste a public URL.")
         }
     }
@@ -318,7 +319,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 editTopics({ rows ->
                     val previous = rows.singleOrNull { it.matches(run.query) }
                     require(previous == action.previous)
-                    val next = observe(run, previous, now)
+                    val next = observe(run, previous, now).withReadState(rows)
                     listOf(next) + rows.filterNot { it.id == next.id }
                 }) {
                     state.update {
@@ -338,6 +339,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             }
             is Action.PauseTopic -> editTopics({ rows -> rows.map {
                 if (it.id == action.id) it.copy(paused = action.paused) else it
+            } })
+            is Action.MarkTopicRead -> editTopics({ rows -> rows.markRead(action.item, action.read) })
+            is Action.MuteTopic -> editTopics({ rows -> rows.map {
+                if (it.id == action.id) it.copy(muted = action.muted) else it
             } })
             is Action.RemoveTopic -> editTopics({ rows -> rows.filterNot { it.id == action.id } })
             is Action.SearchTopic -> if (story == null) topics.start(action)

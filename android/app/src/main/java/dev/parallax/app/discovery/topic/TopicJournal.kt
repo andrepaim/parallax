@@ -17,13 +17,13 @@ import kotlinx.coroutines.sync.withLock
 /** Local metadata only. The separate article library owns any saved bodies. */
 data class TopicItem(
     val url: String, val title: String, val publisher: String, val date: String,
-    val fingerprint: String, val change: String, val firstSeen: Long, val changed: Long,
+    val fingerprint: String, val change: String, val firstSeen: Long, val changed: Long, val read: Boolean = false,
 )
 data class TopicCheck(val time: Long, val count: Int, val newCount: Int, val changedCount: Int, val partial: Boolean,
     val start: String, val end: String)
 data class FollowedTopic(
     val id: String, val phrase: String, val language: String, val region: String, val days: Int,
-    val searches: Int, val items: List<TopicItem>, val checks: List<TopicCheck>, val paused: Boolean = false,
+    val searches: Int, val items: List<TopicItem>, val checks: List<TopicCheck>, val paused: Boolean = false, val muted: Boolean = false,
 ) {
     fun query(end: LocalDate) = TopicQuery(phrase, language, region, end.minusDays(days - 1L), end, searches)
     fun matches(query: TopicQuery) = query(query.end) == query
@@ -63,7 +63,7 @@ internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): Followe
     val retained = (items.values + prior.values.filter { it.url !in items }).take(40)
     val check = TopicCheck(at, items.size, added, changed, run.stage == Stage.PARTIAL, q.start.toString(), q.end.toString())
     return FollowedTopic(previous?.id ?: UUID.randomUUID().toString(), q.phrase, q.language, q.region,
-        q.days().toInt(), q.searches, retained, (listOf(check) + previous?.checks.orEmpty()).take(12))
+        q.days().toInt(), q.searches, retained, (listOf(check) + previous?.checks.orEmpty()).take(12), muted = previous?.muted == true)
 }
 
 internal class TopicJournal private constructor(file: File) {
