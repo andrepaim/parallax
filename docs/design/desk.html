@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parallax desk interface</title>
+<meta name="claude:search" content="Visual interface proposal for a local web app that follows a saved post or article. Shows clickable mock screens: a story with its timeline and points of view in a timeline with a points of view column and a second view organised by position, pasting a link, a list of saved stories, and how a story fills in while it is processed. The reader picks options and copies the answers as feedback. White pages with a yellow marker colour and three position colours. Also called a design doc, wireframe or prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101114);--card:light-dark(#fff,#17181c);--soft:light-dark(#f3f3f1,#202227);--ink:light-dark(#14161a,#f1f1ee);--mute:light-dark(#5c6068,#a3a7af);--line:light-dark(#dcdcd8,#34373d);
+--new:light-dark(#ffe45c,#ffe45c);--newbg:light-dark(#fff3ad,#4a4210);
+--p0:light-dark(#2f5fd0,#5b86f0);--p1:light-dark(#c4561b,#d9703a);--p2:light-dark(#0f8a72,#1f9e85)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4,p{margin:0}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.04;font-weight:800;letter-spacing:-.025em;max-width:17ch;text-wrap:balance}
+h2{font-size:clamp(27px,3.4vw,38px);line-height:1.08;font-weight:800;letter-spacing:-.02em;max-width:24ch;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;font-weight:600}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,.scroll:focus-visible{outline:3px solid var(--ink);outline-offset:2px;border-radius:4px}
+.band{padding:clamp(40px,6vw,80px) max(16px,calc((100vw - 1240px)/2),3vw)}
+.intro{display:grid;gap:14px;margin-bottom:28px}.intro p{max-width:64ch;font-size:17px}
+.mute{color:var(--mute)}small,.s{font-size:14px;line-height:1.45}
+.quote{font-family:Newsreader,Georgia,serif;font-size:17px;line-height:1.35}
+.scroll{overflow-x:auto}
+/* hero */
+.hero{background:linear-gradient(var(--new) 0 calc(100% - 340px),var(--bg) calc(100% - 340px));padding-top:clamp(24px,3vw,40px)}
+.hero>header{color:#14161a;display:grid;gap:16px;margin-bottom:30px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}
+.logo svg{width:26px;height:26px}
+.hero header p{font-size:18px;max-width:60ch}
+.hero nav{display:flex;gap:20px;font-size:15px;font-weight:600}.hero nav a{flex:none;padding:10px 0}
+/* app frame */
+.app{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 50px -24px rgb(0 0 0/.4)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);font-size:15px}
+.bar .sp{flex:1}
+.pad{padding:clamp(18px,2.6vw,32px)}
+.seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px}
+.seg button{padding:9px 14px;border-radius:8px;font-size:14px;font-weight:600;min-height:38px}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:start}
+.top h3{font-size:clamp(25px,3vw,34px);line-height:1.08;font-weight:800;letter-spacing:-.015em;margin-bottom:12px}
+.seed{background:var(--soft);border-radius:12px;padding:16px}
+.seed .quote{margin:6px 0 8px}
+.fresh{background:var(--newbg);border-radius:8px;padding:2px 7px;font-weight:600;font-size:14px;display:inline-block}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.p0{--c:var(--p0)}.p1{--c:var(--p1)}.p2{--c:var(--p2)}
+/* events and quotes */
+.ev button{display:block;width:100%}.ev b{display:block;font-size:15px;line-height:1.25;margin:2px 0}
+.isnew .hl{background:var(--newbg);box-shadow:0 0 0 3px var(--newbg);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.say{display:block;position:relative;padding-top:20px;width:100%}
+.say::before{content:"";position:absolute;top:2px;left:0;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--card)}
+.say .quote{font-size:16px;display:block}.say:hover .quote,.ev button:hover b{text-decoration:underline;text-underline-offset:3px}
+.tag{display:none}.spine .tag{display:block;padding-left:21px;margin-bottom:3px;font-size:13px;line-height:18px;font-weight:600}.spine .say{padding-top:0}.spine .says{align-items:start}.dim .dim{opacity:1}
+.say .by{display:block;color:var(--mute);margin-top:4px;font-size:14px}
+.pin{display:inline-block;background:var(--ink);color:var(--bg);border-radius:6px;padding:2px 8px;font-size:13px;font-weight:600;margin-top:7px}
+.dim{opacity:.3}
+.both{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:36px;align-items:start}
+.both aside{order:2;display:grid;gap:10px;position:sticky;top:20px}
+.pv{display:grid;gap:5px;border:1.5px solid var(--line);border-radius:12px;padding:14px;font-size:14px;line-height:1.4}.pv b{display:flex;gap:9px;font-size:16px;line-height:1.25;font-weight:600}.pv .dot{margin-top:4px}
+.pv:hover{border-color:var(--c)}.pv[aria-pressed=true]{border-color:var(--c);box-shadow:inset 0 0 0 1.5px var(--c)}
+.chip{background:var(--soft);color:var(--ink);border-radius:5px;padding:1px 7px;font-size:13px;font-weight:600}
+.bub,.say.talk::before{border-radius:7px 7px 7px 1px}
+.bub{display:inline-block;width:12px;height:12px;background:var(--c,var(--ink));margin-right:9px;vertical-align:-1px}
+/* spine */
+.spine{display:grid}
+.spine>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 26px;position:relative;padding-bottom:28px}
+.spine>div::before{content:"";position:absolute;left:115px;top:8px;bottom:-8px;width:2px;background:var(--ink)}
+.spine>div:last-child::before{display:none}
+.spine>div::after{content:"";position:absolute;left:109px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 3px var(--card)}
+.spine>.next::after{background:var(--card);border:2px solid var(--ink)}.spine>.isnew::after{background:var(--new);border:2px solid var(--ink)}
+.spine .d{font-size:14px;color:var(--mute);padding-top:2px}
+.spine .ev{padding-left:4px}.spine .ev b{font-size:18px}
+.spine .says{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:14px}
+/* positions */
+.ask{font-size:clamp(21px,2.4vw,27px);font-weight:600;line-height:1.2;max-width:34ch;margin-bottom:22px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.pos{display:grid;grid-template-rows:auto 1fr;gap:16px}
+.pos header{background:var(--c);color:#fff;border-radius:12px;padding:18px;min-height:128px;display:grid;align-content:space-between;gap:12px}
+.pos header b{font-size:20px;line-height:1.18}
+.pos .say{padding:0 0 14px;border-bottom:1px solid var(--line)}.pos .say::before{display:none}.pos .say .quote{font-size:18px}
+.pos>div{display:grid;gap:14px;align-content:start}
+.agree{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:26px;border-top:2px solid var(--ink);padding-top:18px}
+.foot{display:flex;flex-wrap:wrap;gap:8px 22px;border-top:1px solid var(--line);padding:14px clamp(18px,2.6vw,32px);font-size:15px}
+.foot b{font-weight:600}
+/* key */
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:26px}
+.key>div{display:grid;gap:10px;align-content:start}
+.sw{height:74px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--soft);padding:0 14px}
+/* capture */
+.cap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:36px;align-items:center}
+[hidden]{display:none!important}
+.ways{display:grid;gap:18px;list-style:none;margin:0;padding:0}.ways li{border-top:1px solid var(--line);padding-top:14px}
+kbd{font:600 14px "Schibsted Grotesk",sans-serif;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+.row.one{grid-template-columns:minmax(0,1fr)}.area{background:var(--soft);border-radius:10px;padding:14px 16px;min-height:84px;margin-top:12px}.btn:disabled{opacity:.35;cursor:default}
+/* desk */
+.add{display:flex;gap:10px;margin-bottom:12px}
+.add span{flex:1;background:var(--soft);border-radius:10px;padding:0 16px;min-height:48px;display:flex;align-items:center;color:var(--mute)}
+.row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) 172px;gap:8px 28px;padding:20px 0;border-top:1px solid var(--line);align-items:center}
+.row h4{font-size:20px;line-height:1.2;font-weight:600;margin-bottom:5px}
+.strip{position:relative;height:42px}
+.strip::before{content:"";position:absolute;left:0;right:0;top:20px;height:2px;background:var(--ink)}
+.strip i{position:absolute;top:14px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+.strip i.n{background:var(--new);border:2px solid var(--ink)}
+.split{display:flex;gap:2px;height:10px;margin-bottom:6px}.split i{background:var(--c);border-radius:3px}
+.work{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin-bottom:6px}.work i{display:block;height:100%;background:var(--ink);width:55%}
+/* fill */
+.fill{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}
+.steps{display:grid;gap:4px}
+.steps button{padding:12px 14px;border-radius:10px;min-height:44px}
+.steps b{display:block}.steps [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.steps [aria-pressed=true] .mute{color:inherit;opacity:.8}
+.stage{min-height:430px;display:grid;gap:20px;align-content:start}
+.ghost{background:var(--soft);border-radius:8px;height:var(--h,18px);width:var(--w,100%)}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}
+.mini>div{border-top:2px solid var(--ink);padding-top:9px;font-size:15px;line-height:1.35}
+.mini .p0,.mini .p1,.mini .p2{border-color:var(--c)}
+.srcs{display:flex;flex-wrap:wrap;gap:8px}.srcs span{background:var(--soft);border-radius:7px;padding:5px 10px;font-size:14px}
+/* states */
+.states{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.states article{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:22px;display:grid;gap:12px;align-content:start}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:14px}.vs strong{font-size:27px;font-weight:800;display:block;line-height:1.1}
+.soft{background:var(--soft)}.soft .key .sw,.soft .srcs span{background:var(--card)}
+/* map */
+.map{display:grid;grid-template-columns:1.35fr 1.1fr 1fr;gap:32px}
+.map h3{border-top:3px solid var(--ink);padding-top:12px;font-size:21px}
+.map ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}.map li b{display:block;font-weight:600}
+.map li{font-size:15px;line-height:1.4}
+/* decide */
+.q{border-top:1px solid var(--line);padding:22px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:14px 34px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts button{border:1.5px solid var(--line);border-radius:10px;padding:10px 15px;min-height:44px;font-weight:500;background:var(--card)}
+.opts [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* source sheet */
+dialog{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(440px,100vw);max-width:none;border:0;background:var(--card);color:var(--ink);padding:26px;box-shadow:-20px 0 60px rgb(0 0 0/.3)}
+dialog::backdrop{background:rgb(0 0 0/.35)}
+dialog h3{font-size:22px;margin:16px 0 4px}
+dialog .quote{font-size:19px;line-height:1.5;margin:20px 0}
+mark{background:var(--m,var(--newbg));color:inherit;padding:1px 0}
+@media(max-width:900px){.both{grid-template-columns:minmax(0,1fr)}.both aside{order:0;position:static}.pv{padding:11px 13px}.pv .st{display:none}.top,.cap,.fill,.map,.states,.q{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row>:first-child{grid-column:1/-1}.steps{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
+@media(max-width:620px){.cols,.agree{grid-template-columns:minmax(0,1fr)}.pos header{min-height:0}.spine>div{grid-template-columns:62px minmax(0,1fr)}.spine>div::before{left:73px}.spine>div::after{left:67px}.row{grid-template-columns:minmax(0,1fr)}.seg{width:100%}.seg button{flex:1;padding:9px 6px;text-align:center}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8h14v14H2z"/><path d="M8 2h14v14H8z"/><path d="M8 8h8v8H8z" fill="currentColor"/></svg>Parallax</div>
+    <h1>Save what you’re reading, then see where it goes</h1>
+    <p>A web app on your PC. You paste a link to a post or an article. Parallax finds what came before it, keeps up with what happens next, and shows who sees it differently.</p>
+    <nav class="scroll"><a href="#story">Story</a><a href="#save">Saving</a><a href="#desk">Desk</a><a href="#waiting">Waiting</a><a href="#states">Hard cases</a><a href="#features">2.0 features</a><a href="#decide">Your decisions</a></nav>
+  </header>
+
+  <div class="app" id="story">
+    <div class="bar"><b>Desk</b><span class="mute">Quarry changes its licence</span><span class="sp"></span><span class="mute">Checked 20 minutes ago</span><button class="s" id="follow" aria-pressed="true"><b>Following</b></button></div>
+    <div class="pad">
+      <div class="top">
+        <div>
+          <h3>Quarry left open source. A fork now has a foundation behind it.</h3>
+          <p>Quarry Labs moved its database to a licence that blocks competing cloud services. Contributors forked the last open version, and the company has since kept its client libraries open.</p>
+          <p style="margin-top:12px"><span class="fresh">3 new since Monday</span></p>
+        </div>
+        <div class="seed">
+          <small class="mute">The post you saved on 10 December</small>
+          <p class="quote">“Nine years of my commits are in Quarry. Today I learned they belong to a pricing strategy.”</p>
+          <small>Tomas Reyk on X, 9 December</small>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin:28px 0 16px">
+        <div class="seg" id="layouts" role="group" aria-label="Story layout"><button data-v="spine">Timeline</button><button data-v="cols">Positions</button></div>
+        <small class="mute" id="why" style="flex:1 1 260px"></small>
+      </div>
+      <div id="view"></div>
+    </div>
+    <div class="foot"><span><b>14 sources read</b></span><span class="mute">116 comments in 3 threads</span><span class="mute">3 were copies of the same report</span><span class="mute">2 could not be opened</span></div>
+  </div>
+  <p class="s mute" style="margin-top:14px">Working mock-up. Select a point of view to follow it, or any event or quote to see its source. The story, companies, people and quotes are invented.</p>
+</section>
+
+<section class="band soft">
+  <div class="intro"><h2>Five rules make the screen readable at a glance</h2></div>
+  <div class="key">
+    <div><div class="sw"><span class="dot p0"></span><span class="dot p1"></span><span class="dot p2"></span></div><h3>Colour is a position</h3><p class="s">One colour per point of view, always with its name. Nothing else in the app uses these colours. They never mean right or wrong.</p></div>
+    <div><div class="sw"><span style="background:var(--new);color:#14161a;padding:3px 10px;border-radius:5px;font-weight:600">New</span></div><h3>Yellow is new</h3><p class="s">Anything added since you last opened the story looks highlighted. It clears once you have seen it.</p></div>
+    <div><div class="sw"><span class="quote">“Their words”</span><span class="s">Our words</span></div><h3>Serif is a source</h3><p class="s">Text in this typeface is copied exactly from a page. Everything else was written by Parallax and links to what it is based on.</p></div>
+    <div><div class="sw"><span class="dot" style="background:var(--ink)"></span><span class="dot" style="border:2px solid var(--ink)"></span></div><h3>Hollow hasn’t happened</h3><p class="s">A filled mark is something that took place. A hollow one is planned or expected, with the source that says so.</p></div>
+    <div><div class="sw"><i class="bub" style="margin:0"></i><span class="chip" style="background:var(--soft)">Discussion</span></div><h3>A bubble is a comment</h3><p class="s">Comments are grouped by the point they make and counted apart. Forty people repeating one claim never look like 40 sources.</p></div>
+  </div>
+</section>
+
+<section class="band" id="save">
+  <div class="cap">
+    <div class="app">
+      <div class="bar"><b>Desk</b><span class="sp"></span><span class="mute">Search</span><span class="mute">Settings</span></div>
+      <div class="pad">
+        <div class="add"><span id="field"></span><button class="btn" id="saveit" style="min-height:48px">Save</button></div>
+        <div class="row one" id="saved" hidden><div><h4 class="quote" style="font-size:20px">“Nine years of my commits are in Quarry. Today I learned they belong to a pricing strategy.”</h4><small class="mute">Tomas Reyk on X, saved just now</small></div><div class="s"><div class="work"><i style="width:18%"></i></div>Finding out what this is about. <button id="undo" style="min-height:44px;font-weight:600;text-decoration:underline">Undo</button></div></div>
+        <div class="row one"><div><h4>Reddit didn’t let Parallax open this thread</h4><p class="s">Paste the post or the comments you want to keep. Parallax will find the rest of the story from that text.</p><div class="area mute">Paste text here</div></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="intro"><h2>Paste a link and carry on reading</h2><p>There is nothing to fill in or confirm. Try Save in the picture.</p></div>
+      <ul class="ways">
+        <li><h3>Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere on the desk</h3><p class="s">You don’t have to select the field first. Links to X, Reddit, Hacker News and articles all work the same way.</p></li>
+        <li><h3>Paste several links at once</h3><p class="s">Each one becomes its own story. A link you already saved opens the story you have.</p></li>
+        <li><h3>Paste text when a link won’t open</h3><p class="s">This covers private posts and subscription articles.</p></li>
+        <li><h3>Later, save without leaving the page</h3><p class="s">A browser extension adds “Save to Parallax” to the right-click menu. It comes after pasting works well.</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="desk">
+  <div class="intro"><h2>The desk shows which stories moved</h2><p>One list, with changed stories first. Each row shows the story’s shape: its events in time, and how its sources split between positions.</p></div>
+  <div class="app">
+    <div class="bar"><b>Desk</b><span class="sp"></span><span class="mute">Search</span><span class="mute">Settings</span></div>
+    <div class="pad"><div class="add"><span>Paste a link or some text</span><span class="btn" style="flex:none;color:var(--bg);background:var(--ink)">Save</span></div><div id="rows"></div></div>
+  </div>
+</section>
+
+<section class="band" id="waiting">
+  <div class="intro"><h2>A story opens at once and fills in while you read elsewhere</h2><p>Version 2.0 holds results back until each long step ends. Here every step shows its result as soon as it has one. The times are targets to design for, not measurements.</p></div>
+  <div class="fill"><div class="steps" id="steps" role="group" aria-label="Time since saving"></div><div class="app"><div class="pad stage" id="stage" aria-live="polite"></div></div></div>
+</section>
+
+<section class="band soft" id="states">
+  <div class="intro"><h2>When there is less to show, the screen says so</h2></div>
+  <div class="states">
+    <article><h3>Everyone agrees</h3><p>“No opposing position found in 11 sources.”</p><p class="s mute">The points of view column disappears and the timeline takes the full width. Parallax never invents a second side to fill the space.</p></article>
+    <article><h3>Sources give different facts</h3><div class="vs"><div><strong>40%</strong><span class="quote">“about 40% of commits came from outside the company”</span><br><small class="mute">Open letter</small></div><div><strong>12%</strong><span class="quote">“outside contributors wrote 12% of the current code”</span><br><small class="mute">Quarry Labs</small></div></div><p class="s mute">Both numbers appear with their exact wording. Here one counts commits and the other counts surviving code.</p></article>
+    <article><h3>The page is locked</h3><p>“Build Weekly needs a subscription. The timeline uses 6 other sources.”</p><p class="s mute">If you can read the page yourself, paste its text and Parallax will use it as one more source.</p></article>
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="intro"><h2>Most of 2.0 survives, but as part of one page</h2><p>The app has separate screens for Compare, Perspectives, Evolution, Sources and Today. Each one answers part of the same question, so the reader has to assemble the story. Here they feed a single view.</p></div>
+  <div class="map">
+    <div><h3>On the story page</h3><ul id="m0"></ul></div>
+    <div><h3>One click away</h3><ul id="m1"></ul></div>
+    <div><h3>Not in the first version</h3><ul id="m2"></ul></div>
+  </div>
+</section>
+
+<section class="band soft" id="decide">
+  <div class="intro"><h2>The main screens are agreed. These details are left.</h2><p>The suggested answer is selected in each row and applies unless it is changed. Copy the answers to share a different choice.</p></div>
+  <p style="margin-bottom:24px;max-width:64ch"><b>Settled so far:</b> stories open on Timeline, newest first. Positions is the second view. Comments from X, Reddit and Hacker News count as points of view, marked as discussion. The first version saves pasted links, and the browser extension follows. The desk stays a list, with changed stories first.</p>
+  <div id="qs"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-top:1px solid var(--line);padding-top:22px"><button class="btn" id="copy">Copy my answers</button><span id="copied" role="status"></span></div>
+</section>
+
+<dialog id="sheet" aria-labelledby="st"><button class="btn" id="close">Close</button><h3 id="st"></h3><p class="s mute" id="sm"></p><p class="quote" id="sq"></p><p class="s" id="sn"></p><p class="s" style="margin-top:18px"><b>Open original</b> <span class="mute">goes to the publisher’s page</span></p></dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const store={get(k){try{return localStorage.getItem('desk-'+k)}catch{return null}},set(k,v){try{localStorage.setItem('desk-'+k,v)}catch{}}};
+const pos=[
+ {n:'The company has to earn from it',s:'Cloud providers sold Quarry without paying for its development.',h:'Quarry Labs, two investors',k:5,c:41},
+ {n:'Contributors were promised open source',s:'People gave their work under terms the company then changed.',h:'Former maintainers, 212 signatories',k:6,c:63},
+ {n:'Who governs it matters more than the licence',s:'A single owner can always change the terms. A foundation cannot.',h:'Commons Foundation, two maintainers',k:3,c:12}];
+const ev=[
+ {d:'2017 to 2025',t:'Quarry grows as open source',x:'Released under Apache 2.0. Quarry Labs forms around it.',src:'Quarry release notes',b:'Quarry 1.0 is available today.',q:'It is released under the Apache License 2.0.',a:'We welcome contributions.'},
+ {d:'19 Nov 2026',t:'Altostrat sells hosted Quarry',x:'The cloud provider undercuts the company’s own service.',src:'Altostrat announcement',b:'Managed Quarry is generally available.',q:'Pricing starts at half the cost of comparable managed offerings.',a:'It is compatible with Quarry 4.'},
+ {d:'8 Dec 2026',t:'Quarry changes its licence',x:'Version 5 will forbid competing hosted services.',src:'Quarry Labs blog',b:'We are changing how Quarry is licensed.',q:'Starting with version 5, Quarry may not be offered as a competing hosted service.',a:'Earlier versions keep their current licence.'},
+ {d:'9 Dec 2026',t:'Contributors publish an open letter',x:'212 people ask for the change to be reversed.',src:'Open letter',b:'To the board of Quarry Labs.',q:'We, 212 contributors, ask you to reverse this decision.',a:'We are ready to talk.',pin:1},
+ {d:'14 Dec 2026',t:'OpenQuarry forks version 4',x:'Altostrat and two other companies fund the work.',src:'OpenQuarry announcement',b:'Today we are starting OpenQuarry.',q:'It continues from Quarry 4.8, the last version under Apache 2.0.',a:'Three companies are funding full-time maintainers.'},
+ {d:'23 Dec 2026',t:'A foundation adopts the fork',x:'OpenQuarry gets neutral ownership and a release candidate.',src:'Commons Foundation',b:'The board voted on 23 December.',q:'OpenQuarry joins the Commons Foundation as an incubating project.',a:'A first release candidate is available for testing.',n:1},
+ {d:'15 Jan 2027',t:'Quarry 5 is due',x:'The first version under the new licence.',src:'Quarry Labs blog',b:'What happens next.',q:'We plan to release version 5 on 15 January.',a:'Client libraries will stay under Apache 2.0.',f:1}];
+const say=[
+ {e:2,p:0,q:'We can’t fund a team while others resell its work.',w:'Ines Calder, Quarry Labs',b:'This was not an easy decision.',a:'We looked at every alternative we could find.'},
+ {e:2,p:0,c:41,q:'If you sell it, you should help pay for it.',w:'Commenter on Hacker News',b:'I run a small hosting company.',a:'We sponsor the projects we resell.'},
+ {e:3,p:1,q:'I gave my work to a commons, not to a company.',w:'Tomas Reyk, former maintainer',b:'People ask why this feels personal.',a:'That difference was the whole point.'},
+ {e:3,p:1,c:63,q:'I would have sent my patches somewhere else.',w:'Commenter on Reddit',b:'Four years of small fixes here.',a:'Not angry, just done.'},
+ {e:3,p:2,q:'Any project with one owner is one meeting away from this.',w:'Ada Lindqvist, Commons Foundation',b:'We have seen this pattern before.',a:'The licence is a symptom.'},
+ {e:4,p:0,q:'The fork is paid for by the company that caused the problem.',w:'Ines Calder, Quarry Labs',b:'I respect the people involved.',a:'Users should ask who benefits.'},
+ {e:4,p:1,q:'We are keeping the promise that was made to us.',w:'OpenQuarry maintainers',b:'Nothing about the code changes today.',a:'Your data and tools will keep working.'},
+ {e:5,p:2,q:'No member can change the licence alone, and that includes us.',w:'Ada Lindqvist, Commons Foundation',b:'The project’s rules are public.',a:'Votes are recorded.',n:1},
+ {e:5,p:1,q:'We asked for a neutral home, and now there is one.',w:'Tomas Reyk, former maintainer',b:'I did not expect this in two weeks.',a:'Now the slow work starts.',n:1}];
+let f=-1;
+const sayB=(s,i)=>`<button class="say p${s.p}${s.c?' talk':''}${s.n?' isnew':''}${v==='spine'&&f>=0&&f!==s.p?' dim':''}" data-s="${i}"><span class="tag">${pos[s.p].n}</span><span class="quote"><span class="hl">“${s.q}”</span></span><span class="by">${s.c?`<span class="chip">Discussion</span> ${s.w}, one of ${s.c} making this point`:s.w}</span></button>`;
+const evB=(e,i,date)=>`<button data-e="${i}">${date?`<span class="mute">${e.d}</span>`:''}<b><span class="hl">${e.t}</span></b><span>${e.x}</span></button>${e.pin?'<span class="pin">You saved a post here</span>':''}`;
+const cls=e=>(e.n?' isnew':'')+(e.f?' next':'');
+const at=(i,p)=>say.map((s,j)=>[s,j]).filter(([s])=>s.e===i&&(p===undefined||s.p===p)).map(([s,j])=>sayB(s,j)).join('');
+const views={
+ spine:()=>`<div class="both"><aside><h3>Points of view</h3>${pos.map((p,k)=>`<button class="pv p${k}" data-f="${k}" aria-pressed="${f===k}"><b><i class="dot"></i>${p.n}</b><span class="st">${p.s}</span><span class="mute">${p.k} sources</span><span class="mute talkn"><i class="bub"></i>${p.c} comments</span></button>`).join('')}<small class="mute" role="status">${f<0?'Select one to follow it through time.':'Select it again to show everyone.'}</small></aside><div class="spine">${ev.map((e,i)=>[e,i]).reverse().map(([e,i])=>`<div class="${cls(e).trim()}${f>=0&&!say.some(s=>s.e===i&&s.p===f)?' dim':''}"><div class="d">${e.d}</div><div class="ev">${evB(e,i)}<div class="says">${at(i)}</div></div></div>`).join('')}</div></div>`,
+ cols:()=>`<p class="ask">Was it fair for Quarry Labs to change the licence?</p><div class="cols">${pos.map((p,k)=>`<div class="pos p${k}"><header><b>${p.n}</b><small>${p.k} sources, plus ${p.c} comments</small></header><div><p>${p.s}</p><small class="mute">${p.h}</small>${say.map((s,j)=>[s,j]).filter(([s])=>s.p===k).sort((a,b)=>!!a[0].c-!!b[0].c).map(([s,j])=>sayB(s,j)).join('')}</div></div>`).join('')}</div><div class="agree"><div><h3>They agree</h3><p>Versions up to 4.8 stay open. Nobody disputes that Altostrat paid nothing toward development.</p></div><div><h3>Still unanswered</h3><p>Whether large customers will move to the fork. No source names one that has.</p></div></div>`};
+const why={spine:'Newest first, like a feed. Pick a point of view to follow it.',cols:'Starts from the question people disagree on, with each side’s own words.'};
+let v=store.get('layout2');if(!views[v])v='spine';
+const show=()=>{$('view').innerHTML=views[v]();$('why').textContent=why[v];for(const b of $('layouts').children)b.setAttribute('aria-pressed',b.dataset.v===v)};
+$('layouts').onclick=e=>{const b=e.target.closest('button');if(b){v=b.dataset.v;store.set('layout2',v);show()}};
+show();
+$('view').onclick=e=>{const w=e.target.closest('[data-f]');if(w){f=f===+w.dataset.f?-1:+w.dataset.f;show();$('view').querySelector(`[data-f="${w.dataset.f}"]`).focus();return}
+ const b=e.target.closest('[data-s],[data-e]');if(!b)return;
+ const s=b.dataset.s!==undefined?say[b.dataset.s]:null,x=s||ev[b.dataset.e];
+ $('st').textContent=s?s.w:x.t;$('sm').textContent=s?ev[s.e].d+', '+pos[s.p].n.toLowerCase():x.src+', '+x.d;
+ const m=document.createElement('mark');m.textContent=x.q;$('sq').replaceChildren(x.b+' ',m,' '+x.a);
+ $('sn').textContent=s&&s.c?'One of '+s.c+' comments that Parallax grouped under “'+pos[s.p].n+'”. Comments show what people are saying. They never count as sources.':s?'Parallax placed this quote under “'+pos[s.p].n+'”. Wrong position? You can move it.':'Parallax wrote the summary “'+x.x+'” from the highlighted sentence.';
+ $('sheet').showModal()};
+$('close').onclick=()=>$('sheet').close();$('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').close()};
+$('follow').onclick=e=>{const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);b.firstChild.textContent=on?'Following':'Follow'};
+const link='x.com/tomasreyk/status/2063381';
+const sv=on=>{$('saved').hidden=!on;$('field').textContent=on?'Paste a link or some text':link;$('field').style.color=on?'':'var(--ink)';$('saveit').disabled=on};sv(false);
+$('saveit').onclick=()=>{sv(true);$('undo').focus()};$('undo').onclick=()=>{sv(false);$('saveit').focus()};
+
+const rows=[
+ {t:'Quarry left open source. A fork now has a foundation behind it.',m:'From a post by Tomas Reyk',f:'3 new since Monday',s:[4,30,42,46,62,'88n'],k:[5,6,3]},
+ {t:'Porto Claro votes to close its centre to cars',m:'From an article in Diário do Porto',f:'1 new since yesterday',s:[8,22,55,'92n'],k:[4,5]},
+ {t:'Reading a paper on memory-safe kernels',m:'Saved from Hacker News 40 seconds ago',w:'Reading 9 pages. The timeline is ready.',s:[12,48,80]},
+ {t:'Why the Lagoa bridge opened two years late',m:'From an article in Correio da Lagoa',q:'7 sources, one account of events. No change for 12 days.',s:[6,18,40,57,70]}];
+$('rows').innerHTML=rows.map(r=>`<div class="row"><div><h4>${r.t}</h4><small class="mute">${r.m}</small></div><div class="strip" role="img" aria-label="${r.s.length} events in time">${r.s.map(x=>`<i class="${String(x).endsWith('n')?'n':''}" style="left:${parseInt(x)}%"></i>`).join('')}</div><div class="s">${r.w?`<div class="work"><i></i></div>${r.w}`:`${!r.k?'':`<div class="split" role="img" aria-label="Sources by position: ${r.k.join(', ')}">${r.k.map((n,i)=>`<i class="p${i}" style="flex:${n}"></i>`).join('')}</div>`}${r.f?`<span class="fresh">${r.f}</span>`:`<span class="mute">${r.q}</span>`}`}</div></div>`).join('');
+
+const seed='<div class="seed"><small class="mute">The post you saved</small><p class="quote">“Nine years of my commits are in Quarry. Today I learned they belong to a pricing strategy.”</p><small>Tomas Reyk on X, 9 December</small></div>';
+const head='<h3 style="font-size:25px;font-weight:800;line-height:1.12">Quarry changes its licence and contributors object</h3>';
+const g=(w,h)=>`<div class="ghost" style="--w:${w};--h:${h}"></div>`;
+const tl=n=>`<div class="mini">${ev.slice(1,1+n).map(e=>`<div><small class="mute">${e.d}</small><br><b>${e.t}</b></div>`).join('')}</div>`;
+const ps=`<div class="mini">${pos.map((p,k)=>`<div class="p${k}"><b>${p.n}</b><br><small class="mute">${p.k-1} sources</small></div>`).join('')}</div>`;
+const st=[
+ ['Right away','The post itself',seed+'<p><b>Working out what this is about</b></p>'+g('70%','26px')+g('100%','90px')],
+ ['10 seconds','Topic and sources',head+seed+'<div><p style="margin-bottom:10px"><b>Reading 14 pages</b></p><div class="srcs"><span>Quarry Labs blog</span><span>Open letter</span><span>Altostrat</span><span>Build Weekly</span><span>Hacker News thread</span><span>9 more</span></div></div>'+g('100%','70px')],
+ ['30 seconds','First timeline',head+'<p><b>Timeline from page dates</b></p>'+tl(3)+'<p><b>Comparing what people say</b></p>'+g('100%','90px')],
+ ['90 seconds','Points of view',head+'<p>Quarry Labs blocks competing cloud services from version 5. Contributors ask for the change to be reversed.</p>'+tl(3)+ps+'<p class="s mute">Checked 14 sources. Next check in 6 hours.</p>'],
+ ['Two weeks later','Only what changed',head.replace('Quarry changes its licence and contributors object','Quarry left open source. A fork now has a foundation behind it.')+'<p><span class="fresh">3 new since Monday</span></p>'+tl(5)+ps+'<p class="s mute">Your saved post and the older entries stay where they were.</p>']];
+let k=2;
+const step=()=>{$('steps').innerHTML=st.map((s,i)=>`<button data-i="${i}" aria-pressed="${i===k}"><b>${s[0]}</b><span class="s mute">${s[1]}</span></button>`).join('');$('stage').innerHTML=st[k][2]};
+$('steps').onclick=e=>{const b=e.target.closest('button');if(b){k=+b.dataset.i;step();$('steps').children[k].focus()}};step();
+
+const map=[[
+ ['Updates and Evolution','Become the timeline, with new items in yellow.'],
+ ['Perspectives and Voices','Become positions, with who holds each one.'],
+ ['Compare','Shows up where two sources give different facts.'],
+ ['Read an X link','Stays, and Reddit and Hacker News join it.'],
+ ['Following and Today','Become the desk. Every saved story is followed.']],[
+ ['Exact passages','Select anything to see the sentence in its page.'],
+ ['Ask','A question box on the story, answered from its sources.'],
+ ['Sources and copies','The full list, including pages that failed.'],
+ ['Primary documents','Marked in the source list and used first in the timeline.'],
+ ['Names and explanations','Select a name or passage.']],[
+ ['Explore, Trends and topic windows','You start from something you read, not from a search.'],
+ ['Publisher profiles and ownership map','Slow to build for each story.'],
+ ['PDF import and brief export','Can return once the story page works.'],
+ ['Collections, highlights and notes','Search and one list should be enough at first.'],
+ ['Confirming each AI request','Saving a story is the go-ahead, with a daily limit in Settings.']]];
+map.forEach((m,i)=>$('m'+i).innerHTML=m.map(([a,b])=>`<li><b>${a}</b><span class="mute">${b}</span></li>`).join(''));
+
+const qs=[
+ ['side','Where should the points of view sit?',['Beside the timeline','Only inside it','Above it'],0],
+ ['tone','How much should Parallax write itself?',['Short summaries and quotes','Mostly quotes','More explanation'],0],
+ ['fresh','How should you hear about changes?',['Only on the desk','Desktop notification','Daily summary'],0],
+ ['lang','Which language should summaries use?',['The language of the post','Always English','Always Portuguese'],0]];
+const ans=qs.map(q=>{const s=store.get(q[0]);return s!==null&&q[2][s]?+s:q[3]});
+const draw=()=>$('qs').innerHTML=qs.map((q,i)=>`<div class="q"><h3>${q[1]}</h3><div class="opts" role="group" aria-label="${q[1]}">${q[2].map((o,j)=>`<button data-q="${i}" data-o="${j}" aria-pressed="${ans[i]===j}">${o}</button>`).join('')}</div></div>`).join('');
+draw();
+$('qs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.q,o=+b.dataset.o;ans[i]=o;store.set(qs[i][0],o);draw();$('qs').querySelector(`[data-q="${i}"][data-o="${o}"]`).focus()};
+$('copy').onclick=async()=>{const t=qs.map((q,i)=>q[1]+' '+q[2][ans[i]]).join('\n');try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied. Paste it in the chat.'}catch{$('copied').innerHTML='<span style="white-space:pre-line"></span>';$('copied').firstChild.textContent=t}};
+}
+</script>
+</body>
+</html>
