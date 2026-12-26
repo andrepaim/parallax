@@ -189,7 +189,8 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
         // A plan without a stated date has no date. The day it was reported would look like the day it happens.
         fun firstReport(from: List<Ref>) = from.mapNotNull { checked.source(it.source)?.published?.take(10)?.takeIf(String::isNotEmpty) }.minOrNull().orEmpty()
         val date = given ?: if (item.flag("planned")) "" else firstReport(refs)
-        val planned = item.flag("planned") && (given == null || given >= today.take(given.length)) || given != null && given > today
+        // A planned date that has passed does not show that the plan happened. It stays a plan until a source says so.
+        val planned = item.flag("planned") || given != null && given > today
         val end = validEventDate(item.text("end"))?.takeIf { given != null && it > given }
         val old = merged[item.number("existing")]
         if (old == null) {
@@ -213,7 +214,7 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
     val news = merged.values.any { it.addedAt == now }
     // Background found later must not turn the headline back to an earlier stage of the story.
     fun latest(from: Collection<Event>) = from.filter { !it.planned }.maxOfOrNull { it.date }.orEmpty()
-    val moved = events.isEmpty() || latest(merged.values.filter { it.addedAt == now }).let { it.isNotEmpty() && it.padEnd(10, '0') >= latest(events).padEnd(10, '0') }
+    val moved = if (events.isEmpty()) merged.isNotEmpty() else latest(merged.values.filter { it.addedAt == now }).let { it.isNotEmpty() && it.padEnd(10, '0') >= latest(events).padEnd(10, '0') }
     val headline = reply.text("headline").brief(110)
     val conflicts = reply.objects("conflicts").take(4).mapNotNull {
         val first = checked.ref(it.text("firstRef"), sent); val second = checked.ref(it.text("secondRef"), sent)
@@ -221,7 +222,7 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
         else Conflict(it.text("about").brief(120), it.text("first").brief(60), first, it.text("second").brief(60), second, it.text("note").brief(200))
     }
     return checked.copy(events = merged.values.toList(), nextId = next, newsAt = if (news) now else newsAt,
-        headline = if (headline.isNotEmpty() && (moved || this.headline.isEmpty())) headline else this.headline,
+        headline = if (headline.isNotEmpty() && (moved || this.headline.isEmpty() && summaryRefs.isNotEmpty())) headline else this.headline,
         summary = if (summary.isNotEmpty() && summaryRefs.isNotEmpty() && (moved || this.summary == null)) Note(summary, summaryRefs) else this.summary,
         conflicts = (this.conflicts + conflicts).distinctBy { setOf(it.firstRef, it.secondRef) }.take(6))
 }
@@ -332,7 +333,7 @@ fun Story.withTalk(reply: JsonObject, asked: Story, now: Long): Story {
         val position = keys[item.number("key")] ?: continue
         val event = base.events.firstOrNull { it.id == item.number("event") }?.id
         for ((thread, group) in list.map(numbered::getValue).groupBy { it.thread.id }) {
-            val index = talk.indexOfFirst { it.position == position && it.thread == thread }
+            val index = talk.indexOfFirst { it.position == position && it.thread == thread && it.event == event }
             val ids = group.map { it.comment.id }
             val example = group.firstOrNull { it.number == item.number("example") }?.comment?.id
                 ?: group.sortedByDescending { it.comment.likes }.firstOrNull { it.comment.text.length in 40..260 }?.comment?.id ?: ids.first()

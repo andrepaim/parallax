@@ -76,6 +76,8 @@ class Monid(private val key: () -> String?, private val usage: Usage, private va
                 throw IOException("${route.path} is no longer free, so Parallax did not use it.")
             synchronized(free) { free.add(route) }
         }
+        // Another call can have reported a charge while this one was checking its price.
+        stopped?.let { throw IOException(it) }
         usage.take(route.bucket, amount)
         val reply = post("run", target.apply { add("input", JsonObject().apply { add(input, params) }) })
         if (!zero(reply.get("cost")?.takeIf { it.isJsonObject }?.asJsonObject)) {

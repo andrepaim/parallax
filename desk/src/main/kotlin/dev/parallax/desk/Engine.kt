@@ -31,6 +31,8 @@ fun nextCheck(story: Story, now: Long): Long = now + when {
 class Engine(private val store: Store, private val readers: Readers, private val monid: Monid, private val ai: Ai,
              private val scope: CoroutineScope, private val clock: () -> Long = System::currentTimeMillis, private val changed: (String) -> Unit = {}) {
     private val running = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    /** Stories whose work must not start, because something the reader did is being applied. */
+    private val held = mutableSetOf<String>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val stories = Semaphore(4)
     private val pages = Semaphore(8)
@@ -40,11 +42,11 @@ class Engine(private val store: Store, private val readers: Readers, private val
         while (isActive) {
             val now = clock()
             for (job in store.jobs()) {
-                if (job.runAt > now || running.containsKey(job.story)) continue
-                val task = launch(start = CoroutineStart.LAZY) {
-                    try { stories.withPermit { work(job.story) } } finally { running.remove(job.story); wake.trySend(Unit) }
-                }
-                if (running.putIfAbsent(job.story, task) == null) task.start()
+                if (job.runAt > now || running.containsKey(job.story) || synchronized(held) { job.story in held }) continue
+                val task = launch(start = CoroutineStart.LAZY) { stories.withPermit { work(job.story) } }
+                // Not a finally block: a task cancelled before it starts never runs one.
+                task.invokeOnCompletion { if (running.remove(job.story, task)) wake.trySend(Unit) }
+                if (synchronized(held) { job.story !in held && running.putIfAbsent(job.story, task) == null }) task.start() else task.cancel()
             }
             val next = store.jobs().filter { !running.containsKey(it.story) }.minOfOrNull { it.runAt } ?: Long.MAX_VALUE
             // A sleeping PC stops timers, so look at the clock at least every minute.
@@ -73,8 +75,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
         // Quotes point at stored sentences. Replacing a text that was already used would change what people are shown to have said.
         val missing = if (source == null) story.needsText else story.source(source)?.state in setOf(SourceState.LIMITED, SourceState.FAILED)
         if (!missing) throw IOException("Parallax already has the text of this page.")
-        halt(id)
-        store.change(id, Job(id, if (source == null) Step.NAME else Step.GROUP, clock())) { story ->
+        stopped(id) { store.change(id, Job(id, if (source == null) Step.NAME else Step.GROUP, clock())) { story ->
             if (source == null) {
                 val seed = story.seed.copy(title = story.seed.title.ifEmpty { opened.seed.title }, sentences = opened.seed.sentences, pasted = true)
                 val own = if (seed.site.social || seed.site == Site.TEXT) null else Source(story.nextId, seed.url, seed.title,
@@ -85,7 +86,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
                 val pasted = story.source(source)!!.copy(sentences = opened.seed.sentences, state = SourceState.READ, origin = Origin.PASTED, reason = "", addedAt = clock(), grouped = false, placed = false)
                 story.copy(sources = story.sources.map { if (it.id == source) it.copy(state = SourceState.WAITING) else it }).withPage(pasted)
             }
-        }
+        } }
         nudge(id)
     }
     fun refresh(id: String) {
@@ -111,11 +112,15 @@ class Engine(private val store: Store, private val readers: Readers, private val
         }
         changed(id)
     }
-    suspend fun delete(id: String) { halt(id); store.delete(id, clock()); changed(id) }
+    suspend fun delete(id: String) { stopped(id) { store.delete(id, clock()) }; changed(id) }
     fun restore(id: String) { store.restore(id); nudge(id) }
 
     fun busy(id: String) = running.containsKey(id)
-    private suspend fun halt(id: String) { running[id]?.cancelAndJoin() }
+    /** Stops the story's work, then runs [action] before any of it can start again. */
+    private suspend fun stopped(id: String, action: () -> Unit) {
+        val current = synchronized(held) { held.add(id); running[id] }
+        try { current?.cancelAndJoin(); action() } finally { synchronized(held) { held.remove(id) }; wake.trySend(Unit) }
+    }
     private fun nudge(id: String) { changed(id); wake.trySend(Unit) }
 
     // Steps
@@ -165,7 +170,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
             Step.DISCUSS -> { discuss(story); save(id, Step.COMMENTS) }
             Step.COMMENTS -> { comments(id); save(id, Step.EXTEND) }
             Step.EXTEND -> extend(story)
-            Step.READ_MORE -> { read(id); save(id, Step.GROUP_MORE) }
+            Step.READ_MORE -> { show(id) { it.copy(pagesAt = 0) }; read(id); save(id, Step.GROUP_MORE) }
             Step.GROUP_MORE -> { group(id); save(id, Step.POSITIONS_MORE) }
             Step.POSITIONS_MORE -> { positions(id); save(id, Step.DONE) }
             Step.DONE -> finish(id)
@@ -200,7 +205,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
         val topic = story.topic ?: return save(story.id, Step.NAME)
         val now = clock()
         val update = story.builtAt > 0
-        val after = if (update) Instant.ofEpochMilli(story.checkedAt - DAY).atOffset(ZoneOffset.UTC).toLocalDate().toString() else null
+        val after = if (update && story.coveredAt > 0) Instant.ofEpochMilli(story.coveredAt - DAY).atOffset(ZoneOffset.UTC).toLocalDate().toString() else null
         val results = coroutineScope {
             val requests = topic.queries.map { query -> async { attempt { monid.search(query, topic, news = true, after = after) } } } +
                 if (update) emptyList() else listOf(async { attempt { monid.search(topic.queries.first(), topic, news = false) } })
@@ -210,7 +215,8 @@ class Engine(private val store: Store, private val readers: Readers, private val
         // Take turns between the searches, so that the background found by one is not crowded out by the other.
         val lists = results.mapNotNull { it.getOrNull() }
         val hits = (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { rank -> lists.mapNotNull { it.getOrNull(rank) } }
-        save(story.id, Step.READ) { it.withCandidates(hits, Origin.SEARCH, if (update) PAGES_PER_UPDATE else PAGES_PER_STORY, now).copy(checkedAt = now) }
+        save(story.id, Step.READ) { it.withCandidates(hits, Origin.SEARCH, if (update) PAGES_PER_UPDATE else PAGES_PER_STORY, now)
+            .copy(checkedAt = now, coveredAt = if (results.all { result -> result.isSuccess }) now else it.coveredAt) }
     }
     private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try { Result.success(block()) }
         catch (error: IOException) { Result.failure(error) } catch (error: LimitReached) { Result.failure(error) }
@@ -299,7 +305,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
         val now = clock()
         val story = store.change(id) { it.copy(builtAt = if (it.builtAt == 0L) now else it.builtAt, checkedAt = if (it.checkedAt == 0L) now else it.checkedAt, problem = "") } ?: return
         // Pages held back by a limit are read as soon as it allows, not at the next check.
-        if (story.pagesAt > now && story.sources.any { it.state == SourceState.WAITING }) store.schedule(Job(id, Step.READ_MORE, story.pagesAt))
+        if (story.pagesAt > 0 && story.sources.any { it.state == SourceState.WAITING }) store.schedule(Job(id, Step.READ_MORE, maxOf(now, story.pagesAt)))
         else if (story.following) store.schedule(Job(id, Step.SEARCH, nextCheck(story, now))) else store.dropJob(id)
     }
 }

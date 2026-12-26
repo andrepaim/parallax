@@ -33,7 +33,8 @@ suspend fun probe(links: List<String>, folder: Path, ledger: Store) = coroutineS
     val loop = engine.start()
     val json = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
     println("%-12s %5s %5s %5s %8s %6s %9s %5s | %9s %6s %4s %8s".format("site", "post", "topic", "srcs", "timeline", "events", "positions", "done", "read/found", "copies", "off", "comments"))
-    for ((index, link) in links.withIndex()) {
+    // One at a time, so that every time is measured alone.
+    for ((index, link) in links.flatMap { splitInput(it) ?: listOf(it) }.withIndex()) {
         val saved = try { engine.save(link).single().first } catch (error: Exception) { println("$link: ${error.message}"); continue }
         withTimeoutOrNull(420_000) {
             while (true) {

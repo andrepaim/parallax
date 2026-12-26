@@ -48,7 +48,7 @@ enum class Step(val doing: String) {
     GROUP_MORE("Adding to the timeline"), POSITIONS_MORE("Checking the points of view"), DONE("")
 }
 
-/** [pagesAt] is when a limit lets the waiting pages be read. */
+/** [pagesAt] is when a limit lets the waiting pages be read. [coveredAt] is the last time every search succeeded, so a later one looks back that far. */
 data class Story(
     val id: String = "", val savedAt: Long = 0, val seed: Seed = Seed(), val topic: Topic? = null,
     val headline: String = "", val summary: Note? = null, val sources: List<Source> = emptyList(), val threads: List<Thread> = emptyList(),
@@ -56,7 +56,7 @@ data class Story(
     val sayings: List<Saying> = emptyList(), val talk: List<Talk> = emptyList(), val agreed: List<Note> = emptyList(),
     val open: List<Note> = emptyList(), val conflicts: List<Conflict> = emptyList(),
     val following: Boolean = true, val builtAt: Long = 0, val seenAt: Long = 0, val checkedAt: Long = 0, val newsAt: Long = 0,
-    val searchedWebAt: Long = 0, val pagesAt: Long = 0, val nextId: Int = 1, val needsText: Boolean = false, val problem: String = "", val notices: Set<String> = emptySet(),
+    val searchedWebAt: Long = 0, val pagesAt: Long = 0, val coveredAt: Long = 0, val nextId: Int = 1, val needsText: Boolean = false, val problem: String = "", val notices: Set<String> = emptySet(),
 ) {
     fun source(id: Int) = sources.firstOrNull { it.id == id }
     /** Pages whose text supports the story. Copies and pages about something else are listed but never used. */

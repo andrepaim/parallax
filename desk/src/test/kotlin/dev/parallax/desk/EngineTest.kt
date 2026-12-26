@@ -22,6 +22,7 @@ class EngineTest {
             val path = request.path.orEmpty()
             if (path.startsWith("/hn/items/7")) return MockResponse().setBody("""{"id":7,"title":"Quarry changes its licence","author":"tom","created_at":"2026-12-09T10:00:00Z","url":"",
                 "children":[{"id":8,"author":"ann","text":"I think this is <i>unfair</i> to us.","created_at":"2026-12-09T11:00:00Z","children":[]}]}""")
+            if (path.startsWith("/hn/items/404")) return MockResponse().setResponseCode(404)
             if (path.startsWith("/hn/search")) return MockResponse().setBody("""{"hits":[]}""")
             val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
             if (path == "/v1/inspect") return MockResponse().setBody("""{"price":{"type":"PER_CALL","amount":{"value":0,"currency":"USD"}}}""")
@@ -51,6 +52,7 @@ class EngineTest {
         val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
         return Engine(store, Readers(monid, server.url("/hn/"), okhttp3.OkHttpClient()) { time }, monid, ai, scope, { time })
     }
+    @get:Rule val limit: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(30)
     private suspend fun until(check: () -> Boolean) = withTimeout(10_000) { while (!check()) delay(20) }
 
     @Test fun `a story is built, scheduled and saved once`() = runBlocking {
@@ -148,6 +150,21 @@ class EngineTest {
         val error = assertThrows(LimitReached::class.java) { usage.take(Usage.SOCIAL) }
         assertEquals(time + 3_600_000, error.retryAt)
         time += 3_600_001; usage.take(Usage.SOCIAL)
+    }
+
+    @Test fun `a missing thread asks for its text`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this); val loop = engine.start()
+        val id = engine.save("https://news.ycombinator.com/item?id=404").single().first.id
+        until { store.get(id)!!.needsText }
+        assertNull(store.job(id)); loop.cancelAndJoin()
+    }
+
+    @Test fun `a story deleted before its work began runs again after an undo`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this); val loop = engine.start()
+        val id = engine.save("https://news.ycombinator.com/item?id=7").single().first.id
+        yield(); engine.delete(id); assertFalse(engine.busy(id)); engine.restore(id)
+        until { store.get(id)!!.builtAt > 0 }
+        loop.cancelAndJoin()
     }
 
     @Test fun `delete can be undone and an undone link can be saved again`() = runBlocking {

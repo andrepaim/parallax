@@ -62,7 +62,7 @@ class Readers(private val monid: Monid, private val hackerNews: HttpUrl = "https
     private fun readRedditUrl(url: String) = runCatching { parseLink(url) }.getOrNull()?.takeIf { it.site == Site.REDDIT }?.url
 
     private suspend fun openHackerNews(link: Link): Opened {
-        val item = hackerNewsItem(link.id)
+        val item = try { hackerNewsItem(link.id) } catch (_: NotFound) { throw NeedsText("Hacker News has nothing at this link. Paste the text you want to keep.") }
         val title = item.text("title").ifEmpty { plain(item.text("text")).take(160) }
         if (title.isBlank()) throw NeedsText("Hacker News has no readable text at this link. Paste the text you want to keep.")
         val story = item.text("story_id").takeIf { it.isNotEmpty() && it != link.id }
