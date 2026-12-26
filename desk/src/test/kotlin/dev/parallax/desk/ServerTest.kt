@@ -56,7 +56,9 @@ class ServerTest {
     @Test fun `errors say what to do`() {
         assertEquals("Paste the link to one X post. Profiles and lists can’t be saved.", body(send("POST", "/api/save", """{"text":"https://x.com/tobi"}""").second).text("error"))
         assertEquals(400, send("POST", "/api/save", "not json").first)
-        assertEquals(400, send("POST", "/api/settings", """{"searches":-1,"aiRequests":5}""").first)
+        for (bad in listOf("-1", "2.5", "4294967297", "\"\"", "null")) assertEquals(bad, 400, send("POST", "/api/settings", """{"searches":$bad,"aiRequests":5}""").first)
+        assertEquals(400, send("POST", "/api/settings", """{"searches":5}""").first)
+        assertEquals(Settings(), store.settings())
     }
     @Test fun `text pasted for a closed page becomes a source`() = runBlocking {
         send("POST", "/api/save", save)

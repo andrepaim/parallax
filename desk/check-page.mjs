@@ -12,7 +12,7 @@ async function open(options) {
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => problems.push(String(e)));
-  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|status of 400/.test(m.text())) problems.push(m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|status of 40[04]/.test(m.text())) problems.push(m.text()); });
   await page.goto(base); await page.waitForSelector('.row');
   return page;
 }
@@ -61,11 +61,21 @@ try {
   }
 
   const page = await open({});
+  await page.goto(base + '/#/story/talk'); await page.waitForSelector('.pos');
+  assert.match(await page.locator('main').innerText(), /No reporting on this was found yet\. These positions come from the discussion/);
+  await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');
+  await page.locator('.top .plain').click();
+  assert.match(await page.locator('#sheet mark').innerText(), /may not be offered as a competing hosted service/, 'the summary shows its support');
+  await page.getByRole('button', {name: 'Close'}).click();
+  await page.goto(base + '/#/story/closed'); await page.locator('textarea').fill('A long text that must not be lost.');
+  await page.getByRole('link', {name: 'Desk'}).click(); await page.waitForSelector('.row'); await page.locator('.row a', {hasText: 'reddit.com'}).click(); await page.waitForSelector('textarea');
+  assert.equal(await page.locator('textarea').inputValue(), 'A long text that must not be lost.', 'a draft survives redraws');
+  await page.goto(base + '/#/story/missing'); await page.waitForSelector('text=no longer on the desk'); await page.waitForSelector('.row');
   await page.evaluate(() => { const data = new DataTransfer(); data.setData('text', 'Porto Claro voted to close its centre to cars. The rule starts in May next year.'); document.body.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); });
   await page.waitForSelector('text=Saved 1 story.');
-  assert.equal(await page.locator('.row').count(), 3);
+  assert.equal(await page.locator('.row').count(), 4);
   await page.getByRole('button', {name: 'Undo'}).click();
-  await page.waitForFunction(() => document.querySelectorAll('.row').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('.row').length === 3);
   await page.locator('#field').fill('https://x.com/tomasreyk/status/2063381?s=20'); await page.keyboard.press('Enter');
   await page.waitForSelector('.spine'); assert.match(page.url(), /story\/quarry$/, 'a saved link opens its story');
   await page.goto(base); await page.locator('#field').fill('https://x.com/tomasreyk'); await page.keyboard.press('Enter');

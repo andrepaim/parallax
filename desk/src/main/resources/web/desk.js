@@ -24,7 +24,7 @@ async function api(path, body) {
     response = await fetch('/api/' + path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   } catch { throw new Error('Parallax isn’t running. Start it again on this PC.'); }
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'That did not work.');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'That did not work.'), {code: response.status});
   return data;
 }
 
@@ -62,6 +62,7 @@ const localTimes = text => (text ?? '').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(
 const memory = {get: k => { try { return localStorage.getItem('desk-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('desk-' + k, v); } catch {} }};
 let desk = null, story = null, visit = null, layout = memory.get('layout') === 'positions' ? 'positions' : 'timeline', followed = null, filter = '', draft = '', notice = '';
 const expanded = new Set();
+const unsent = new Map(); // Text pasted for a closed page, kept until it is used.
 const route = () => /^#\/story\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
 
 function say(text, action, run) {
@@ -82,7 +83,11 @@ const typing = () => main.contains(document.activeElement) && /^(INPUT|TEXTAREA)
 const load = attempt(async () => {
   const id = route();
   if (id) {
-    const next = await api('story/' + id);
+    const next = await api('story/' + id).catch(error => {
+      // Undone, or removed in another tab.
+      if (error.code === 404 && route() === id) location.hash = '#/';
+      throw error;
+    });
     if (route() !== id) return;
     if (visit?.id !== id) {
       // What is new stays yellow for this whole visit, even though the story is marked as seen at once.
@@ -92,7 +97,8 @@ const load = attempt(async () => {
     if (next.builtAt && !visit.since) visit.since = next.builtAt;
     story = next; document.title = next.headline + ' · Parallax';
     if (!typing()) drawStory();
-    if (next.fresh || !next.seenAt) await api(`story/${id}/seen`, {});
+    // An update that arrives in a background tab has not been seen yet.
+    if (!document.hidden && (next.fresh || !next.seenAt)) await api(`story/${id}/seen`, {});
   } else {
     visit = null; story = null; desk = await api('desk'); document.title = 'Parallax';
     if (!route()) drawDesk();
@@ -175,9 +181,10 @@ function drawDesk() {
 
 // Story
 
-function pasteBox(label, note, run) {
-  const area = h('textarea', {'aria-label': label, placeholder: 'Paste text here', key: 'paste'});
-  return h('div', null, note ? h('p', {class: 's'}, note) : '', area, h('button', {class: 'btn', onclick: attempt(async () => { const text = area.value; area.value = ''; try { await run(text); } catch (error) { area.value = text; throw error; } })}, 'Use this text'));
+function pasteBox(id, label, note, run) {
+  const area = h('textarea', {'aria-label': label, placeholder: 'Paste text here', key: 'paste', oninput: () => unsent.set(id, area.value)});
+  area.value = unsent.get(id) ?? '';
+  return h('div', null, note ? h('p', {class: 's'}, note) : '', area, h('button', {class: 'btn', onclick: attempt(async () => { const text = area.value; area.value = ''; try { await run(text); unsent.delete(id); } catch (error) { area.value = text; throw error; } })}, 'Use this text'));
 }
 const slot = id => story.positions.findIndex(p => p.id === id);
 const isNew = at => story.builtAt > 0 && visit.since > 0 && at > visit.since;
@@ -199,7 +206,7 @@ const when = e => e.date ? date(e.date) + (e.end ? ' to ' + date(e.end) : '') : 
 
 function event(e) {
   const all = followed === null ? e.sayings : [...e.sayings].sort((a, b) => (b.position === followed) - (a.position === followed));
-  const count = {}, first = all.filter(s => (count[s.position + !!s.site] = (count[s.position + !!s.site] ?? 0) + 1) <= 1);
+  const count = {}, first = all.filter(s => (count[`${s.position} ${!!s.site}`] = (count[`${s.position} ${!!s.site}`] ?? 0) + 1) <= 1);
   const shown = expanded.has(e.id) ? all : first, rest = all.length - first.length;
   const dim = followed !== null && !e.sayings.some(s => s.position === followed);
   return h('div', {class: `${isNew(e.at) ? 'isnew ' : ''}${e.planned ? 'next ' : ''}${dim ? 'dim' : ''}`},
@@ -250,7 +257,9 @@ function sources() {
 }
 function drawStory() {
   const s = story, busy = !!s.doing, both = s.positions.length > 0;
-  if (!both) layout = 'timeline'; else layout = memory.get('layout') === 'positions' ? 'positions' : 'timeline';
+  // A discussion can show opposing positions before any report is found. Then there is no timeline to choose.
+  const timed = s.events.length > 0;
+  if (!both) layout = 'timeline'; else layout = !timed ? 'positions' : memory.get('layout') === 'positions' ? 'positions' : 'timeline';
   draw(bar, h('a', {href: '#/', key: 'desk'}, h('b', null, 'Desk')), h('span', {class: 'mute'}, s.headline.length > 60 ? s.headline.slice(0, 58) + '…' : s.headline), h('span', {class: 'sp'}),
     h('span', {class: 'mute'}, busy ? s.doing + '…' : s.checkedAt ? 'Checked ' + ago(s.checkedAt) : ''),
     busy || s.needsText ? '' : h('button', {class: 's', key: 'check', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Check now'),
@@ -259,15 +268,16 @@ function drawStory() {
   const seed = s.seed, where = seed.site === 'Article' || seed.site === 'Pasted text' ? '' : ` on ${seed.site}`;
   const button = (value, label) => h('button', {key: 'layout' + value, 'aria-pressed': String(layout === value), onclick: () => { memory.set('layout', value); drawStory(); }}, label);
   draw(main,
-    h('div', {class: 'top'}, h('div', null, h('h3', null, s.headline), s.summary ? h('p', null, s.summary.text) : '',
+    h('div', {class: 'top'}, h('div', null, h('h3', null, s.headline), s.summary ? h('p', null, h('button', {class: 'plain', key: 'summary', title: 'Show the sentences behind this summary', onclick: () => openPassages(s.summary.text, s.summary.passages)}, s.summary.text)) : '',
       fresh ? h('p', {style: {marginTop: '12px'}}, h('span', {class: 'fresh'}, `${fresh} new ${since(visit.since)}`)) : '',
       s.problem && !s.needsText ? h('p', {class: 'error s'}, localTimes(s.problem), ' ', h('button', {class: 'link', key: 'again', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Try again')) : ''),
     seed.text ? h('div', {class: 'seed'}, h('small', {class: 'mute'}, `The ${seed.social ? 'post' : seed.site === 'Pasted text' ? 'text' : 'article'} you saved ${ago(s.savedAt)}`),
       h('p', {class: 'quote'}, seed.social ? quoted(seed.text) : seed.text), h('small', null, [seed.author, where].join('') || '', seed.published ? `, ${date(seed.published)}. ` : seed.author ? '. ' : '', web(seed.url) ? outside(seed.url, 'Open original') : '')) : ''),
-    s.needsText ? h('div', {style: {marginTop: '24px'}}, h('h3', null, s.problem), pasteBox('Text of the saved page', 'Parallax will find the rest of the story from that text.', async text => { await api(`story/${s.id}/text`, {text}); document.activeElement?.blur(); load(); })) : '',
-    s.events.length ? [
+    s.needsText ? h('div', {style: {marginTop: '24px'}}, h('h3', null, s.problem), pasteBox(s.id, 'Text of the saved page', 'Parallax will find the rest of the story from that text.', async text => { await api(`story/${s.id}/text`, {text}); document.activeElement?.blur(); load(); })) : '',
+    timed || both ? [
+      timed || busy || !s.builtAt ? '' : h('p', {class: 'mute', style: {marginTop: '24px'}}, 'No reporting on this was found yet. These positions come from the discussion.'),
       h('div', {style: {display: 'flex', flexWrap: 'wrap', gap: '12px 20px', alignItems: 'center', margin: '28px 0 16px'}},
-        both ? h('div', {class: 'seg', role: 'group', 'aria-label': 'Story layout'}, button('timeline', 'Timeline'), button('positions', 'Positions')) : h('h3', null, s.provisional ? 'Timeline from page dates' : 'Timeline'),
+        both && timed ? h('div', {class: 'seg', role: 'group', 'aria-label': 'Story layout'}, button('timeline', 'Timeline'), button('positions', 'Positions')) : h('h3', null, both ? 'Positions' : s.provisional ? 'Timeline from page dates' : 'Timeline'),
         h('small', {class: 'mute', style: {flex: '1 1 260px'}}, both ? (layout === 'positions' ? 'Starts from the question people disagree on, with each side’s own words.' : 'Newest first, like a feed. Pick a point of view to follow it.')
           : s.provisional ? 'Parallax is still comparing what these pages say.' : busy ? s.doing + '…' : `No opposing position found in ${plural(s.sources.filter(x => x.state === 'READ').length, 'source')}.`)),
       h('div', null, layout === 'positions' ? positions() : timeline()), layout === 'positions' || !both ? facts() : facts().slice(-1).filter(() => s.conflicts.length)]
@@ -299,7 +309,7 @@ function openSaying(s, position) {
         h('button', {class: 'link', onclick: attempt(async () => { await api(`story/${story.id}/move`, {saying: s.id, position: p.id}); sheet.close(); load(); })}, p.name))));
 }
 function openPaste(s) {
-  open(s.title || s.publisher, pasteBox('Text of this page', `If you can read ${s.publisher} yourself, paste the text and Parallax will use it as one more source.`, async text => { await api(`story/${story.id}/text`, {source: s.id, text}); sheet.close(); load(); }));
+  open(s.title || s.publisher, pasteBox(`${story.id}/${s.id}`, 'Text of this page', `If you can read ${s.publisher} yourself, paste the text and Parallax will use it as one more source.`, async text => { await api(`story/${story.id}/text`, {source: s.id, text}); sheet.close(); load(); }));
 }
 const openSettings = attempt(async () => {
   const {limits, used} = await api('settings');
@@ -309,7 +319,7 @@ const openSettings = attempt(async () => {
     h('label', null, 'Searches in 24 hours', searches), h('small', {class: 'mute'}, `${used.searches} used`),
     h('label', null, 'AI requests in 24 hours', ai), h('small', {class: 'mute'}, `${used.aiRequests} used, through Codex and your ChatGPT plan`),
     h('p', {class: 's mute', style: {marginTop: '16px'}}, `Reddit and X: ${used.social} of 180 calls used in 24 hours.`),
-    h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: +searches.value, aiRequests: +ai.value}); sheet.close(); say('Settings saved.'); })}, 'Save limits')));
+    h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value, aiRequests: ai.value}); sheet.close(); say('Settings saved.'); })}, 'Save limits')));
 });
 
 // Start
@@ -321,5 +331,6 @@ document.addEventListener('paste', e => {
 });
 addEventListener('hashchange', () => { if (sheet.open) sheet.close(); load(); });
 new EventSource('/api/events').onmessage = e => { if (!route() || !e.data || e.data === route()) soon(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet.open) load(); });
 setInterval(() => { if (!document.hidden && !sheet.open) load(); }, 60000);
 load();

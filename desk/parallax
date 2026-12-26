@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts the desk. Builds it first when the source has changed.
 set -euo pipefail
-cd "$(dirname "$(readlink -f "$0")")"
+here="$(dirname "$(readlink -f "$0")")"
 
 java_works() { [ -x "$1/bin/javac" ] && [ "$("$1/bin/javac" -version 2>&1 | sed -E 's/javac ([0-9]+).*/\1/')" -ge 17 ]; }
 if [ -z "${JAVA_HOME:-}" ] || ! java_works "$JAVA_HOME"; then
@@ -13,10 +13,10 @@ if [ -z "${JAVA_HOME:-}" ] || ! java_works "$JAVA_HOME"; then
 fi
 if [ -z "${JAVA_HOME:-}" ]; then echo "Parallax needs a JDK, version 17 or later. Install one or set JAVA_HOME." >&2; exit 1; fi
 
-app=build/install/parallax-desk
-if [ ! -e "$app/.built" ] || [ -n "$(find src build.gradle.kts ../android/app/src/main/java -newer "$app/.built" -print -quit)" ]; then
+app="$here/build/install/parallax-desk"
+if [ ! -e "$app/.built" ] || [ -n "$(find "$here/src" "$here/build.gradle.kts" "$here/../android/app/src/main/java" -newer "$app/.built" -print -quit)" ]; then
   echo "Building Parallax…"
-  ./gradlew --quiet --console=plain installDist
+  "$here/gradlew" -p "$here" --quiet --console=plain installDist
   touch "$app/.built"
 fi
 exec "$app/bin/parallax-desk" "$@"

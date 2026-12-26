@@ -2,6 +2,7 @@ package dev.parallax.desk
 
 import kotlinx.coroutines.*
 import java.net.BindException
+import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
@@ -26,12 +27,16 @@ fun main(args: Array<String>) {
     }
 }
 
+/** Held for as long as the desk runs. Without a reference the JVM would close the file and give the lock away. */
+private lateinit var running: FileChannel
+
 private fun serve(port: Int) {
     val address = "http://127.0.0.1:$port"
     Files.createDirectories(dataFolder)
     // Two processes would run every job twice.
-    val lock = FileChannel.open(dataFolder.resolve("desk.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE).tryLock()
-    if (lock == null) { println("Parallax is already running. Open $address"); exitProcess(0) }
+    val lockFile = dataFolder.resolve("desk.lock")
+    running = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+    if (running.tryLock() == null) { println("Parallax is already running. Open ${Files.readString(lockFile).ifBlank { "the address it printed when it started" }}"); exitProcess(0) }
     val store = Store(dataFolder.resolve("desk.db"))
     store.purge(System.currentTimeMillis() - 7 * DAY)
     val usage = Usage(store, store::settings)
@@ -43,6 +48,7 @@ private fun serve(port: Int) {
     }
     engine = Engine(store, Readers(monid), monid, Codex(usage), scope, changed = server::changed)
     engine.start(); server.start()
+    running.truncate(0).write(ByteBuffer.wrap(address.toByteArray()), 0)
     if (!monid.available) println("No Monid key in $keyFile, so Parallax can’t search for reporting.")
     println("Parallax is running at $address\nPress Ctrl+C to stop. Unfinished stories continue next time.")
     Runtime.getRuntime().addShutdownHook(thread(start = false) { server.close(); runBlocking { withTimeoutOrNull(3000) { scope.coroutineContext.job.cancelAndJoin() } }; store.close() })

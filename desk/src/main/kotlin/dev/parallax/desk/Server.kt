@@ -78,7 +78,7 @@ class Server(private val store: Store, private val engine: () -> Engine, private
         val path = exchange.requestURI.path
         if (path == "/api/save") return reply(exchange, 200, mapOf("saved" to engine().save(body.text("text")).map { (story, new) -> mapOf("id" to story.id, "new" to new) }))
         if (path == "/api/settings") {
-            fun limit(key: String) = body.number(key).takeIf { it in 0..2000 } ?: throw Refused(400, "Use a number from 0 to 2000.")
+            fun limit(key: String) = body.text(key).takeIf { Regex("""\d{1,4}""").matches(it) }?.toInt()?.takeIf { it <= 2000 } ?: throw Refused(400, "Use a whole number from 0 to 2000.")
             store.save(Settings(limit("searches"), limit("aiRequests")))
             return reply(exchange, 200, settings())
         }
