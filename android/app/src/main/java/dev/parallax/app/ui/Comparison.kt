@@ -63,6 +63,7 @@ internal fun Comparison(
     }
 
     if (!busy && state.connected && !restricted) TopicComparison(state, act)
+    EventEntry(state, act)
     if (story.unread) ActionRow("Unread changes", openUpdates, "Review in Updates")
     if (hasResults) {
         val warning = story.notes.firstOrNull()
