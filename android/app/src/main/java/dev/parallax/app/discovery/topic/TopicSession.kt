@@ -15,6 +15,8 @@ data class TopicDraft(
 data class Explore(
     val session: Long, val run: TopicRun? = null,
     val draft: TopicDraft? = null, val selection: Set<String> = emptySet(),
+    val grouping: Boolean = false, val groups: List<EventGroup>? = null,
+    val beforeSplit: List<EventGroup>? = null, val groupMessage: String? = null,
     val reference: String? = null, val also: List<String> = emptyList(),
 )
 
@@ -25,6 +27,7 @@ internal class TopicSession(
     private val generation: () -> Long,
     private val search: suspend (String, Long) -> WebAnswer,
     private val read: suspend (String) -> Article,
+    private val classify: suspend (String, Long) -> String = { _, _ -> error("Unavailable") },
 ) {
     private var revision = 0L
     private var job: Job? = null
@@ -70,6 +73,72 @@ internal class TopicSession(
                     warnings = last.warnings + "Could not complete topic search."))
             }
         }
+    }
+
+    fun group(id: Long) {
+        val plan = state.value.explore ?: return
+        val run = plan.run ?: return
+        if (!state.value.connected || plan.session != generation() || run.revision != id || revision != id ||
+            run.stage !in listOf(Stage.COMPLETE, Stage.PARTIAL) || plan.grouping || plan.groups != null) return
+        val inputs = EventInputs(run)
+        if (inputs.reports.size < 2) return
+        state.update { it.copy(explore = plan.copy(grouping = true, groupMessage = null)) }
+        job = scope.launch {
+            var problem = "ChatGPT could not group these reports."
+            val groups = try {
+                withTimeoutOrNull(90_000) {
+                    val reply = classify(inputs.payload(), plan.session)
+                    problem = "Could not validate the passages. All reports remain available."
+                    withContext(Dispatchers.Default) { inputs.parse(reply) }
+                }.also { if (it == null) problem = "Event grouping timed out." }
+            } catch (cancelled: CancellationException) {
+                if (isActive && revision == id) {
+                    if (generation() != plan.session) close() else cancelGroups()
+                }
+                throw cancelled
+            } catch (failure: dev.parallax.app.account.AiFailure) {
+                problem = when (failure.problem) {
+                    dev.parallax.app.account.AiProblem.AllowanceUsedUp -> "ChatGPT usage limit reached."
+                    dev.parallax.app.account.AiProblem.NoAccess, dev.parallax.app.account.AiProblem.NeedsReconnecting ->
+                        "Check ChatGPT connection and access."
+                    else -> "ChatGPT could not group these reports."
+                }
+                null
+            } catch (_: Exception) { null }
+            ensureActive()
+            if (revision != id) return@launch
+            if (generation() != plan.session) {
+                close()
+                return@launch
+            }
+            val message = when {
+                groups == null -> problem
+                groups.isEmpty() -> "No shared events identified. Check the reports individually."
+                else -> null
+            }
+            state.update { it.copy(explore = it.explore?.copy(grouping = false, groups = groups, groupMessage = message)) }
+        }
+    }
+
+    fun cancelGroups() {
+        val plan = state.value.explore ?: return
+        if (!plan.grouping) return
+        job?.cancel()
+        state.update { it.copy(explore = plan.copy(grouping = false, groupMessage = "Grouping cancelled.")) }
+    }
+
+    fun separate(match: EventMatch) {
+        val plan = state.value.explore ?: return
+        val groups = plan.groups ?: return
+        val next = groups.map { group -> EventGroup(group.matches - match) }.filter { it.matches.size >= 2 }
+        if (next == groups) return
+        state.update { it.copy(explore = plan.copy(groups = next, beforeSplit = groups)) }
+    }
+
+    fun undoSeparation() {
+        val plan = state.value.explore ?: return
+        val old = plan.beforeSplit ?: return
+        state.update { it.copy(explore = plan.copy(groups = old, beforeSplit = null)) }
     }
 
     fun choose(action: Action.ReadTopic): Article? {

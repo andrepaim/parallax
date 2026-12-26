@@ -125,6 +125,7 @@ private fun TopicResults(state: State, run: TopicRun, act: (Action) -> Unit, edi
     Secondary("Edit search", edit, Modifier.fillMaxWidth())
     if (run.hits.isEmpty()) return
     Body("${reports.size} dated reports. Missing dates, possible copies and restricted links are shown separately. Check the event and attribution before comparing.")
+    state.explore?.let { GroupedReports(it, state, act) }
     if (reports.size > 1) Body("Select up to eight other publishers, then open a reference. Review your choices under Compare.")
     for ((type, label) in sections) {
         val group = run.hits.filter { it.access == type }
@@ -175,5 +176,53 @@ internal fun TopicComparison(state: State, act: (Action) -> Unit) {
         "Parallax will read the selected links again. ChatGPT receives event details and excerpts from the saved reference and these reports. This may count toward your usage. Existing comparison results may change.\n\n" +
             plan.also.joinToString("\n"), "Compare selected", everyTime = true, dismiss = { confirm = false }) {
         act(Action.CompareTopic(run.revision))
+    }
+}
+
+@Composable
+private fun GroupedReports(plan: Explore, state: State, act: (Action) -> Unit) {
+    val run = plan.run ?: return
+    val reports = remember(run) { EventInputs(run).reports.associateBy { it.url } }
+    if (reports.size < 2) return
+    var confirm by remember(run.revision) { mutableStateOf(false) }
+    plan.groupMessage?.let { Body(it) }
+    if (plan.grouping) {
+        Body("Checking event passages…")
+        Link("Cancel grouping", { act(Action.CancelGroups) })
+        return
+    }
+    if (plan.groups == null) {
+        Secondary("Group by event", { confirm = true }, Modifier.fillMaxWidth())
+        if (confirm) RequestConfirmation(state, act, "Look for shared events?",
+            "One ChatGPT request sends titles, publication dates, publishers and up to 2,400 characters of public passages from each of ${reports.size} dated reports (up to 20 reports). It may count toward your usage. Check the suggested groups before comparing.",
+            "Group reports", everyTime = true, dismiss = { confirm = false }) { confirm = false; act(Action.GroupReports(run.revision)) }
+        return
+    }
+    if (plan.beforeSplit != null) Link("Undo separation", { act(Action.UndoSeparation) })
+    if (plan.groups.isEmpty()) {
+        if (plan.beforeSplit != null) Body("No suggested events remain. All reports are still listed below.")
+        return
+    }
+    Headline("Suggested events", size = 24)
+    Body("Check that the action, place and time match. Shared passages can come from one reporting source.")
+    plan.groups.forEachIndexed { index, group ->
+        var show by remember(group) { mutableStateOf(false) }
+        val anchor = reports[group.matches.first().url]?.article ?: return@forEachIndexed
+        val passageTitle = anchor.sentences.getOrNull(group.matches.first().sentence) ?: return@forEachIndexed
+        ActionRow(passageTitle.take(180), { show = !show }, "Event ${index + 1} · ${group.matches.size} reports · " +
+            if (show) "Hide passages" else "Check passages")
+        if (show) {
+            for (match in group.matches) {
+                val hit = reports[match.url] ?: continue
+                val passage = hit.article?.sentences?.getOrNull(match.sentence) ?: continue
+                Eyebrow("${hit.publisher} · Published ${hit.date}")
+                Snippet(passage)
+                Link("Separate this report", { act(Action.SeparateReport(match)) })
+                val others = group.matches.mapNotNull { reports[it.url] }
+                    .filter { it.publisher != hit.publisher }.distinctBy { it.publisher }.take(8).map { it.url }
+                Secondary(if (others.isEmpty()) "Open and save" else "Open reference · ${others.size} for Compare",
+                    { act(Action.ReadTopic(run.revision, match.url, others)) })
+            }
+        }
     }
 }

@@ -81,3 +81,7 @@
 ## Event evidence preview
 
 Open a saved comparison and its Event evidence page in airplane mode. Inspect a disputed claim and a detail found only in another report. Verify sentence numbers and publisher labels, including a matched local PDF. Check that a shared credit, excluded translation or copy never contributes extra support. Revisit after a new comparison and check each revision against its own source order.
+
+## Suggested events preview
+
+Check that declining grouping sends nothing. Cancel while grouping, then disconnect or start another topic. No suggested group may survive a different run. Try a report describing two actions. Expand their passages, separate a misplaced report, undo, open a reference and check the limited list of selected URLs. Returning must preserve all original results.
