@@ -85,3 +85,7 @@ Open a saved comparison and its Event evidence page in airplane mode. Inspect a 
 ## Suggested events preview
 
 Check that declining grouping sends nothing. Cancel while grouping, then disconnect or start another topic. No suggested group may survive a different run. Try a report describing two actions. Expand their passages, separate a misplaced report, undo, open a reference and check the limited list of selected URLs. Returning must preserve all original results.
+
+## Followed topics preview
+
+Save a topic, reopen offline, check its dates and links, pause and resume it. Review a refresh with a rolling date window. Decline and confirm nothing runs. Save an unchanged check, a changed article and a partial result. A missing article stays in the list. Delete the topic and verify separately saved stories remain.
