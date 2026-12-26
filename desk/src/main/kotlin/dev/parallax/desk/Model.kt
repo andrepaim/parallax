@@ -44,9 +44,10 @@ data class Conflict(val about: String = "", val first: String = "", val firstRef
 data class Said(val thread: String = "", val comment: String = "")
 /** One statement of an answer, with the stored sentences or comments behind it. */
 data class Point(val text: String = "", val refs: List<Ref> = emptyList(), val comments: List<Said> = emptyList())
-/** Something the reader asked. It waits for an answer while [askedAt] is later than [answeredAt]. [read] is the sources there were at the time. */
+/** Something the reader asked. It waits for an answer while [askedAt] is later than [answeredAt]. [read] is the sources that were
+ * sent, and [known] also counts those that did not fit. */
 data class Question(val id: Int = 0, val text: String = "", val askedAt: Long = 0, val answeredAt: Long = 0, val points: List<Point> = emptyList(),
-    val missing: String = "", val problem: String = "", val read: Set<Int> = emptySet()) {
+    val missing: String = "", val problem: String = "", val read: Set<Int> = emptySet(), val known: Set<Int> = emptySet()) {
     val waiting get() = askedAt > answeredAt && problem.isEmpty()
 }
 

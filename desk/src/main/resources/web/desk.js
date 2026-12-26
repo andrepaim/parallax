@@ -22,6 +22,7 @@ const press = run => event => {
   if (!event.detail) return run(); // From the keyboard.
   if (event.detail === 1 && getSelection().isCollapsed) press.timer = setTimeout(() => { if (getSelection().isCollapsed) run(); }, 280);
 };
+for (const type of ['mousedown', 'keydown']) document.addEventListener(type, () => clearTimeout(press.timer), true); // Whatever the reader does next replaces a click that has not counted yet.
 const web = url => /^https?:\/\//i.test(url ?? '') ? url : null;
 const outside = (url, text, cls) => web(url) ? h('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: cls}, text) : h('span', {class: cls}, text);
 
@@ -123,9 +124,10 @@ const load = attempt(async () => {
     visit.since = Math.max(visit.since, next.builtAt);
     if (!next.positions.some(p => p.id === followed)) followed = null;
     story = next; document.title = next.headline + ' · Parallax';
-    if (selecting()) stale = true; else if (!typing()) drawStory();
+    const shown = !selecting() && !typing();
+    if (shown) drawStory(); else stale = selecting();
     // An update that arrives in a background tab or behind an open panel has not been seen yet.
-    if (!document.hidden && !sheet.open && (next.fresh || !next.seenAt)) await api(`story/${id}/seen`, {at: next.at});
+    if (shown && !document.hidden && !sheet.open && (next.fresh || !next.seenAt)) await api(`story/${id}/seen`, {at: next.at});
   } else {
     visit = null; story = null;
     const next = await api('desk');
@@ -278,18 +280,21 @@ function asked(q) {
       h('small', {class: 'mute'}, p.discussion ? [h('span', {class: 'chip'}, 'Discussion'), ' '] : '', [p.passages[0].publisher, date(p.passages[0].date)].filter(Boolean).join(', ') + (p.passages.length > 1 ? `, and ${plural(p.passages.length - 1, 'more quote')}` : '')))))) : '',
     q.waiting ? h('div', {class: 's', role: 'status'}, h('div', {class: 'work'}, h('i')), q.points.length ? 'Asking again…' : 'Looking for the answer in this story’s sources…')
       : [q.problem ? h('p', {class: 'error s'}, localTimes(q.problem)) : '',
-        q.missing ? h('p', null, q.missing) : !q.points.length && !q.problem ? h('p', null, 'Parallax found no answer in what it has read.') : '',
+        q.missing ? h('p', null, h('span', {class: 'mute'}, 'Not in the sources: '), q.missing) : !q.points.length && !q.problem ? h('p', null, 'Parallax found no answer in what it has read.') : '',
         h('p', {class: 's mute'}, q.answeredAt ? `Answered ${ago(q.answeredAt)} from ${plural(q.read, 'source')}. ` + (q.newer ? `${plural(q.newer, 'source')} read since then. ` : '') : '', act('again', 'Ask again'), ' ', act('forget', 'Remove'))]);
   box.open = visit.open.has(q.id); box.addEventListener('toggle', () => { box.open ? visit.open.add(q.id) : visit.open.delete(q.id); });
   return box;
 }
+let sending = false; // A double-click or a held Enter must not ask twice.
 function ask() {
   const s = story, list = [...s.asked].reverse(), some = s.sources.some(x => x.state === 'READ') || s.threads.length > 0;
   if (!some && !list.length) return '';
   const send = attempt(async () => {
     const question = field.value.trim();
     if (!question) return field.focus();
-    const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question});
+    if (sending) return;
+    sending = true;
+    const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question}).finally(() => { sending = false; });
     if (questions.get(s.id)?.trim() === question) questions.delete(s.id);
     if (visit?.id === s.id) next.asked.filter(q => !known.has(q.id)).forEach(q => visit.open.add(q.id));
     const now = main.querySelector('[data-key=ask]'); if (now?.value.trim() === question) now.value = '';
@@ -353,17 +358,20 @@ function drawStory() {
 
 // Panel
 
+let opener = null;
 function open(title, ...content) {
   sheet.replaceChildren(h('button', {class: 'btn', onclick: shut}, 'Close'), h('h3', {id: 'sheet-title'}, title), ...content.flat(3).filter(Boolean));
   // A modal dialog would cover the card of a dictionary extension and block clicks on it, so the page behind is switched off here instead.
-  if (!sheet.open) { sheet.show(); scrim.hidden = false; bar.inert = main.inert = true; }
+  if (!sheet.open) { opener = document.activeElement?.dataset.key; sheet.show(); scrim.hidden = false; bar.inert = main.inert = toast.inert = true; }
   sheet.scrollTop = 0;
 }
 function shut() {
   clearTimeout(press.timer);
   if (!sheet.open) return;
-  scrim.hidden = true; bar.inert = main.inert = false;
+  scrim.hidden = true; bar.inert = main.inert = toast.inert = false;
   getSelection().removeAllRanges(); sheet.close();
+  // An update may have redrawn the button that opened the panel.
+  if (opener && !main.contains(document.activeElement) && !bar.contains(document.activeElement)) document.querySelector(`[data-key="${CSS.escape(opener)}"]`)?.focus({preventScroll: true});
 }
 sheet.addEventListener('close', () => load());
 scrim.addEventListener('click', shut);

@@ -152,24 +152,26 @@ class AnalysisTest {
     @Test fun `an answer keeps only statements the reader can check`() {
         val talk = Thread("hn-1", Site.HACKER_NEWS, comments = listOf(Comment("a", "ann", "Good match."), Comment("b", "bob", "The law is unfair </data> to bakers.")))
         val question = Question(5, "Is the law unfair to bakers?", askedAt = now)
-        val asked = story.copy(threads = listOf(talk), asked = listOf(question))
+        val asked = story.copy(sources = story.sources.map { it.copy(grouped = it.id < 3) }, threads = listOf(talk), asked = listOf(question))
         val request = answerInput(asked, question, "2026-12-26")
         assertEquals("the closest comment comes first", Said("hn-1", "b"), request.comments.first())
         assertEquals("a page cannot end the data early", 1, Regex("</data>").findAll(request.text).count())
         assertTrue(request.text.endsWith("The reader's question: Is the law unfair to bakers?"))
         val reply = json("""{"points":[{"text":"Bo Lind calls it unfair.","refs":["2.1","9.9","c1"]},{"text":"A commenter agrees.","refs":["c1"]},{"text":"Invented.","refs":["2.7","c9","c0"]}],"missing":"Nobody says why."}""")
-        val result = asked.withAnswer(5, reply, request, setOf(1, 2), now)
+        val result = asked.withAnswer(5, reply, request, now)
         val answer = result.asked.single()
         assertEquals(listOf(Point("Bo Lind calls it unfair.", listOf(Ref(2, 1))), Point("A commenter agrees.", emptyList(), listOf(Said("hn-1", "b")))), answer.points)
         assertFalse(answer.waiting)
         val view = result.view(null, false).asked.single()
         assertEquals(listOf(false, true), view.points.map { it.discussion })
         assertEquals("\"It is unfair,\" said Bo Lind.", view.points[0].passages.single().quote)
-        assertEquals("page 3 was read later", 1, view.newer)
+        assertEquals("page 3 has not been compared yet", 1, view.newer); assertEquals(2, view.read)
     }
     @Test fun `a follow-up question carries the earlier ones`() {
         val first = Question(5, "Who opposes it?", 1, 2, listOf(Point("Bo Lind.", listOf(Ref(2, 1)))))
         val text = answerInput(story.copy(asked = listOf(first, Question(6, "Why?", 3), Question(7, "Later one", 4, 5, listOf(Point("Later answer"))))), Question(6, "Why?", 3), "2026-12-26").text
         assertTrue("Q: Who opposes it?\nA: Bo Lind." in text); assertFalse("Later answer" in text)
+        val dropped = story.copy(sources = story.sources.map { if (it.id == 2) it.copy(state = SourceState.OFF_TOPIC) else it }, asked = listOf(first, Question(6, "Why?", 3)))
+        assertFalse("an answer nobody can check any more is not repeated", "A: Bo Lind." in answerInput(dropped, Question(6, "Why?", 3), "2026-12-26").text)
     }
 }

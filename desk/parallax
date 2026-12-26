@@ -14,7 +14,10 @@ case "${1:-}" in
       echo "Parallax no longer starts with Windows. If it is running now, it keeps running."; exit 0
     fi
     [ "${2:-on}" = on ] || { echo "Usage: parallax autostart [on|off]" >&2; exit 2; }
-    case "$WSL_DISTRO_NAME$here" in *[\'\"]*) echo "Move Parallax to a folder without quotation marks in its name first." >&2; exit 1;; esac
+    # PowerShell also ends a text at typographic quotes, so only plain characters are passed to it.
+    if ! [[ "$WSL_DISTRO_NAME$here" =~ ^[[:alnum:]\ ._/@+-]+$ ]]; then
+      echo "Move Parallax to a folder with only letters, digits, spaces and . _ - + @ in its path first." >&2; exit 1
+    fi
     powershell.exe -NoProfile -Command "\$ErrorActionPreference = 'Stop'
       \$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Parallax.lnk'))
       \$link.TargetPath = Join-Path ([Environment]::SystemDirectory) 'conhost.exe'

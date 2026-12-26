@@ -89,15 +89,16 @@ try {
   await page.keyboard.press('Enter'); await page.locator('#sheet mark').waitFor(); await page.locator('#scrim').click({position: {x: 5, y: 5}}); assert.equal(await page.locator('#sheet[open]').count(), 0);
 
   const box = page.getByRole('textbox', {name: 'Ask about this story'});
-  await box.fill('What did contributors ask for?'); await page.keyboard.press('Enter');
+  await box.fill('What did contributors ask for?'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); // The second is ignored.
   await page.waitForSelector('.asked .work'); await box.fill('And the weather'); // An answer arrives while the next question is typed.
   await page.waitForSelector('.asked li');
   assert.equal(await box.inputValue(), 'And the weather'); assert.equal(await box.evaluate(e => e === document.activeElement && e.selectionStart), 15);
+  assert.equal(await page.locator('.asked').count(), 1, 'one question, however often Enter is pressed');
   assert.equal(await page.locator('.asked li').count(), 2, 'a statement without a source is left out');
   assert.match(await page.locator('.asked li').first().innerText(), /reverse the decision[\s\S]*We, 212 contributors|To the board/); assert.match(await page.locator('.asked li').nth(1).innerText(), /Discussion/);
-  await page.locator('.asked li button').first().click(); await page.locator('#sheet mark').first().waitFor(); assert.equal(await page.locator('#sheet mark').count(), 2); await shot(page, 'answer-panel'); await page.keyboard.press('Escape');
+  await page.setViewportSize({width: 1280, height: 260}); await page.locator('.asked li button').first().click(); await page.locator('#sheet mark').first().waitFor(); assert.equal(await page.locator('#sheet mark').count(), 2); assert.ok(await page.locator('#sheet').evaluate(e => { e.scrollTop = 9999; return e.scrollTop > 0; }), 'a long panel scrolls'); await page.setViewportSize({width: 1280, height: 900}); await shot(page, 'answer-panel'); await page.keyboard.press('Escape');
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
-  await page.waitForSelector('text=The sources do not mention the weather.'); assert.equal(await box.inputValue(), '');
+  await page.waitForSelector('text=the weather on the day'); assert.equal(await box.inputValue(), '');
   await shot(page, 'answers');
   await page.setViewportSize({width: 380, height: 800}); assert.ok(await wide(page) <= 0, 'answers scroll sideways'); await shot(page, 'answers-narrow'); await page.setViewportSize({width: 1280, height: 900});
   await page.locator('.asked').first().getByRole('button', {name: 'Remove'}).click(); await page.waitForFunction(() => document.querySelectorAll('.asked').length === 1);

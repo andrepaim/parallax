@@ -37,7 +37,7 @@ object Demo {
         override suspend fun search(task: Task, input: String) = JsonObject()
         override suspend fun ask(task: Task, input: String): JsonObject {
             delay(400)
-            if (task.name == "answer") return JsonParser.parseString(if ("weather" in input.substringAfterLast("</data>")) """{"points":[],"missing":"The sources do not mention the weather."}"""
+            if (task.name == "answer") return JsonParser.parseString(if ("weather" in input.substringAfterLast("</data>")) """{"points":[],"missing":"the weather on the day"}"""
                 else """{"points":[{"text":"Contributors asked Quarry Labs to reverse the decision.","refs":["2.1","2.2"]},{"text":"Some commenters say sellers should pay.","refs":["c1"]},{"text":"Made up.","refs":["9.9"]}],"missing":""}""").asJsonObject
             if (task.name != "name") return JsonObject()
             return JsonParser.parseString("""{"name":"Porto Claro votes to close its centre to cars","language":"en","searchLanguage":"en","country":"PT","queries":["porto claro cars"],"names":["Porto Claro"],"discussion":""}""").asJsonObject

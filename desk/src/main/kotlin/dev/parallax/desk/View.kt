@@ -44,7 +44,7 @@ private fun passage(thread: Thread, comment: Comment) = Passage(null, thread.tit
 private fun Story.view(question: Question) = QuestionView(question.id, question.text, question.waiting, question.answeredAt, question.points.map { point ->
     PointView(point.text, point.refs.isEmpty(), point.refs.mapNotNull(::passage) + point.comments.mapNotNull { said ->
         threads.firstOrNull { it.id == said.thread }?.let { thread -> thread.comments.firstOrNull { it.id == said.comment }?.let { passage(thread, it) } } })
-}.filter { it.passages.isNotEmpty() }, question.missing, question.problem, question.read.size, if (question.answeredAt == 0L) 0 else usable.count { it.id !in question.read })
+}.filter { it.passages.isNotEmpty() }, question.missing, question.problem, question.read.size, if (question.answeredAt == 0L) 0 else usable.count { it.id !in question.known })
 
 /** One example stands for everyone in a thread who made the point; each person counts once. */
 private fun Story.view(talk: Talk): SayingView? {

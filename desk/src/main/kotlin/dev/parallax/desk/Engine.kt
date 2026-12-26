@@ -114,12 +114,17 @@ class Engine(private val store: Store, private val readers: Readers, private val
         }
         changed(id)
     }
-    suspend fun delete(id: String) { stopped(id) { store.delete(id, clock()) }; changed(id) }
+    suspend fun delete(id: String) {
+        stopped(id) { store.delete(id, clock()) }
+        for ((key, task) in answering) if (key.startsWith("$id/")) task.cancel()
+        changed(id)
+    }
     fun restore(id: String) { store.restore(id); store.get(id)?.let(::answerWaiting); nudge(id) }
 
     // Questions. They run beside the story's steps, so asking neither waits for an update nor holds one back.
 
-    private val answering = ConcurrentHashMap.newKeySet<String>()
+    private val answering = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private fun Story.roomToAsk() = apply { if (asked.count { it.waiting } >= 3) throw IOException("Three questions are still waiting for an answer. Ask this one after them.") }
 
     fun ask(id: String, input: String) {
         val text = input.trim().replace(Regex("""\s+"""), " ")
@@ -127,25 +132,30 @@ class Engine(private val store: Store, private val readers: Readers, private val
         if (text.length > 500) throw IOException("Keep the question under 500 characters.")
         store.change(id) { story ->
             if (story.usable.isEmpty() && story.threads.all { it.comments.isEmpty() }) throw IOException("Parallax hasn’t read anything on this story yet. Ask again in a moment.")
-            if (story.asked.count { it.waiting } >= 3) throw IOException("Three questions are still waiting for an answer. Ask this one after them.")
-            story.copy(asked = (story.asked + Question(story.nextId, text, clock())).takeLast(50), nextId = story.nextId + 1)
+            // The oldest answer makes room, never a question that is still waiting.
+            val dropped = if (story.roomToAsk().asked.size < 50) null else story.asked.first { !it.waiting }.id
+            story.copy(asked = story.asked.filter { it.id != dropped } + Question(story.nextId, text, clock()), nextId = story.nextId + 1)
         }?.let(::answerWaiting)
         changed(id)
     }
     /** The earlier answer stays until the new one arrives. */
     fun askAgain(id: String, question: Int) {
-        store.change(id) { story -> story.copy(asked = story.asked.map { if (it.id == question && !it.waiting) it.copy(askedAt = maxOf(clock(), it.answeredAt + 1), problem = "") else it }) }?.let(::answerWaiting)
+        store.change(id) { story -> if (story.asked.none { it.id == question && !it.waiting }) story else story.roomToAsk().copy(asked = story.asked.map { if (it.id == question) it.copy(askedAt = maxOf(clock(), it.answeredAt + 1), problem = "") else it }) }?.let(::answerWaiting)
         changed(id)
     }
-    fun forget(id: String, question: Int) { store.change(id) { story -> story.copy(asked = story.asked.filter { it.id != question }) }; changed(id) }
+    fun forget(id: String, question: Int) { store.change(id) { story -> story.copy(asked = story.asked.filter { it.id != question }) }; answering["$id/$question"]?.cancel(); changed(id) }
 
     /** Also run at the start, so a question asked just before a restart still gets its answer. */
     private fun answerWaiting(story: Story): Unit = story.asked.filter { it.waiting }.forEach { question ->
         val key = "${story.id}/${question.id}"
-        if (answering.add(key)) scope.launch { answer(story.id, question.id) }.invokeOnCompletion { failure ->
-            answering.remove(key)
-            // It may have been asked again just before this ended.
-            if (failure == null) store.get(story.id)?.let(::answerWaiting)
+        val task = scope.launch(start = CoroutineStart.LAZY) { answer(story.id, question.id) }
+        if (answering.putIfAbsent(key, task) != null) task.cancel() else {
+            task.invokeOnCompletion { failure ->
+                answering.remove(key, task)
+                // It may have been asked again, or its story restored, just before this ended.
+                if (failure == null || failure is CancellationException && scope.isActive) store.get(story.id)?.let(::answerWaiting)
+            }
+            task.start()
         }
     }
     private suspend fun answer(id: String, question: Int) {
@@ -154,7 +164,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
         val problem = try {
             val request = answerInput(story, asked, Instant.ofEpochMilli(clock()).atOffset(ZoneOffset.UTC).toLocalDate().toString())
             val reply = ai.ask(Tasks.answer, request.text)
-            store.change(id) { it.withAnswer(question, reply, request, story.usable.map(Source::id).toSet(), clock()) }
+            store.change(id) { it.withAnswer(question, reply, request, clock()) }
             null
         } catch (error: LimitReached) { "The limit for ${error.bucket} has been reached. Ask again at ${Instant.ofEpochMilli(error.retryAt)}."
         } catch (error: CancellationException) { throw error

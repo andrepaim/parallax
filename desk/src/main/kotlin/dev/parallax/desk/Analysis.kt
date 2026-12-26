@@ -93,7 +93,7 @@ object Tasks {
         - points: one to four short statements that together answer the question, the most direct first. Usually one or two. At most 45 words each, in plain neutral words.
           - Say only what the references support. When it is a claim or an opinion, say whose it is. When sources disagree, say so.
           - refs: one to three references that directly support the statement, the clearest first. Use comments only to show what commenters say, never to support a fact, and do not mix them with sentences in one statement.
-        - missing: what the data does not say, in one short sentence, if the question is not fully answered. Otherwise an empty string. If nothing in the data answers the question, return no points.
+        - missing: if the question is not fully answered, the information that the data does not contain, as a short phrase of at most 15 words that completes "Not in the sources:". Otherwise an empty string. Never put an answer here. If nothing in the data answers the question, return no points.
         Write in the language of the question.
     """.trimIndent(), Schema.json("points" to Schema.list(Schema.of("text" to Schema.text, "refs" to Schema.texts)), "missing" to Schema.text), urgent = true)
 
@@ -360,15 +360,19 @@ fun Story.withTalk(reply: JsonObject, asked: Story, now: Long): Story {
 // Questions from the reader
 
 /** [comments] is the comments in the request, in the order of their numbers. */
-class AnswerRequest(val text: String, val sent: Map<Int, Int>, val comments: List<Said>)
+class AnswerRequest(val text: String, val sent: Map<Int, Int>, val comments: List<Said>, val known: Set<Int>)
 
 /** Text that shares words with the question goes first, so that whatever does not fit is the least likely to matter. */
 fun answerInput(story: Story, question: Question, today: String): AnswerRequest {
-    val earlier = story.asked.takeWhile { it.id != question.id }.filter { it.points.isNotEmpty() }.takeLast(3)
+    // A page can turn out to be about something else when it is compared, so pages that have been compared are preferred.
+    val known = story.usable.filter { it.grouped }.ifEmpty { story.usable }
+    // An earlier statement whose source was dropped since then must not live on in a later answer.
+    val earlier = story.asked.takeWhile { it.id != question.id }.map { q -> q.copy(points = q.points.filter { p -> p.comments.isNotEmpty() || p.refs.any { story.quote(it) != null } }) }
+        .filter { it.points.isNotEmpty() }.takeLast(3)
     val words = (question.text + " " + earlier.lastOrNull()?.text.orEmpty()).words().map { it.lowercase() }.filter { it.length > 3 }.toSet()
     fun shared(text: String) = text.words().map { it.lowercase() }.toSet().count { it in words }
     val sent = mutableMapOf<Int, Int>()
-    val sources = sentencesInput(story.usable.sortedByDescending { source -> shared(source.title + " " + source.sentences.joinToString(" ")) }, sent, 400, 20_000, 120_000)
+    val sources = sentencesInput(known.sortedByDescending { source -> shared(source.title + " " + source.sentences.joinToString(" ")) }, sent, 400, 20_000, 120_000)
     val comments = story.threads.flatMap { thread -> thread.comments.map { thread to it } }.sortedWith(compareByDescending<Pair<Thread, Comment>> { shared(it.second.text) }.thenByDescending { it.second.likes }).take(60)
     return AnswerRequest(buildString {
         append("<data>\nStory: ${story.topic?.name.orEmpty().asData()}\nToday: $today\n${story.listedEvents()}${story.listedPositions()}")
@@ -376,11 +380,11 @@ fun answerInput(story: Story, question: Question, today: String): AnswerRequest 
         append(sources)
         if (comments.isNotEmpty()) append("\nCOMMENTS\n" + comments.withIndex().joinToString("") { (i, c) -> "c${i + 1} (${c.first.site.label}): ${c.second.text.take(420).asData()}\n" })
         append("</data>\n\nThe reader's question: ${question.text.asData()}")
-    }, sent, comments.map { Said(it.first.id, it.second.id) })
+    }, sent, comments.map { Said(it.first.id, it.second.id) }, known.map { it.id }.toSet())
 }
 
 /** A statement without a valid reference is dropped: the reader could not check it. */
-fun Story.withAnswer(id: Int, reply: JsonObject, request: AnswerRequest, read: Set<Int>, now: Long): Story {
+fun Story.withAnswer(id: Int, reply: JsonObject, request: AnswerRequest, now: Long): Story {
     val points = reply.objects("points").mapNotNull { item ->
         val raw = item.strings("refs")
         val refs = refs(raw, request.sent, 3)
@@ -390,5 +394,5 @@ fun Story.withAnswer(id: Int, reply: JsonObject, request: AnswerRequest, read: S
         val text = item.text("text").brief(420)
         if (text.isEmpty() || refs.isEmpty() && comments.isEmpty()) null else Point(text, refs, comments)
     }.take(4)
-    return copy(asked = asked.map { if (it.id == id) it.copy(answeredAt = maxOf(now, it.askedAt), points = points, missing = reply.text("missing").brief(260), problem = "", read = read) else it })
+    return copy(asked = asked.map { if (it.id == id) it.copy(answeredAt = maxOf(now, it.askedAt), points = points, missing = reply.text("missing").brief(160), problem = "", read = request.sent.keys, known = request.known) else it })
 }
