@@ -10,7 +10,7 @@ Agreed in the design review:
 
 - A story opens on Timeline, newest first, with the points of view beside it. Positions is the second view.
 - Comments from X, Reddit and Hacker News count as points of view. They are labelled as discussion and counted separately from sources.
-- Saving starts with pasted links. Pasted text is the fallback when a site refuses access. A browser extension comes later.
+- Saving starts with pasted links. Pasted text is the fallback when a site refuses access. The reader later decided against a browser extension.
 - The desk is a list, with changed stories first.
 
 Defaults that can still change: short summaries with quotes, changes shown only on the desk, and summaries in the language of the saved post.
@@ -171,7 +171,7 @@ Scheduled checks, yellow items, changed stories first, call limits.
 
 ### After that
 
-The browser extension, then a question box on the story. Collections, exports and publisher profiles stay out until the reader misses them.
+The question box on the story is built. The reader decided against the browser extension. Collections, exports and publisher profiles stay out until the reader misses them.
 
 ## Tests
 

@@ -3,6 +3,32 @@
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 
+case "${1:-}" in
+  autostart)
+    # Puts a shortcut in the Windows Startup folder. The hidden wsl.exe it starts also keeps WSL from shutting down.
+    if [ -z "${WSL_DISTRO_NAME:-}" ] || ! command -v powershell.exe >/dev/null; then
+      echo "This works only inside WSL. On Linux, add $here/parallax to your desktop's startup programs." >&2; exit 1
+    fi
+    if [ "${2:-on}" = off ]; then
+      powershell.exe -NoProfile -Command "Remove-Item -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Startup')) 'Parallax.lnk')"
+      echo "Parallax no longer starts with Windows. If it is running now, it keeps running."; exit 0
+    fi
+    [ "${2:-on}" = on ] || { echo "Usage: parallax autostart [on|off]" >&2; exit 2; }
+    case "$WSL_DISTRO_NAME$here" in *[\'\"]*) echo "Move Parallax to a folder without quotation marks in its name first." >&2; exit 1;; esac
+    powershell.exe -NoProfile -Command "\$ErrorActionPreference = 'Stop'
+      \$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Parallax.lnk'))
+      \$link.TargetPath = Join-Path ([Environment]::SystemDirectory) 'conhost.exe'
+      \$link.Arguments = '--headless wsl.exe -d \"$WSL_DISTRO_NAME\" --exec \"$here/parallax\" background'
+      \$link.Description = 'Parallax desk'
+      \$link.Save()"
+    echo "Parallax starts when you sign in to Windows. Undo this with: desk/parallax autostart off"; exit 0 ;;
+  background)
+    # Windows starts this without a terminal. A login shell finds the Codex CLI, and messages go to a file.
+    log="${XDG_DATA_HOME:-$HOME/.local/share}/parallax/desk.log"
+    mkdir -p "$(dirname "$log")"
+    exec bash -lc 'exec "$0" >"$1" 2>&1 </dev/null' "$here/parallax" "$log" ;;
+esac
+
 java_works() { [ -x "$1/bin/javac" ] && [ "$("$1/bin/javac" -version 2>&1 | sed -E 's/javac ([0-9]+).*/\1/')" -ge 17 ]; }
 if [ -z "${JAVA_HOME:-}" ] || ! java_works "$JAVA_HOME"; then
   unset JAVA_HOME
@@ -16,7 +42,8 @@ if [ -z "${JAVA_HOME:-}" ]; then echo "Parallax needs a JDK, version 17 or later
 app="$here/build/install/parallax-desk"
 if [ ! -e "$app/.built" ] || [ -n "$(find "$here/src" "$here/build.gradle.kts" "$here/../android/app/src/main/java" -newer "$app/.built" -print -quit)" ]; then
   echo "Building Parallax…"
-  "$here/gradlew" -p "$here" --quiet --console=plain installDist
-  touch "$app/.built"
+  if "$here/gradlew" -p "$here" --quiet --console=plain installDist; then touch "$app/.built"
+  elif [ -e "$app/.built" ]; then echo "The build failed, so this is the last version that worked." >&2
+  else exit 1; fi
 fi
 exec "$app/bin/parallax-desk" "$@"

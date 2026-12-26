@@ -21,12 +21,14 @@ interface Ai {
     suspend fun search(task: Task, input: String): JsonObject
 }
 
-data class Task(val name: String, val instructions: String, val schema: String, val quick: Boolean = false)
+data class Task(val name: String, val instructions: String, val schema: String, val quick: Boolean = false, val urgent: Boolean = false)
 
 /** The Codex CLI signed in with the reader's own ChatGPT plan, started in an empty folder for one answer. */
 class Codex(private val usage: Usage, private val command: String = "codex", private val model: String = "gpt-6.3-astra",
             private val quickModel: String = "gpt-6.2-sol", private val timeoutMs: Long = 240_000) : Ai {
     private val slots = Semaphore(4)
+    /** The reader is watching for these, so they do not queue behind stories that are being built. */
+    private val urgent = Semaphore(2)
 
     override suspend fun ask(task: Task, input: String) = run(task, input, web = false)
     override suspend fun search(task: Task, input: String) = run(task, input, web = true)
@@ -41,7 +43,7 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
         add("-")
     }
 
-    private suspend fun run(task: Task, input: String, web: Boolean): JsonObject = slots.withPermit {
+    private suspend fun run(task: Task, input: String, web: Boolean): JsonObject = (if (task.urgent) urgent else slots).withPermit {
         usage.take(Usage.AI)
         val folder = Files.createTempDirectory("parallax-ai")
         try {

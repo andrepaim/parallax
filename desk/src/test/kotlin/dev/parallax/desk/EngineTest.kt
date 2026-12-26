@@ -195,4 +195,35 @@ class EngineTest {
         val failed = Story("s", sources = listOf(Source(1, "https://b.com/2", state = SourceState.FAILED), Source(2, "https://b.com/2?x=1", publisher = "b.com")))
         assertEquals("a page that failed does not hide a readable one", SourceState.READ, failed.withPage(page(2, "b.com", "", *text).copy(url = "https://b.com/2")).source(2)!!.state)
     }
+
+    @Test fun `a question is answered, survives a restart, and keeps its answer when asking again fails`() = runBlocking {
+        val file = folder.root.toPath().resolve("ask.db")
+        var store = Store(file)
+        store.add(Story("s", time, sources = listOf(page(1, "a.com", "2026-12-10", "The law passed."))), null, time); store.dropJob("s")
+        val never = object : Ai { override suspend fun search(task: Task, input: String) = JsonObject(); override suspend fun ask(task: Task, input: String): JsonObject = awaitCancellation() }
+        val first = CoroutineScope(Job()); engine(store, never, first).ask("s", " What  happened? ")
+        assertEquals("What happened?", store.get("s")!!.asked.single().text)
+        first.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin(); store.close()
+
+        store = Store(file)
+        var fail = false
+        val ai = object : Ai { override suspend fun search(task: Task, input: String) = JsonObject()
+            override suspend fun ask(task: Task, input: String): JsonObject { if (fail) throw AiFailed("The AI took too long to answer."); return JsonParser.parseString("""{"points":[{"text":"It passed.","refs":["1.0"]}],"missing":""}""").asJsonObject } }
+        val engine = engine(store, ai, this); val loop = engine.start()
+        fun question() = store.get("s")!!.asked.single()
+        until { !question().waiting }
+        assertEquals("It passed.", question().points.single().text)
+        fail = true; engine.askAgain("s", question().id); until { !question().waiting }
+        assertEquals("The AI took too long to answer.", question().problem); assertEquals(1, question().points.size)
+        fail = false; engine.askAgain("s", question().id); until { !question().waiting }
+        assertEquals("", question().problem)
+        assertEquals("Write a question first.", runCatching { engine.ask("s", " ") }.exceptionOrNull()!!.message)
+        engine.forget("s", question().id); assertTrue(store.get("s")!!.asked.isEmpty())
+        loop.cancelAndJoin(); store.close()
+    }
+    @Test fun `a question needs something to read`() = runBlocking {
+        val store = Store(null); store.add(Story("s", time), null, time)
+        assertTrue(runCatching { engine(store, FakeAi(), this).ask("s", "What happened?") }.exceptionOrNull() is java.io.IOException)
+        assertTrue(store.get("s")!!.asked.isEmpty())
+    }
 }

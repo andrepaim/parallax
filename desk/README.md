@@ -10,6 +10,14 @@ desk/parallax
 
 Then open <http://127.0.0.1:4747>. Stories update while it is running, and overdue ones are checked at the next start. Press Ctrl+C to stop. Choose another port with `desk/parallax serve 4748`.
 
+Inside WSL, this starts the desk whenever you sign in to Windows, without a window:
+
+```bash
+desk/parallax autostart
+```
+
+`desk/parallax autostart off` undoes it. Messages go to `~/.local/share/parallax/desk.log`. It starts whatever version is in this folder at that moment.
+
 It needs:
 
 - a JDK, version 17 to 23
@@ -21,7 +29,7 @@ It needs:
 | To | What |
 | --- | --- |
 | Monid, free routes only | Search phrases, links to X and Reddit posts, and links of pages that need a remote browser |
-| Codex | Text, titles and dates of the pages, comments and pasted text it compares. Web search receives only the topic and its search phrases |
+| Codex | Text, titles and dates of the pages, comments and pasted text it compares, and the questions you ask. Web search receives only the topic and its search phrases |
 | Publishers and X | Requests for their public pages and posts |
 | Algolia, which runs Hacker News search | Search words and thread numbers |
 | Google Fonts | A request for the two typefaces |
@@ -31,6 +39,7 @@ By default, stories are stored in `~/.local/share/parallax/desk.db`, which only 
 ## How it stays honest
 
 - The AI chooses sentences by number. Every quote on the page is the stored sentence, and a number that does not exist is discarded.
+- An answer to your question keeps only the statements that point to a stored sentence or comment. If the sources do not say, the answer says so.
 - AI requests that contain page text run with their tools disabled. If a tool is used anyway, the answer is discarded.
 - A publisher's refusal is final. Parallax asks you to paste the text instead.
 - A Monid route is used only while it is listed at zero, and a reported charge stops all later calls.

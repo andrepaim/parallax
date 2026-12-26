@@ -41,6 +41,15 @@ data class Talk(val position: Int = 0, val thread: String = "", val comments: Li
 data class Note(val text: String = "", val refs: List<Ref> = emptyList())
 data class Conflict(val about: String = "", val first: String = "", val firstRef: Ref = Ref(), val second: String = "", val secondRef: Ref = Ref(), val note: String = "")
 
+data class Said(val thread: String = "", val comment: String = "")
+/** One statement of an answer, with the stored sentences or comments behind it. */
+data class Point(val text: String = "", val refs: List<Ref> = emptyList(), val comments: List<Said> = emptyList())
+/** Something the reader asked. It waits for an answer while [askedAt] is later than [answeredAt]. [read] is the sources there were at the time. */
+data class Question(val id: Int = 0, val text: String = "", val askedAt: Long = 0, val answeredAt: Long = 0, val points: List<Point> = emptyList(),
+    val missing: String = "", val problem: String = "", val read: Set<Int> = emptySet()) {
+    val waiting get() = askedAt > answeredAt && problem.isEmpty()
+}
+
 enum class Step(val doing: String) {
     OPEN("Opening the link"), NAME("Finding out what this is about"), SEARCH("Looking for reporting"), READ("Reading pages"),
     GROUP("Comparing what the sources say"), POSITIONS("Finding the points of view"), DISCUSS("Reading the discussion"),
@@ -57,6 +66,7 @@ data class Story(
     val open: List<Note> = emptyList(), val conflicts: List<Conflict> = emptyList(),
     val following: Boolean = true, val builtAt: Long = 0, val seenAt: Long = 0, val checkedAt: Long = 0, val newsAt: Long = 0,
     val searchedWebAt: Long = 0, val pagesAt: Long = 0, val coveredAt: Long = 0, val nextId: Int = 1, val needsText: Boolean = false, val problem: String = "", val notices: Set<String> = emptySet(),
+    val asked: List<Question> = emptyList(),
 ) {
     fun source(id: Int) = sources.firstOrNull { it.id == id }
     /** Pages whose text supports the story. Copies and pages about something else are listed but never used. */

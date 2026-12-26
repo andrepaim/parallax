@@ -86,7 +86,7 @@ kbd{font:600 14px "Schibsted Grotesk",sans-serif;background:var(--soft);border:1
 .vs{display:grid;grid-template-columns:1fr 1fr;gap:14px}.vs strong{font-size:27px;font-weight:800;display:block;line-height:1.1}
 /* source sheet */
 dialog{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(440px,100vw);max-width:none;border:0;background:var(--card);color:var(--ink);padding:26px;box-shadow:-20px 0 60px rgb(0 0 0/.3)}
-dialog::backdrop{background:rgb(0 0 0/.35)}
+dialog{position:fixed;inset:0 0 0 auto;z-index:6}.scrim{position:fixed;inset:0;z-index:5;background:rgb(0 0 0/.35)}
 dialog h3{font-size:22px;margin:16px 0 4px}
 dialog .quote{font-size:19px;line-height:1.5;margin:20px 0}
 mark{background:var(--m,var(--newbg));color:inherit;padding:1px 0}
@@ -121,3 +121,8 @@ dialog .btn+.btn{margin-left:10px}.plain{background:var(--soft);color:var(--ink)
 @media(max-width:620px){.vs{grid-template-columns:minmax(0,1fr)}.bar{padding:10px 16px}}
 .sum:hover{text-decoration:underline;text-underline-offset:3px}
 @media(min-width:621px){.cols.n2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+[data-words]{user-select:text;-webkit-user-select:text}
+.asks{margin-top:28px}.asks .add{margin-bottom:4px}
+.asked{margin-top:0;border-top:0;border-bottom:1px solid var(--line);padding:12px 0}.asked summary b{font-weight:600}
+.asked ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:16px;max-width:76ch}.asked li button{display:block;width:100%}.asked li button:hover .quote{text-decoration:underline;text-underline-offset:3px}
+.asked .link+.link{margin-left:10px}.asked .quote{display:block;border-left:4px solid var(--line);padding-left:12px;margin:6px 0 4px}.asked p,.asked>div{margin-top:12px;max-width:76ch}
