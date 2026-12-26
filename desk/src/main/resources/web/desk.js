@@ -164,6 +164,20 @@ const save = attempt(async text => {
   }));
 });
 
+// Removing asks nothing first, so Undo brings back every story removed while its message was still showing.
+let removed = [];
+const remove = attempt(async id => {
+  await api(`story/${id}/delete`, {});
+  removed = toast.hidden || !toast.querySelector('[data-removed]') ? [id] : [...removed, id];
+  const ids = removed, keys = [...main.querySelectorAll('.row [data-key^=remove]')].map(b => b.dataset.key), at = keys.indexOf('remove' + id);
+  say(ids.length === 1 ? 'Story removed.' : `${ids.length} stories removed.`, 'Undo', attempt(async () => { for (const one of ids) await api(`story/${one}/restore`, {}); await load(); }));
+  toast.firstChild.dataset.removed = '';
+  if (route() === id) { location.hash = '#/'; return; }
+  await load();
+  // The button that had the focus is gone, so the focus moves to the next story.
+  if (document.activeElement === document.body) (main.querySelector(`[data-key="${keys[at + 1] ?? keys[at - 1]}"]`) ?? $('field'))?.focus({preventScroll: true});
+});
+
 function strip(marks) {
   const time = m => Date.parse(m.date.length === 4 ? m.date + '-07-01' : m.date.length === 7 ? m.date + '-15' : m.date);
   const sorted = marks.map(m => ({...m, at: time(m)})).sort((a, b) => a.at - b.at).slice(-14);
@@ -188,7 +202,9 @@ function row(r) {
         : r.problem ? h('span', null, localTimes(r.problem))
         : h('span', {class: 'mute'}, plural(r.sources, 'source') + (r.split.length ? '. ' : ', no opposing position found. ') + (!r.following ? 'Not following.' : quiet(r) >= 1 ? `No change for ${plural(quiet(r), 'day')}.` : 'Up to date.'))];
   return h('div', {class: 'row'},
-    h('div', null, h('h4', null, h('a', {href: '#/story/' + r.id, key: 'row' + r.id}, r.headline)), h('small', {class: 'mute'}, `${r.origin}, saved ${ago(r.savedAt)}`)),
+    h('div', null, h('h4', null, h('a', {href: '#/story/' + r.id, key: 'row' + r.id}, r.headline)), h('small', {class: 'mute'}, `${r.origin}, saved ${ago(r.savedAt)} · `,
+      // The next story moves up under the pointer, so the second half of a double-click must not remove it too.
+      h('button', {class: 'link', key: 'remove' + r.id, 'aria-label': 'Remove ' + r.headline, onclick: e => { if (e.detail < 2) remove(r.id); }}, 'Remove'))),
     strip(r.marks), h('div', {class: 's'}, status));
 }
 function drawDesk() {
@@ -355,7 +371,7 @@ function drawStory() {
       : s.needsText || !s.builtAt ? '' : h('p', {class: 'empty'}, (read ? 'The pages found so far give no dates or events to show.' : 'No reporting on this was found yet.') + (s.following ? ' Parallax will keep looking.' : '')),
     sources(),
     h('div', {class: 's mute', style: {marginTop: '24px', display: 'flex', gap: '8px 20px', flexWrap: 'wrap'}}, !busy && s.nextCheck && s.following && s.builtAt ? h('span', null, `Next check ${until(s.nextCheck)}.`) : '',
-      h('button', {class: 'link', key: 'remove', onclick: attempt(async () => { await api(`story/${s.id}/delete`, {}); location.hash = '#/'; say('Story removed.', 'Undo', attempt(async () => { await api(`story/${s.id}/restore`, {}); load(); })); })}, 'Remove this story')));
+      h('button', {class: 'link', key: 'remove', onclick: () => remove(s.id)}, 'Remove this story')));
 }
 
 // Panel
