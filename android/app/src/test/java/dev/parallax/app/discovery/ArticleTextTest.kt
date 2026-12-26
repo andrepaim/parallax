@@ -27,6 +27,10 @@ class ArticleTextTest {
         assertEquals("", publication(report.replace("2025-01-03", "2025-02-30")))
         val timestamp = report.replace("2025-01-03", "2025-01-03T00:00:00Z")
         assertEquals("2025-01-03T00:00:00Z", publication("[$report,$timestamp]"))
+        val evening = timestamp.replace("00:00:00Z", "23:30:00-03:00")
+        val utc = timestamp.replace("03T00:00", "04T02:30")
+        assertEquals("2025-01-04T02:30:00Z", publication("[$report,$evening]"))
+        assertEquals("2025-01-04T02:30:00Z", publication("[$utc,$evening]"))
     }
 
     @Test fun governmentBylineIgnoresModificationTime() {

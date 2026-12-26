@@ -59,9 +59,10 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         var seenShare by rememberSaveable { mutableLongStateOf(state.shareId) }
         var previousUrl by remember { mutableStateOf(state.url) }
         LaunchedEffect(state.url, state.shareId) {
-            if ((seenShare != state.shareId || state.url.isNotEmpty() && previousUrl != state.url) && state.story == null) {
+            val newShare = state.shareId != 0L && seenShare != state.shareId
+            if ((newShare || state.url.isNotEmpty() && previousUrl != state.url) && state.story == null) {
                 section = Section.HOME
-                if (seenShare != state.shareId) {
+                if (newShare) {
                     settings = false
                     account = false
                 }

@@ -37,6 +37,20 @@ class TodayDeviceTest {
         ui.onNodeWithContentDescription("Article link").assertExists()
     }
 
+    @Test fun aNewShareOverridesRestoredTodayWhileProcessResetAloneDoesNot() {
+        val restore = androidx.compose.ui.test.junit4.StateRestorationTester(ui)
+        var incoming = State(shareId = 1L, settings = settings)
+        restore.setContent { Parallax(incoming) {} }
+        ui.onNodeWithText("Today").performScrollTo().performClick()
+        ui.onNodeWithText("Your topics").assertExists()
+        incoming = State(settings = settings)
+        restore.emulateSavedInstanceStateRestore()
+        ui.onNodeWithText("Your topics").assertExists()
+        incoming = State(settings = settings, shareId = 1760000000000L, url = "https://example.org/story")
+        restore.emulateSavedInstanceStateRestore()
+        ui.onNodeWithContentDescription("Article link").assertExists()
+    }
+
     @Test fun aSharedLinkWinsOnColdStart() {
         ui.setContent { Parallax(State(shareId = 1L, settings = settings, url = "https://example.org/")) {} }
         ui.onNodeWithContentDescription("Article link").assertExists()

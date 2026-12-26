@@ -28,6 +28,7 @@ internal fun structuredDate(document: Document, url: String, title: String): Str
     val page = identity(url) ?: return ""
     val dates = mutableSetOf<LocalDate>()
     val timestamps = mutableSetOf<OffsetDateTime>()
+    val localDays = mutableSetOf<LocalDate>()
     val blocks = document.select("script[type=application/ld+json]")
     if (blocks.size > 16) return ""
     for (script in blocks) {
@@ -48,15 +49,17 @@ internal fun structuredDate(document: Document, url: String, title: String): Str
             try {
                 if (date.length == 10) dates.add(LocalDate.parse(date))
                 else {
-                    val timestamp = OffsetDateTime.parse(date).withOffsetSameInstant(ZoneOffset.UTC)
-                    dates.add(timestamp.toLocalDate())
-                    timestamps.add(timestamp)
+                    val timestamp = OffsetDateTime.parse(date)
+                    localDays.add(timestamp.toLocalDate())
+                    timestamps.add(timestamp.withOffsetSameInstant(ZoneOffset.UTC))
                 }
             } catch (_: DateTimeException) {
                 continue
             }
         }
     }
-    if (dates.size != 1 || timestamps.size > 1) return ""
-    return timestamps.singleOrNull()?.toInstant()?.toString() ?: dates.single().toString()
+    if (dates.size > 1 || timestamps.size > 1) return ""
+    if (timestamps.isEmpty()) return dates.singleOrNull()?.toString().orEmpty()
+    if (dates.isNotEmpty() && dates.single() !in localDays) return ""
+    return timestamps.single().toInstant().toString()
 }
