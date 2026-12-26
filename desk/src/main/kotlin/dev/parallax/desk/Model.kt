@@ -27,8 +27,11 @@ data class Thread(val id: String = "", val site: Site = Site.HACKER_NEWS, val ur
 /** One stored sentence. Quotes are always looked up from here, never taken from an AI reply. */
 data class Ref(val source: Int = 0, val sentence: Int = 0)
 
+/** [dated] are the refs that only say when it happened. [passing] are the sources that are about something else and only mention it.
+ * [judged] is the refs that were checked for this, so a new one is noticed. */
 data class Event(val id: Int = 0, val date: String = "", val end: String? = null, val stated: Boolean = false, val planned: Boolean = false,
-    val title: String = "", val text: String = "", val refs: List<Ref> = emptyList(), val addedAt: Long = 0)
+    val title: String = "", val text: String = "", val refs: List<Ref> = emptyList(), val addedAt: Long = 0,
+    val dated: List<Ref> = emptyList(), val passing: Set<Int> = emptySet(), val judged: Set<Ref> = emptySet())
 data class Position(val id: Int = 0, val name: String = "", val summary: String = "", val addedAt: Long = 0)
 
 /** Something a person or an organisation said in a source, placed under a position. */
@@ -42,8 +45,9 @@ data class Note(val text: String = "", val refs: List<Ref> = emptyList())
 data class Conflict(val about: String = "", val first: String = "", val firstRef: Ref = Ref(), val second: String = "", val secondRef: Ref = Ref(), val note: String = "")
 
 data class Said(val thread: String = "", val comment: String = "")
-/** One statement of an answer, with the stored sentences or comments behind it. */
-data class Point(val text: String = "", val refs: List<Ref> = emptyList(), val comments: List<Said> = emptyList())
+/** One statement of an answer, with the stored sentences or comments behind it. [dated] and [passing] are as in [Event]. */
+data class Point(val text: String = "", val refs: List<Ref> = emptyList(), val comments: List<Said> = emptyList(),
+    val dated: List<Ref> = emptyList(), val passing: Set<Int> = emptySet())
 /** Something the reader asked. It waits for an answer while [askedAt] is later than [answeredAt]. [read] is the sources that were
  * sent, and [known] also counts those that did not fit. */
 data class Question(val id: Int = 0, val text: String = "", val askedAt: Long = 0, val answeredAt: Long = 0, val points: List<Point> = emptyList(),

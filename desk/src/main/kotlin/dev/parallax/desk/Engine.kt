@@ -40,6 +40,8 @@ class Engine(private val store: Store, private val readers: Readers, private val
 
     fun start() = scope.launch {
         store.stories().forEach(::answerWaiting)
+        // Quotes that were never judged, because the check failed or the story is older than the check.
+        launch { store.stories().filter { it.builtAt > 0 }.forEach { quotes(it.id) } }
         while (isActive) {
             val now = clock()
             for (job in store.jobs()) {
@@ -172,6 +174,14 @@ class Engine(private val store: Store, private val readers: Readers, private val
         } catch (_: Exception) { "Something went wrong. Ask again." }
         if (problem != null) store.change(id) { story -> story.copy(asked = story.asked.map { if (it.id == question) it.copy(problem = problem) else it }) }
         changed(id)
+        // The reader has the answer. Which of its quotes come from articles about something else can follow.
+        if (problem == null) try {
+            val answered = store.get(id) ?: return
+            val points = answered.asked.firstOrNull { it.id == question }?.points.orEmpty()
+            if (points.none { it.refs.isNotEmpty() }) return
+            val reply = ai.ask(Tasks.quotes, quotesInput(answered, points.map { Claim(it.text, it.refs) }))
+            show(id) { it.withQuotes(reply, question, points) }
+        } catch (error: CancellationException) { throw error } catch (_: Exception) { }
     }
 
     fun busy(id: String) = running.containsKey(id)
@@ -225,13 +235,13 @@ class Engine(private val store: Store, private val readers: Readers, private val
             // Slow pages must not hold back the comparison. Whatever is left is read with the later pages.
             Step.READ -> { withTimeoutOrNull(FIRST_PAGES_MS) { read(id) }; save(id, Step.GROUP) }
             Step.GROUP -> { group(id); save(id, Step.POSITIONS) }
-            Step.POSITIONS -> { positions(id); save(id, Step.DISCUSS) }
+            Step.POSITIONS -> { compare(id); save(id, Step.DISCUSS) }
             Step.DISCUSS -> { discuss(story); save(id, Step.COMMENTS) }
             Step.COMMENTS -> { comments(id); save(id, Step.EXTEND) }
             Step.EXTEND -> extend(story)
             Step.READ_MORE -> { show(id) { it.copy(pagesAt = 0) }; read(id); save(id, Step.GROUP_MORE) }
             Step.GROUP_MORE -> { group(id); save(id, Step.POSITIONS_MORE) }
-            Step.POSITIONS_MORE -> { positions(id); save(id, Step.DONE) }
+            Step.POSITIONS_MORE -> { compare(id); save(id, Step.DONE) }
             Step.DONE -> finish(id)
         }
     }
@@ -313,6 +323,16 @@ class Engine(private val store: Store, private val readers: Readers, private val
             val reply = ai.ask(Tasks.group.inLanguage(story.topic?.language ?: "en"), request.text)
             show(id) { it.withEvents(reply, request.sent, clock()) }
         }
+    }
+    private suspend fun compare(id: String) = coroutineScope { launch { quotes(id) }; positions(id) }
+    /** Decides which quote of each event comes first. The timeline is complete without it, so a failure waits for the next update. */
+    private suspend fun quotes(id: String) {
+        val story = store.get(id) ?: return
+        val events = story.toJudge().ifEmpty { return }
+        try {
+            val reply = ai.ask(Tasks.quotes, quotesInput(story, events.map { it.claim() }))
+            show(id) { it.withQuotes(reply, events) }
+        } catch (error: CancellationException) { throw error } catch (_: Exception) { }
     }
     private suspend fun positions(id: String) {
         while (true) {

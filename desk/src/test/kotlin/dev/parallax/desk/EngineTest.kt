@@ -222,6 +222,21 @@ class EngineTest {
         engine.forget("s", question().id); assertTrue(store.get("s")!!.asked.isEmpty())
         loop.cancelAndJoin(); store.close()
     }
+    @Test fun `quotes of an older story are judged at the start, and a failure harms nothing`() = runBlocking {
+        val store = Store(null)
+        val event = Event(4, "2026-12-09", title = "Law passes", refs = listOf(Ref(1, 0), Ref(1, 1)))
+        store.add(Story("s", time, builtAt = time, sources = listOf(page(1, "a.com", "", "A match.", "The law passed.")), events = listOf(event), nextId = 9), null, time); store.dropJob("s")
+        var broken = true; var asked = 0
+        val ai = object : Ai { override suspend fun search(task: Task, input: String) = JsonObject()
+            override suspend fun ask(task: Task, input: String): JsonObject { asked++; if (broken) throw IllegalStateException("odd"); return JsonParser.parseString("""{"items":[{"item":1,"states":[2],"dates":[1],"passing":[]}]}""").asJsonObject } }
+        var loop = engine(store, ai, this).start(); until { asked == 1 }; delay(100)
+        assertTrue("the engine keeps running", loop.isActive); assertEquals(event, store.get("s")!!.events.single()); loop.cancelAndJoin()
+        broken = false; loop = engine(store, ai, this).start()
+        until { store.get("s")!!.events.single().judged.isNotEmpty() }
+        assertEquals(listOf(Ref(1, 1), Ref(1, 0)), store.get("s")!!.events.single().refs); assertEquals(2, asked)
+        loop.cancelAndJoin()
+    }
+
     @Test fun `a question needs something to read`() = runBlocking {
         val store = Store(null); store.add(Story("s", time), null, time)
         assertTrue(runCatching { engine(store, FakeAi(), this).ask("s", "What happened?") }.exceptionOrNull() is java.io.IOException)
