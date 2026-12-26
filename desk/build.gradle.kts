@@ -35,7 +35,16 @@ dependencies {
 }
 
 application {
+    // Windows reaches a server inside WSL only through a plain IPv4 socket. Java opens an IPv6 one by default.
+    applicationDefaultJvmArgs = listOf("-Djava.net.preferIPv4Stack=true")
     mainClass.set("dev.parallax.desk.MainKt")
     applicationName = "parallax-desk"
 }
 tasks.test { useJUnit() }
+
+// Serves an invented story for check-page.mjs.
+tasks.register<JavaExec>("demo") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.parallax.desk.Demo")
+    args(providers.gradleProperty("port").getOrElse("4799"))
+}

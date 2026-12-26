@@ -104,7 +104,8 @@ class Engine(private val store: Store, private val readers: Readers, private val
         if (story.builtAt > 0 && !running.containsKey(id)) if (on) store.schedule(Job(id, Step.SEARCH, maxOf(clock(), nextCheck(story, story.checkedAt)))) else store.dropJob(id)
         nudge(id)
     }
-    fun seen(id: String) { store.change(id) { it.copy(seenAt = clock()) } }
+    /** [at] belongs to the version the reader has on screen. Anything added after it is still new. */
+    fun seen(id: String, at: Long) { store.change(id) { it.copy(seenAt = maxOf(it.seenAt, minOf(at, clock()))) } }
     fun move(id: String, saying: Int, position: Int) {
         store.change(id) { story ->
             if (story.positions.none { it.id == position }) story

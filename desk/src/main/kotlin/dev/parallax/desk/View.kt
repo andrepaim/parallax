@@ -16,7 +16,7 @@ data class ThreadView(val title: String, val url: String, val site: String, val 
 data class StoryView(val id: String, val headline: String, val summary: NoteView?, val seed: Map<String, Any?>, val savedAt: Long, val doing: String, val stage: String,
     val problem: String, val needsText: Boolean, val following: Boolean, val checkedAt: Long, val nextCheck: Long?, val seenAt: Long, val builtAt: Long,
     val provisional: Boolean, val events: List<EventView>, val question: String, val positions: List<PositionView>, val agreed: List<NoteView>, val open: List<NoteView>,
-    val conflicts: List<ConflictView>, val sources: List<SourceView>, val threads: List<ThreadView>, val fresh: Int, val waiting: Int)
+    val conflicts: List<ConflictView>, val sources: List<SourceView>, val threads: List<ThreadView>, val fresh: Int, val waiting: Int, val at: Long)
 data class Row(val id: String, val headline: String, val origin: String, val site: String, val savedAt: Long, val doing: String, val problem: String, val needsText: Boolean,
     val marks: List<Map<String, Any>>, val split: List<Int>, val fresh: Int, val seenAt: Long, val sources: Int, val events: Int, val newsAt: Long, val following: Boolean, val waiting: Int)
 
@@ -81,7 +81,8 @@ private fun Story.fresh() = events.count { isNew(it.addedAt) } + sayings.count {
 private fun Story.title() = headline.ifEmpty { topic?.name ?: seed.title.ifEmpty { seed.sentences.joinToString(" ").take(140) } }.ifEmpty { seed.url }
 private fun doing(job: Job?, busy: Boolean) = if (job == null || job.step == Step.DONE || !busy) "" else job.step.doing
 
-fun Story.view(job: Job?, busy: Boolean): StoryView {
+/** [at] is when the story was read. The page returns it to say how much the reader has seen. */
+fun Story.view(job: Job?, busy: Boolean, at: Long = 0): StoryView {
     val positions = positionViews()
     return StoryView(id, title(), summary?.let(::view), mapOf("site" to seed.site.label, "social" to seed.site.social, "url" to seed.url, "title" to seed.title, "author" to seed.author,
         "published" to seed.published, "text" to if (seed.site == Site.ARTICLE) seed.title else seed.sentences.joinToString(" ").take(700), "pasted" to seed.pasted),
@@ -90,7 +91,7 @@ fun Story.view(job: Job?, busy: Boolean): StoryView {
         conflicts.mapNotNull { c -> val a = passage(c.firstRef); val b = passage(c.secondRef); if (a == null || b == null) null else ConflictView(c.about, c.first, a, c.second, b, c.note) },
         sources.map { SourceView(it.id, it.title, it.url, it.publisher, it.published, it.state, it.reason, it.origin) },
         threads.filter { it.comments.isNotEmpty() }.map { ThreadView(it.title, it.url, it.site.label, it.comments.size, it.total) }, fresh(),
-        sources.count { it.state == SourceState.WAITING })
+        sources.count { it.state == SourceState.WAITING }, at)
 }
 
 fun Story.row(job: Job?, busy: Boolean): Row {
