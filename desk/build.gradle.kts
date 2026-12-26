@@ -35,6 +35,8 @@ dependencies {
 }
 
 application {
+    // Windows reaches a server inside WSL only through a plain IPv4 socket. Java opens an IPv6 one by default.
+    applicationDefaultJvmArgs = listOf("-Djava.net.preferIPv4Stack=true")
     mainClass.set("dev.parallax.desk.MainKt")
     applicationName = "parallax-desk"
 }
