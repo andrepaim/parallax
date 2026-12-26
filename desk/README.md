@@ -12,7 +12,7 @@ Then open <http://127.0.0.1:4747>. Stories update while it is running, and overd
 
 It needs:
 
-- a JDK, version 17 or later
+- a JDK, version 17 to 23
 - the [Codex CLI](https://github.com/openai/codex), signed in with `codex login`. It uses your ChatGPT plan
 - a Monid key as `MONID_API_KEY=…` in `~/.config/parallax/retrieval.env`, readable only by you
 
@@ -21,11 +21,12 @@ It needs:
 | To | What |
 | --- | --- |
 | Monid, free routes only | Search phrases, links to X and Reddit posts, and links of pages that need a remote browser |
-| Codex | Text of the pages and comments it compares. Web search receives only the topic |
-| Publishers, X and Hacker News | Requests for their public pages and threads |
+| Codex | Text, titles and dates of the pages, comments and pasted text it compares. Web search receives only the topic and its search phrases |
+| Publishers and X | Requests for their public pages and posts |
+| Algolia, which runs Hacker News search | Search words and thread numbers |
 | Google Fonts | A request for the two typefaces |
 
-Stories are stored in `~/.local/share/parallax/desk.db`, which only your account can read.
+By default, stories are stored in `~/.local/share/parallax/desk.db`, which only your account can read.
 
 ## How it stays honest
 

@@ -131,7 +131,7 @@ Keep the existing passage relationships **Agrees**, **Adds context**, **Differs*
 
 Check tense, attribution, units, dates and geographic scope before labeling a contradiction. “May launch” and “has launched” are separate claims. Keep direct quotes in their original language, label translations and link back to the original. Mark analytical implications as interpretation. A verified account badge, a popular post or a transcript alone cannot authenticate an event.
 
-These labels describe the evidence Parallax found. They are not verdicts on whether a claim is true, which keeps the position stated in the [README](../../README.md#what-a-comparison-tells-you). An original investigation by one newsroom is **Single source**. It must not share a label with an anonymous post.
+These labels describe the evidence Parallax found. They are not verdicts on whether a claim is true, which keeps the position stated in the [README](../../android/README.md#what-a-comparison-tells-you). An original investigation by one newsroom is **Single source**. It must not share a label with an anonymous post.
 
 ## 5. Fit with Android 1.2
 
@@ -162,7 +162,7 @@ Two sources are candidates for discovery. The ChatGPT web search already in Para
 
 | Need | Candidate | What to validate |
 | --- | --- | --- |
-| News, existing route | [ChatGPT web search](../../android/app/src/main/java/dev/parallax/app/account/SubscriptionProvider.kt), used today to find coverage of one article. | Whether it can cover a topic with several events. The [discovery study](../../README.md#coverage-and-limitations) measured single-article searches, with a median of 34.2 seconds. Check recency, repeatability and allowance use. |
+| News, existing route | [ChatGPT web search](../../android/app/src/main/java/dev/parallax/app/account/SubscriptionProvider.kt), used today to find coverage of one article. | Whether it can cover a topic with several events. The [discovery study](../../android/README.md#coverage-and-limitations) measured single-article searches, with a median of 34.2 seconds. Check recency, repeatability and allowance use. |
 | News, tested candidate | Monid provider `tinyfish`, endpoint `/free/search` with `domain_type=news`. | Check readable publisher links, date accuracy, duplicate origins and the value of a second page under an equal call budget. |
 | Public discussions and video | [Monid Free Social API](https://monid.ai/lp/free-social-api) lists Reddit, TikTok and YouTube search, comments and selected transcripts. | The trial used `sft` routes `/free/reddit/search` and `/free/youtube/search`. Check dates and repeated posts locally. Test permitted transcripts, pagination and locale coverage separately. Defer TikTok. |
 | X posts | [Monid's X search guide](https://monid.ai/blog/guides/twitter-advanced-search) documents `/free/x/search` with up to 20 results. The linked social landing page omits X, and other Monid pages describe X search as paid per call. | The live catalog listed the free route. Verify its contract, price, limits and results before including X in any pilot. Then check ordering and completeness. Keep paste-a-link support independent. |
@@ -248,7 +248,7 @@ Later scheduled checks can use Android WorkManager with unique work per topic an
 
 ### Step 1. Retrieval test outside the production app
 
-Use the [retrieval harness](../../tools/retrieval/README.md) to extend the [December discovery study](../../README.md#coverage-and-limitations). It answers one question. Can a topic search supply distinct events with enough readable reporting for Parallax to compare?
+Use the [retrieval harness](../../tools/retrieval/README.md) to extend the [December discovery study](../../android/README.md#coverage-and-limitations). It answers one question. Can a topic search supply distinct events with enough readable reporting for Parallax to compare?
 
 Use ten topics. A **focused** topic asks about one event. A **broad** topic should return several. The five Brazilian additions are suggestions. Replace them if needed, but fix the list before the first run.
 
