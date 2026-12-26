@@ -19,11 +19,11 @@ class TrendsTest {
     }
 
     @Test fun onlyEqualAdjacentCompleteWindowsShowIncreases() {
-        val latest = TopicCheck(4, 5, 5, 0, false, "2026-01-08", "2026-01-14")
-        val previous = TopicCheck(3, 3, 3, 0, false, "2026-01-01", "2026-01-07")
+        val latest = TopicCheck(1800000000000L, 5, 5, 0, false, "2026-01-08", "2026-01-14")
+        val previous = TopicCheck(1790000000000L, 3, 3, 0, false, "2026-01-01", "2026-01-07")
         val topic = FollowedTopic("t", "New routes", "en", "US", 7, 1, emptyList(), listOf(latest, previous))
         assertEquals(topic, activityChanges(listOf(topic)).single().topic)
-        for (bad in listOf(previous.copy(partial = true), previous.copy(end = latest.start), previous.copy(count = 1),
+        for (bad in listOf(previous.copy(time = 1), previous.copy(partial = true), previous.copy(end = latest.start), previous.copy(count = 1),
             previous.copy(count = 7), previous.copy(start = "2026-01-03"))) {
             assertTrue(activityChanges(listOf(topic.copy(checks = listOf(latest, bad)))).isEmpty())
         }

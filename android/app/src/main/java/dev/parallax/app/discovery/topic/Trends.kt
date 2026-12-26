@@ -55,6 +55,10 @@ internal fun activityChanges(topics: List<FollowedTopic>): List<ActivityChange> 
     if (topic.paused || topic.muted || topic.checks.size < 2) return@mapNotNull null
     val (recent, prior) = topic.checks
     if (listOf(recent, prior).any { topic.query(java.time.LocalDate.parse(it.end)).start.toString() != it.start }) return@mapNotNull null
+    if (listOf(recent, prior).any {
+            it.time < java.time.LocalDate.parse(it.end).plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant().toEpochMilli()
+        }) return@mapNotNull null
     if (recent.partial || prior.partial || prior.count < 3 || recent.count <= prior.count ||
         java.time.LocalDate.parse(prior.end).plusDays(1).toString() != recent.start) return@mapNotNull null
     ActivityChange(topic, recent, prior)
