@@ -93,6 +93,9 @@ class Server(private val store: Store, private val engine: () -> Engine, private
             "follow" -> engine().follow(id, body.get("on")?.asBoolean ?: true)
             "move" -> engine().move(id, body.number("saying"), body.number("position"))
             "text" -> runBlocking { engine().paste(id, body.number("source").takeIf { it > 0 }, body.text("text")) }
+            "ask" -> engine().ask(id, body.text("question"))
+            "again" -> engine().askAgain(id, body.number("question"))
+            "forget" -> engine().forget(id, body.number("question"))
             "delete" -> { runBlocking { engine().delete(id) }; return reply(exchange, 200, emptyMap<String, Any>()) }
             else -> throw Refused(404, "Nothing here.")
         }

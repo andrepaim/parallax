@@ -30,7 +30,9 @@ The story in these pictures is invented.
 - **Read the timeline.** Newest first, including what is planned, with a mark where the post you saved fits in.
 - **Follow one point of view.** Pick it beside the timeline to see when its supporters spoke.
 - **Compare positions.** Parallax groups up to three. The second view starts from the question people disagree on. It also shows what they agree on, what is still unanswered, and where sources give different facts.
+- **Ask about the story.** Answers come only from what Parallax has read, each with its quote. If the sources do not say, the answer tells you so.
 - **Check every quote.** Select it to see the sentences around it and open the original. If a source’s quote is under the wrong position, move it.
+- **Look up a word.** Text can be selected everywhere, so a dictionary extension works on quotes, summaries and answers.
 - **Come back to what changed.** Parallax checks each story again every six hours for three days, then daily, then weekly once it goes quiet. New items are yellow, and changed stories come first.
 
 In a test with ten real links, the first timeline appeared within 30 seconds each time. A complete story takes two to three minutes.
@@ -51,7 +53,7 @@ git clone https://github.com/andrepaim/parallax.git
 parallax/desk/parallax
 ```
 
-Open <http://127.0.0.1:4747> and paste a link anywhere on the page. The first start builds the app. Stories update while it runs, and overdue ones are checked at the next start.
+Open <http://127.0.0.1:4747> and paste a link anywhere on the page. The first start builds the app. Stories update while it runs, and overdue ones are checked at the next start. Inside WSL, `desk/parallax autostart` starts it whenever you sign in to Windows.
 
 It has been tested on Linux inside WSL 2, with the browser on Windows. The [desk guide](desk/README.md) covers other ports, checks and measurements.
 
@@ -71,7 +73,7 @@ Parallax has no hosted service. Stories stay in `~/.local/share/parallax/desk.db
 | To | What is sent |
 | --- | --- |
 | Monid | Search phrases, links to X and Reddit posts, and links of pages that need a remote browser |
-| OpenAI, through Codex | Text, titles and dates of the pages, comments and pasted text being compared. Web search receives only the topic and its search phrases |
+| OpenAI, through Codex | Text, titles and dates of the pages, comments and pasted text being compared, and the questions you ask. Web search receives only the topic and its search phrases |
 | Publishers and X | Requests for their public pages and posts |
 | Algolia, which runs Hacker News search | Search words and thread numbers |
 | Google Fonts | A request for the two typefaces |

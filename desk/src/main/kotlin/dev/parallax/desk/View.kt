@@ -11,12 +11,15 @@ data class EventView(val id: Int, val date: String, val end: String?, val stated
 data class PositionView(val id: Int, val name: String, val summary: String, val sources: Int, val comments: Int, val holders: String, val sayings: List<SayingView>)
 data class NoteView(val text: String, val passages: List<Passage>)
 data class ConflictView(val about: String, val first: String, val firstPassage: Passage, val second: String, val secondPassage: Passage, val note: String)
+data class PointView(val text: String, val discussion: Boolean, val passages: List<Passage>)
+/** [newer] counts the sources read since the answer was written. */
+data class QuestionView(val id: Int, val text: String, val waiting: Boolean, val answeredAt: Long, val points: List<PointView>, val missing: String, val problem: String, val read: Int, val newer: Int)
 data class SourceView(val id: Int, val title: String, val url: String, val publisher: String, val date: String, val state: SourceState, val reason: String, val origin: Origin)
 data class ThreadView(val title: String, val url: String, val site: String, val read: Int, val total: Int)
 data class StoryView(val id: String, val headline: String, val summary: NoteView?, val seed: Map<String, Any?>, val savedAt: Long, val doing: String, val stage: String,
     val problem: String, val needsText: Boolean, val following: Boolean, val checkedAt: Long, val nextCheck: Long?, val seenAt: Long, val builtAt: Long,
     val provisional: Boolean, val events: List<EventView>, val question: String, val positions: List<PositionView>, val agreed: List<NoteView>, val open: List<NoteView>,
-    val conflicts: List<ConflictView>, val sources: List<SourceView>, val threads: List<ThreadView>, val fresh: Int, val waiting: Int, val at: Long)
+    val conflicts: List<ConflictView>, val sources: List<SourceView>, val threads: List<ThreadView>, val fresh: Int, val waiting: Int, val asked: List<QuestionView>, val at: Long)
 data class Row(val id: String, val headline: String, val origin: String, val site: String, val savedAt: Long, val doing: String, val problem: String, val needsText: Boolean,
     val marks: List<Map<String, Any>>, val split: List<Int>, val fresh: Int, val seenAt: Long, val sources: Int, val events: Int, val newsAt: Long, val following: Boolean, val waiting: Int)
 
@@ -32,16 +35,22 @@ private fun Story.view(note: Note) = NoteView(note.text, note.refs.mapNotNull(::
 
 private fun Story.view(saying: Saying) = passage(saying.ref)?.let { SayingView(saying.id, saying.position, it, saying.speaker, 1, null, saying.addedAt) }
 
+private fun passage(thread: Thread, comment: Comment) = Passage(null, thread.title, when (thread.site) {
+    Site.HACKER_NEWS -> "https://news.ycombinator.com/item?id=${comment.id}"
+    Site.X -> "https://x.com/i/status/${comment.id}"
+    else -> thread.url
+}, thread.site.label, comment.posted, "", comment.text, "")
+
+private fun Story.view(question: Question) = QuestionView(question.id, question.text, question.waiting, question.answeredAt, question.points.filter(::supports).map { point ->
+    PointView(point.text, point.refs.isEmpty(), point.refs.mapNotNull(::passage) + point.comments.mapNotNull { said ->
+        threads.firstOrNull { it.id == said.thread }?.let { thread -> thread.comments.firstOrNull { it.id == said.comment }?.let { passage(thread, it) } } })
+}.filter { it.passages.isNotEmpty() }, question.missing, question.problem, question.read.size, if (question.answeredAt == 0L) 0 else usable.count { it.id !in question.known })
+
 /** One example stands for everyone in a thread who made the point; each person counts once. */
 private fun Story.view(talk: Talk): SayingView? {
     val thread = threads.firstOrNull { it.id == talk.thread } ?: return null
     val example = thread.comments.firstOrNull { it.id == talk.example } ?: return null
-    val url = when (thread.site) {
-        Site.HACKER_NEWS -> "https://news.ycombinator.com/item?id=${example.id}"
-        Site.X -> "https://x.com/i/status/${example.id}"
-        else -> thread.url
-    }
-    return SayingView(-1, talk.position, Passage(null, thread.title, url, thread.site.label, example.posted, "", example.text, ""),
+    return SayingView(-1, talk.position, passage(thread, example),
         "Commenter on ${thread.site.label}", people(listOf(talk)), thread.site.label, talk.addedAt)
 }
 private fun Story.people(list: List<Talk>): Int = list.flatMap { talk ->
@@ -91,7 +100,7 @@ fun Story.view(job: Job?, busy: Boolean, at: Long = 0): StoryView {
         conflicts.mapNotNull { c -> val a = passage(c.firstRef); val b = passage(c.secondRef); if (a == null || b == null) null else ConflictView(c.about, c.first, a, c.second, b, c.note) },
         sources.map { SourceView(it.id, it.title, it.url, it.publisher, it.published, it.state, it.reason, it.origin) },
         threads.filter { it.comments.isNotEmpty() }.map { ThreadView(it.title, it.url, it.site.label, it.comments.size, it.total) }, fresh(),
-        sources.count { it.state == SourceState.WAITING }, at)
+        sources.count { it.state == SourceState.WAITING }, asked.map(::view), at)
 }
 
 fun Story.row(job: Job?, busy: Boolean): Row {

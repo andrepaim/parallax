@@ -34,11 +34,10 @@ try {
     assert.equal(await page.locator('.spine > .isnew').count(), first ? 1 : 0);
     assert.match(await page.locator('.spine .pin').innerText(), /You saved a post here/);
 
-    await page.locator('.pv').nth(1).click();
-    assert.equal(await page.locator('.pv').nth(1).getAttribute('aria-pressed'), 'true');
+    await page.locator('.pv').nth(1).click(); await page.locator('.pv').nth(1).and(page.locator('[aria-pressed=true]')).waitFor();
     assert.equal(await page.locator('.spine > .dim').count(), 3, 'following a position dims the rest');
     assert.equal(await page.evaluate(() => document.activeElement.className.includes('pv')), true, 'focus stays on the position');
-    await page.locator('.pv').nth(1).click();
+    await page.locator('.pv').nth(1).click(); await page.locator('.pv').nth(1).and(page.locator('[aria-pressed=false]')).waitFor();
 
     await page.getByRole('button', {name: /A foundation adopts the fork/}).click();
     assert.match(await page.locator('#sheet mark').first().innerText(), /OpenQuarry joins the Commons Foundation/);
@@ -69,6 +68,44 @@ try {
   await page.locator('.top .sum').click();
   assert.match(await page.locator('#sheet mark').innerText(), /may not be offered as a competing hosted service/, 'the summary shows its support');
   await page.getByRole('button', {name: 'Close'}).click();
+  // A double-click selects a word for a dictionary and opens nothing. A single click still opens the panel.
+  const word = async (locator, text) => {
+    await page.evaluate(() => getSelection().removeAllRanges()); await page.waitForTimeout(900); await locator.scrollIntoViewIfNeeded();
+    const at = await locator.evaluate((el, text) => { const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n; n = walk.nextNode();) { const i = n.data.indexOf(text); if (i < 0) continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + text.length); const b = r.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; } }, text);
+    await page.mouse.dblclick(...at); await page.waitForTimeout(450);
+    assert.equal((await page.evaluate(() => getSelection().toString())).trim(), text);
+  };
+  for (const [selector, text] of [['.top .sum', 'database'], ['.ev b', 'Quarry'], ['.say .quote', 'commons'], ['.pv .st', 'development']]) {
+    await word(page.locator(selector, {hasText: text}).first(), text);
+    assert.equal(await page.locator('#sheet[open]').count(), 0, `${selector}: a double-click opens nothing`);
+  }
+  assert.equal(await page.locator('.pv[aria-pressed=true]').count(), 0);
+  await page.locator('.top .sum').click(); await page.locator('#sheet mark').waitFor();
+  await word(page.locator('#sheet mark'), 'competing');
+  assert.equal(await page.evaluate(() => { const card = document.body.appendChild(document.createElement('i')); card.style.cssText = 'position:fixed;z-index:9;right:20px;top:20px;width:9px;height:9px'; const top = document.elementFromPoint(innerWidth - 25, 25) === card; card.remove(); return top; }), true, 'a dictionary card can lie over the panel');
+  await page.keyboard.press('Escape'); assert.equal(await page.locator('#sheet[open]').count(), 1, 'the first Escape belongs to the word');
+  await page.keyboard.press('Escape'); assert.equal(await page.locator('#sheet[open]').count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'sum', 'focus returns to where it was');
+  await page.keyboard.press('Enter'); await page.locator('#sheet mark').waitFor(); await page.locator('#scrim').click({position: {x: 5, y: 5}}); assert.equal(await page.locator('#sheet[open]').count(), 0);
+
+  const box = page.getByRole('textbox', {name: 'Ask about this story'});
+  await box.fill('What did contributors ask for?'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); // The second is ignored.
+  await page.waitForSelector('.asked .work'); await box.fill('And the weather'); // An answer arrives while the next question is typed.
+  await page.waitForSelector('.asked li');
+  assert.equal(await box.inputValue(), 'And the weather'); assert.equal(await box.evaluate(e => e === document.activeElement && e.selectionStart), 15);
+  assert.equal(await page.locator('.asked').count(), 1, 'one question, however often Enter is pressed');
+  assert.equal(await page.locator('.asked li').count(), 2, 'a statement without a source is left out');
+  assert.match(await page.locator('.asked li').first().innerText(), /reverse the decision[\s\S]*We, 212 contributors|To the board/); assert.match(await page.locator('.asked li').nth(1).innerText(), /Discussion/);
+  await page.setViewportSize({width: 1280, height: 260}); await page.locator('.asked li button').first().click(); await page.locator('#sheet mark').first().waitFor(); assert.equal(await page.locator('#sheet mark').count(), 2); assert.ok(await page.locator('#sheet').evaluate(e => { e.scrollTop = 9999; return e.scrollTop > 0; }), 'a long panel scrolls'); await page.setViewportSize({width: 1280, height: 900}); await shot(page, 'answer-panel'); await page.keyboard.press('Escape');
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
+  await page.waitForSelector('text=the weather on the day'); assert.equal(await box.inputValue(), '');
+  await shot(page, 'answers');
+  await page.locator('.asked').first().getByRole('button', {name: 'Ask again'}).focus(); await page.keyboard.press('Enter'); await page.waitForSelector('.asked .work'); await page.waitForSelector('.asked .work', {state: 'detached'});
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY', 'asking again keeps the focus');
+  await page.setViewportSize({width: 380, height: 800}); assert.ok(await wide(page) <= 0, 'answers scroll sideways'); await shot(page, 'answers-narrow'); await page.setViewportSize({width: 1280, height: 900});
+  await page.locator('.asked').first().getByRole('button', {name: 'Remove'}).click(); await page.waitForFunction(() => document.querySelectorAll('.asked').length === 1);
+  await page.goto(base); await page.waitForSelector('.row'); await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.asked');
+  assert.equal(await page.locator('.asked[open]').count(), 0, 'earlier answers start closed');
   await page.goto(base + '/#/story/closed'); await page.locator('textarea').fill('A long text that must not be lost.');
   await page.getByRole('link', {name: 'Desk'}).click(); await page.waitForSelector('.row'); await page.locator('.row a', {hasText: 'reddit.com'}).click(); await page.waitForSelector('textarea');
   assert.equal(await page.locator('textarea').inputValue(), 'A long text that must not be lost.', 'a draft survives redraws');

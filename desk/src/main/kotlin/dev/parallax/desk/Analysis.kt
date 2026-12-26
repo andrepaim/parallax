@@ -86,6 +86,17 @@ object Tasks {
     """.trimIndent(), Schema.json("question" to Schema.text, "positions" to Schema.list(Schema.of("key" to Schema.number, "existing" to Schema.number,
         "name" to Schema.text, "summary" to Schema.text, "comments" to Schema.numbers, "example" to Schema.number, "event" to Schema.number))))
 
+    val answer = Task("answer", """
+        Answer a reader's question about a news story from the numbered sentences and comments below, and from nothing else. A reference such as "3.12" means sentence 12 of source 3, and "c4" means comment 4.
+        $DATA
+        The reader's question comes after the data. Earlier questions are there only to show what it refers to.
+        - points: one to four short statements that together answer the question, the most direct first. Usually one or two. At most 45 words each, in plain neutral words.
+          - Say only what the references support. When it is a claim or an opinion, say whose it is. When sources disagree, say so.
+          - refs: one to three references that directly support the statement, the clearest first. Use comments only to show what commenters say, never to support a fact, and do not mix them with sentences in one statement.
+        - missing: if the question is not fully answered, the information that the data does not contain, as a short phrase of at most 15 words that completes "Not in the sources:". Otherwise an empty string. Never put an answer here. If nothing in the data answers the question, return no points.
+        Write in the language of the question.
+    """.trimIndent(), Schema.json("points" to Schema.list(Schema.of("text" to Schema.text, "refs" to Schema.texts)), "missing" to Schema.text), urgent = true)
+
     val extend = Task("extend", """
         Search the web for pages about the news story named below. Find up to four official records, such as a law, court decision, regulator notice, company statement or original announcement, and up to four independent news reports that add earlier background or another side.
         Return only pages you found in the search, with their exact addresses. official is true only for the original record or statement on the site of the body that issued it. Reply only with the JSON described by the schema.
@@ -136,11 +147,11 @@ private fun Story.request(sources: List<Source>, lists: String): AiRequest {
     val text = sentencesInput(sources, sent)
     return AiRequest("<data>\nStory: ${topic?.name.orEmpty().asData()}\n$lists$text</data>", sent)
 }
-private fun sentencesInput(sources: List<Source>, sent: MutableMap<Int, Int>): String = buildString {
+private fun sentencesInput(sources: List<Source>, sent: MutableMap<Int, Int>, sentences: Int = 55, perSource: Int = PER_SOURCE, all: Int = ALL_SOURCES): String = buildString {
     var used = 0
     for (source in sources) {
-        val part = source.sentences.take(55).takeWhileBudget(PER_SOURCE)
-        if (used + part.sumOf { it.length } > ALL_SOURCES) continue
+        val part = source.sentences.take(sentences).takeWhileBudget(perSource)
+        if (used + part.sumOf { it.length } > all) continue
         used += part.sumOf { it.length }
         sent[source.id] = part.size
         append("\nSOURCE ${source.id}: ${source.publisher}${if (source.origin == Origin.OFFICIAL) " (official record)" else ""}, published ${source.published.take(10).ifEmpty { "on an unknown date" }}. ${source.title.asData()}\n")
@@ -344,4 +355,48 @@ fun Story.withTalk(reply: JsonObject, asked: Story, now: Long): Story {
     val done = numbered.values.groupBy({ it.thread.id }, { it.comment.id })
     return base.copy(talk = talk, question = question.ifEmpty { reply.text("question").brief(160) },
         threads = base.threads.map { thread -> thread.copy(sorted = thread.sorted + done[thread.id].orEmpty()) })
+}
+
+// Questions from the reader
+
+/** [comments] is the comments in the request, in the order of their numbers. */
+class AnswerRequest(val text: String, val sent: Map<Int, Int>, val comments: List<Said>, val known: Set<Int>)
+
+/** Text that shares words with the question goes first, so that whatever does not fit is the least likely to matter. */
+fun answerInput(story: Story, question: Question, today: String): AnswerRequest {
+    // A page can turn out to be about something else when it is compared, so pages that have been compared are preferred.
+    val known = story.usable.filter { it.grouped }.ifEmpty { story.usable }
+    // An earlier statement whose source was dropped since then must not live on in a later answer.
+    val earlier = story.asked.takeWhile { it.id != question.id }.map { q -> q.copy(points = q.points.filter(story::supports)) }
+        .filter { it.points.isNotEmpty() || it.waiting || it.missing.isNotEmpty() }.takeLast(3)
+    val words = (question.text + " " + earlier.lastOrNull()?.text.orEmpty()).words().map { it.lowercase() }.filter { it.length > 3 }.toSet()
+    fun shared(text: String) = text.words().map { it.lowercase() }.toSet().count { it in words }
+    val sent = mutableMapOf<Int, Int>()
+    val sources = sentencesInput(known.sortedByDescending { source -> shared(source.title + " " + source.sentences.joinToString(" ")) }, sent, 400, 20_000, 120_000)
+    val comments = story.threads.flatMap { thread -> thread.comments.map { thread to it } }.sortedWith(compareByDescending<Pair<Thread, Comment>> { shared(it.second.text) }.thenByDescending { it.second.likes }).take(60)
+    return AnswerRequest(buildString {
+        append("<data>\nStory: ${story.topic?.name.orEmpty().asData()}\nToday: $today\n${story.listedEvents()}${story.listedPositions()}")
+        if (earlier.isNotEmpty()) append("Earlier questions:\n" + earlier.joinToString("") { "Q: ${it.text.asData()}\nA: ${it.points.joinToString(" ") { point -> point.text }.ifEmpty { if (it.waiting) "(not answered yet)" else "(the sources do not say)" }.asData()}\n" })
+        append(sources)
+        if (comments.isNotEmpty()) append("\nCOMMENTS\n" + comments.withIndex().joinToString("") { (i, c) -> "c${i + 1} (${c.first.site.label}): ${c.second.text.take(420).asData()}\n" })
+        append("</data>\n\nThe reader's question: ${question.text.asData()}")
+    }, sent, comments.map { Said(it.first.id, it.second.id) }, known.map { it.id }.toSet())
+}
+
+/** A statement without a valid reference is dropped: the reader could not check it. */
+fun Story.withAnswer(id: Int, reply: JsonObject, request: AnswerRequest, now: Long): Story {
+    val points = reply.objects("points").mapNotNull { item ->
+        val raw = item.strings("refs")
+        // A page can be dropped while the answer is being written. A statement that rested on it goes too, even if another page supports a part.
+        val lost = raw.mapNotNull { Regex("""\[?(\d+)\.(\d+)]?""").matchEntire(it.trim())?.destructured?.let { (source, sentence) -> Ref(source.toIntOrNull() ?: 0, sentence.toIntOrNull() ?: 0) } }
+            .any { it.sentence < (request.sent[it.source] ?: 0) && quote(it) == null }
+        if (lost) return@mapNotNull null
+        val refs = refs(raw, request.sent, 3)
+        // What commenters say stands apart from what sources report.
+        val comments = if (refs.isNotEmpty()) emptyList() else raw.mapNotNull { Regex("""\[?c(\d{1,3})]?""").matchEntire(it.trim())?.groupValues?.get(1)?.toInt() }
+            .distinct().mapNotNull { request.comments.getOrNull(it - 1) }.take(3)
+        val text = item.text("text").brief(420)
+        if (text.isEmpty() || refs.isEmpty() && comments.isEmpty()) null else Point(text, refs, comments)
+    }.take(4)
+    return copy(asked = asked.map { if (it.id == id) it.copy(answeredAt = maxOf(now, it.askedAt), points = points, missing = reply.text("missing").split(Regex("""(?<=\p{Ll}{2})[.!?;]\s""")).first().brief(160), problem = "", read = request.sent.keys, known = request.known) else it })
 }
