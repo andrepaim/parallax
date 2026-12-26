@@ -66,6 +66,11 @@ const unsent = new Map(); // Text pasted for a closed page, kept until it is use
 const route = () => /^#\/story\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
 
 function say(text, action, run) {
+  if (sheet.open) {
+    // The open panel covers the page, so its messages belong inside it.
+    const note = sheet.querySelector('[role=alert]') ?? sheet.appendChild(h('p', {class: 'error s', role: 'alert', style: {marginTop: '16px'}}));
+    note.textContent = text; note.scrollIntoView({block: 'nearest'}); return;
+  }
   toast.hidden = false;
   toast.replaceChildren(h('span', null, text), action ? h('button', {class: 'link', onclick: () => { toast.hidden = true; run(); }}, action) : '');
   clearTimeout(say.timer); say.timer = setTimeout(() => { toast.hidden = true; }, action ? 9000 : 5000);
@@ -80,28 +85,34 @@ function draw(target, ...children) {
 }
 const typing = () => main.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value !== '';
 
+let latest = 0;
 const load = attempt(async () => {
-  const id = route();
+  // Several things ask for a reload. Only the newest request may change the page.
+  const id = route(), mine = ++latest;
   if (id) {
     const next = await api('story/' + id).catch(error => {
       // Undone, or removed in another tab.
       if (error.code === 404 && route() === id) location.hash = '#/';
       throw error;
     });
-    if (route() !== id) return;
+    if (route() !== id || mine !== latest) return;
     if (visit?.id !== id) {
       // What is new stays yellow for this whole visit, even though the story is marked as seen at once.
       visit = {id, since: Math.max(next.seenAt, next.builtAt)}; followed = null; expanded.clear();
       main.focus({preventScroll: true}); scrollTo(0, 0);
     }
-    if (next.builtAt && !visit.since) visit.since = next.builtAt;
+    // What the first build found is not an update, even if the reader looked in while it was running.
+    visit.since = Math.max(visit.since, next.builtAt);
+    if (!next.positions.some(p => p.id === followed)) followed = null;
     story = next; document.title = next.headline + ' · Parallax';
     if (!typing()) drawStory();
-    // An update that arrives in a background tab has not been seen yet.
-    if (!document.hidden && (next.fresh || !next.seenAt)) await api(`story/${id}/seen`, {at: next.at});
+    // An update that arrives in a background tab or behind an open panel has not been seen yet.
+    if (!document.hidden && !sheet.open && (next.fresh || !next.seenAt)) await api(`story/${id}/seen`, {at: next.at});
   } else {
-    visit = null; story = null; desk = await api('desk'); document.title = 'Parallax';
-    if (!route()) drawDesk();
+    visit = null; story = null;
+    const next = await api('desk');
+    if (route() || mine !== latest) return;
+    desk = next; document.title = 'Parallax'; drawDesk();
   }
 });
 let pending = 0;
@@ -228,7 +239,7 @@ function timeline() {
     h('small', {class: 'mute', role: 'status'}, followed === null ? 'Select one to follow it through time.' : 'Select it again to show everyone.')), spine);
 }
 function positions() {
-  return [h('p', {class: 'ask'}, story.question), h('div', {class: 'cols', style: {gridTemplateColumns: innerWidth > 620 ? `repeat(${story.positions.length},minmax(0,1fr))` : ''}}, story.positions.map((p, k) =>
+  return [h('p', {class: 'ask'}, story.question), h('div', {class: 'cols n' + story.positions.length}, story.positions.map((p, k) =>
     h('div', {class: `pos p${k}`}, h('header', null, h('b', null, p.name), h('small', null, plural(p.sources, 'source') + (p.comments ? `, plus ${plural(p.comments, 'comment')}` : ''))),
       h('div', null, h('p', null, p.summary), p.holders ? h('small', {class: 'mute'}, p.holders) : '', p.sayings.map(saying)))))];
 }
@@ -296,6 +307,7 @@ function open(title, ...content) {
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
 }
+sheet.addEventListener('close', () => load());
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 const passage = p => h('div', null, h('p', {class: 's mute', style: {marginTop: '18px'}}, [p.publisher, date(p.date)].filter(Boolean).join(', ')), h('p', {class: 'quote', style: {marginTop: '6px'}}, p.before ? p.before + ' ' : '', h('mark', null, p.quote), p.after ? ' ' + p.after : ''),
   h('p', {class: 's'}, outside(p.url, 'Open original', 'link'), h('span', {class: 'mute'}, ' ' + p.title)));

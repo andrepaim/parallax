@@ -19,6 +19,7 @@ fun main(args: Array<String>) {
         "probe" -> {
             if (args.size != 3) usage()
             val links = Files.readAllLines(Path.of(args[1])).map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
+            if (!onlyOne()) { System.err.println("Parallax is running. Stop it first, because both count towards the same limits."); exitProcess(1) }
             Store(dataFolder.resolve("desk.db")).use { ledger -> runBlocking { probe(links, Path.of(args[2]), ledger) } }
             exitProcess(0)
         }
@@ -27,16 +28,20 @@ fun main(args: Array<String>) {
     }
 }
 
-/** Held for as long as the desk runs. Without a reference the JVM would close the file and give the lock away. */
+/** Held for as long as the program runs. Without a reference the JVM would close the file and give the lock away. */
 private lateinit var running: FileChannel
+private val lockFile get() = dataFolder.resolve("desk.lock")
+
+/** Two processes would run every job twice and count their calls past each other. */
+private fun onlyOne(): Boolean {
+    Files.createDirectories(dataFolder)
+    running = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+    return running.tryLock() != null
+}
 
 private fun serve(port: Int) {
     val address = "http://127.0.0.1:$port"
-    Files.createDirectories(dataFolder)
-    // Two processes would run every job twice.
-    val lockFile = dataFolder.resolve("desk.lock")
-    running = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
-    if (running.tryLock() == null) { println("Parallax is already running. Open ${Files.readString(lockFile).ifBlank { "the address it printed when it started" }}"); exitProcess(0) }
+    if (!onlyOne()) { println("Parallax is already running. Open ${Files.readString(lockFile).ifBlank { "the address it printed when it started" }}"); exitProcess(0) }
     val store = Store(dataFolder.resolve("desk.db"))
     store.purge(System.currentTimeMillis() - 7 * DAY)
     val usage = Usage(store, store::settings)

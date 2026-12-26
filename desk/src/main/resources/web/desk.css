@@ -120,3 +120,4 @@ dialog .btn+.btn{margin-left:10px}.plain{background:var(--soft);color:var(--ink)
 .mark0{left:0%}
 @media(max-width:620px){.vs{grid-template-columns:minmax(0,1fr)}.bar{padding:10px 16px}}
 .sum:hover{text-decoration:underline;text-underline-offset:3px}
+@media(min-width:621px){.cols.n2{grid-template-columns:repeat(2,minmax(0,1fr))}}

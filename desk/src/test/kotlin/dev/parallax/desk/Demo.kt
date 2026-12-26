@@ -48,7 +48,7 @@ object Demo {
         val closed = Story("closed", now - DAY, Seed(Site.REDDIT, "https://www.reddit.com/r/a/comments/abcdef/"), needsText = true, problem = "Reddit didn’t let Parallax open this thread. Paste the post or the comments you want to keep.")
         store.add(closed, parseLink(closed.seed.url).key, now); store.dropJob("closed")
         // People disagree in a thread, but no report was found.
-        val talk = quarry.copy(id = "talk", savedAt = now - 2 * DAY, headline = "Only a discussion", summary = null, sources = emptyList(), events = emptyList(), sayings = emptyList(), agreed = emptyList(), open = emptyList(), conflicts = emptyList(),
+        val talk = quarry.copy(id = "talk", savedAt = now - 2 * DAY, headline = "Only a discussion", positions = quarry.positions.take(2), summary = null, sources = emptyList(), events = emptyList(), sayings = emptyList(), agreed = emptyList(), open = emptyList(), conflicts = emptyList(),
             talk = listOf(Talk(11, "hn-1", listOf("11"), "11", null, now - 5 * DAY), Talk(12, "hn-1", listOf("12"), "12", null, now - 5 * DAY)), seenAt = now)
         store.add(talk, null, now); store.dropJob("talk")
         val usage = Usage(store, store::settings); val monid = Monid({ null }, usage)

@@ -63,6 +63,8 @@ try {
   const page = await open({});
   await page.goto(base + '/#/story/talk'); await page.waitForSelector('.pos');
   assert.match(await page.locator('main').innerText(), /No reporting on this was found yet\. These positions come from the discussion/);
+  const columns = () => page.locator('.cols').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+  assert.equal(await columns(), 2); await page.setViewportSize({width: 500, height: 900}); assert.equal(await columns(), 1, 'columns follow the window'); await page.setViewportSize({width: 1280, height: 900});
   await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');
   await page.locator('.top .sum').click();
   assert.match(await page.locator('#sheet mark').innerText(), /may not be offered as a competing hosted service/, 'the summary shows its support');
@@ -70,6 +72,10 @@ try {
   await page.goto(base + '/#/story/closed'); await page.locator('textarea').fill('A long text that must not be lost.');
   await page.getByRole('link', {name: 'Desk'}).click(); await page.waitForSelector('.row'); await page.locator('.row a', {hasText: 'reddit.com'}).click(); await page.waitForSelector('textarea');
   assert.equal(await page.locator('textarea').inputValue(), 'A long text that must not be lost.', 'a draft survives redraws');
+  await page.getByRole('link', {name: 'Desk'}).click(); await page.getByRole('button', {name: 'Settings'}).click();
+  await page.locator('#sheet input').first().fill('9999'); await page.getByRole('button', {name: 'Save limits'}).click();
+  assert.match(await page.locator('#sheet [role=alert]').innerText(), /whole number from 0 to 2000/, 'errors show inside the panel');
+  await page.getByRole('button', {name: 'Close'}).click();
   await page.goto(base + '/#/story/missing'); await page.waitForSelector('text=no longer on the desk'); await page.waitForSelector('.row');
   await page.evaluate(() => { const data = new DataTransfer(); data.setData('text', 'Porto Claro voted to close its centre to cars. The rule starts in May next year.'); document.body.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); });
   await page.waitForSelector('text=Saved 1 story.');
