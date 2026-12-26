@@ -28,10 +28,14 @@ data class Thread(val id: String = "", val site: Site = Site.HACKER_NEWS, val ur
 data class Ref(val source: Int = 0, val sentence: Int = 0)
 
 /** [dated] are the refs that only say when it happened. [passing] are the sources that are about something else and only mention it.
- * [judged] is the refs that were checked for this, so a new one is noticed. */
+ * [judged] is the refs that were checked for this, so a new one is noticed. An event that is only mentioned gets one search with [query],
+ * and [found] is what it gave. [relation] says what connects the event to what the reader saved, or is empty if the sources show nothing. */
 data class Event(val id: Int = 0, val date: String = "", val end: String? = null, val stated: Boolean = false, val planned: Boolean = false,
     val title: String = "", val text: String = "", val refs: List<Ref> = emptyList(), val addedAt: Long = 0,
-    val dated: List<Ref> = emptyList(), val passing: Set<Int> = emptySet(), val judged: Set<Ref> = emptySet())
+    val dated: List<Ref> = emptyList(), val passing: Set<Int> = emptySet(), val judged: Set<Ref> = emptySet(),
+    val query: String = "", val found: List<Reading> = emptyList(), val lookedAt: Long = 0, val relation: Note? = null, val relatedAt: Long = 0)
+/** An article to read about an event. Parallax has read it, unless a search [found] it for this event alone. */
+data class Reading(val title: String = "", val url: String = "", val publisher: String = "", val date: String = "", val official: Boolean = false, val found: Boolean = false)
 data class Position(val id: Int = 0, val name: String = "", val summary: String = "", val addedAt: Long = 0)
 
 /** Something a person or an organisation said in a source, placed under a position. */

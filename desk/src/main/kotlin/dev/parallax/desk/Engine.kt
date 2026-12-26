@@ -40,8 +40,8 @@ class Engine(private val store: Store, private val readers: Readers, private val
 
     fun start() = scope.launch {
         store.stories().forEach(::answerWaiting)
-        // Quotes that were never judged, because the check failed or the story is older than the check.
-        launch { store.stories().filter { it.builtAt > 0 }.forEach { quotes(it.id) } }
+        // What a story lacks because a request failed, or because the story is older than this.
+        launch { store.stories().filter { it.builtAt > 0 }.forEach { explain(it.id) } }
         while (isActive) {
             val now = clock()
             for (job in store.jobs()) {
@@ -179,7 +179,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
             val answered = store.get(id) ?: return
             val points = answered.asked.firstOrNull { it.id == question }?.points.orEmpty()
             if (points.none { it.refs.isNotEmpty() }) return
-            val reply = ai.ask(Tasks.quotes, quotesInput(answered, points.map { Claim(it.text, it.refs) }))
+            val reply = ai.ask(Tasks.quotes.inLanguage("en"), quotesInput(answered, points.map { Claim(it.text, it.refs) }))
             show(id) { it.withQuotes(reply, question, points) }
         } catch (error: CancellationException) { throw error } catch (_: Exception) { }
     }
@@ -324,15 +324,34 @@ class Engine(private val store: Store, private val readers: Readers, private val
             show(id) { it.withEvents(reply, request.sent, clock()) }
         }
     }
-    private suspend fun compare(id: String) = coroutineScope { launch { quotes(id) }; positions(id) }
-    /** Decides which quote of each event comes first. The timeline is complete without it, so a failure waits for the next update. */
+    private suspend fun compare(id: String) = coroutineScope { launch { explain(id) }; positions(id) }
+    /** What the reader sees when they open an event. The timeline is complete without it, so whatever fails waits for the next update. */
+    private suspend fun explain(id: String) = coroutineScope {
+        launch { extra { relate(id) } }
+        extra { quotes(id) }; extra { look(id) }
+    }
+    private suspend fun extra(block: suspend () -> Unit) = try { block() } catch (error: CancellationException) { throw error } catch (_: Exception) { }
+    /** Decides which quote of each event comes first, and which articles only mention it. */
     private suspend fun quotes(id: String) {
         val story = store.get(id) ?: return
         val events = story.toJudge().ifEmpty { return }
-        try {
-            val reply = ai.ask(Tasks.quotes, quotesInput(story, events.map { it.claim() }))
-            show(id) { it.withQuotes(reply, events) }
-        } catch (error: CancellationException) { throw error } catch (_: Exception) { }
+        val reply = ai.ask(Tasks.quotes.inLanguage(story.topic?.searchLanguage ?: "en"), quotesInput(story, events.map { it.claim() }))
+        show(id) { it.withQuotes(reply, events) }
+    }
+    /** One search for each event that the sources only mention. The results are links to read, never sources. */
+    private suspend fun look(id: String) {
+        val story = store.get(id) ?: return
+        val topic = story.topic ?: return
+        val items = story.toLook().map { it to story.candidates(it, monid.search(it.query.ifEmpty { it.title }, topic, news = false), clock()) }.ifEmpty { return }
+        val reply = if (items.all { it.second.isEmpty() }) com.google.gson.JsonObject() else ai.ask(Tasks.links, linksInput(story, items))
+        show(id) { it.withLinks(reply, items, clock()) }
+    }
+    private suspend fun relate(id: String) {
+        val story = store.get(id) ?: return
+        val events = story.toRelate().ifEmpty { return }
+        val request = relateInput(story, events)
+        val reply = ai.ask(Tasks.relate.inLanguage(story.topic?.language ?: "en"), request.text)
+        show(id) { it.withRelations(reply, request.sent, events, clock()) }
     }
     private suspend fun positions(id: String) {
         while (true) {

@@ -40,7 +40,9 @@ By default, stories are stored in `~/.local/share/parallax/desk.db`, which only 
 
 - The AI chooses sentences by number. Every quote on the page is the stored sentence, and a number that does not exist is discarded.
 - An answer to your question keeps only the statements that point to a stored sentence or comment. If the sources do not say, the answer says so.
-- A second AI request checks which quote states each timeline item, so that one comes first. Quotes that only give the date, or come from an article about something else, are marked. The same marks follow a few seconds after an answer.
+- Opening a timeline item shows articles about it and how it relates to what you saved. That text must rest on stored sentences, and if they show no connection, the panel says so.
+- When the articles only mention an item, one search looks for a report on it. Such a link is marked, because Parallax has not read that page and never quotes it.
+- Quotes that only give the date, or come from an article about something else, are marked. The same marks follow a few seconds after an answer.
 - AI requests that contain page text run with their tools disabled. If a tool is used anyway, the answer is discarded.
 - A publisher's refusal is final. Parallax asks you to paste the text instead.
 - A Monid route is used only while it is listed at zero, and a reported charge stops all later calls.
