@@ -60,6 +60,7 @@ private fun TopicForm(state: State, explore: Explore, act: (Action) -> Unit, ope
         modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
     Choice("Language", listOf("pt" to "Português", "en" to "English"), language) { change(draft.copy(language = it)) }
     Choice("Country", listOf("BR" to "Brazil", "US" to "United States"), region) { change(draft.copy(region = it)) }
+    key(region) { TrendPicker(region) { change(draft.copy(phrase = it)) } }
     Eyebrow("Publication dates · UTC")
     OutlinedTextField(from, { change(draft.copy(from = it.take(10))) }, label = { Text("From · YYYY-MM-DD") },
         singleLine = true, modifier = Modifier.fillMaxWidth())

@@ -20,7 +20,7 @@ data class TopicItem(
     val fingerprint: String, val change: String, val firstSeen: Long, val changed: Long, val read: Boolean = false,
 )
 data class TopicCheck(val time: Long, val count: Int, val newCount: Int, val changedCount: Int, val partial: Boolean,
-    val start: String, val end: String)
+    val start: String, val end: String, val searchedAt: Long = 0)
 data class FollowedTopic(
     val id: String, val phrase: String, val language: String, val region: String, val days: Int,
     val searches: Int, val items: List<TopicItem>, val checks: List<TopicCheck>, val paused: Boolean = false, val muted: Boolean = false,
@@ -61,7 +61,7 @@ internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): Followe
     require(items.isNotEmpty())
     // A missing result is neither a withdrawal nor proof that a report vanished.
     val retained = (items.values + prior.values.filter { it.url !in items }).take(40)
-    val check = TopicCheck(at, items.size, added, changed, run.stage == Stage.PARTIAL, q.start.toString(), q.end.toString())
+    val check = TopicCheck(at, items.size, added, changed, run.stage == Stage.PARTIAL, q.start.toString(), q.end.toString(), run.searchedAt)
     return FollowedTopic(previous?.id ?: UUID.randomUUID().toString(), q.phrase, q.language, q.region,
         q.days().toInt(), q.searches, retained, (listOf(check) + previous?.checks.orEmpty()).take(12), muted = previous?.muted == true)
 }

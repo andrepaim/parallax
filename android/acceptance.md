@@ -93,3 +93,7 @@ Save a topic, reopen offline, check its dates and links, pause and resume it. Re
 ## Today preview
 
 Save two topics that share one dated report. Open Today while offline. Check that the shared URL appears once and both topics are listed in its explanation. Mark it read, toggle unread filtering, and check that a newly observed edit becomes unread. Mute and unmute a topic. Share an article into Today and verify that the link field opens.
+
+## Trends preview
+
+Switch regions, cancel the feed confirmation, then load and cancel during retrieval. No feed request may include the question. Choosing a term must edit the draft without submitting it. Try a stale feed and a wrong-country feed. Check that two complete adjacent searches and overlapping searches give different eligibility for the local comparison.

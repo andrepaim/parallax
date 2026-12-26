@@ -333,7 +333,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 if (story != null || current.progress.isNotBlank() || current.explore != null)
                     return fail("Finish the current task before starting a new search.")
                 val follow = current.follows.singleOrNull { it.id == action.id && !it.paused } ?: return
-                val query = follow.query(java.time.LocalDate.now(java.time.ZoneOffset.UTC))
+                val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                val query = follow.query(if (action.nextWindow) follow.nextCompletedEnd(today) ?: return else today)
                 topics.open(TopicDraft(query.phrase, query.start.toString(), query.end.toString(),
                     query.language, query.region, query.searches))
             }

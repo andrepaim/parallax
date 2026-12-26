@@ -79,7 +79,7 @@ sealed interface Action {
     data object ExploreTopics : Action
     data class RecoverTopics(val reset: Boolean) : Action
     data class SaveTopic(val revision: Long, val previous: FollowedTopic?) : Action
-    data class RevisitTopic(val id: String) : Action
+    data class RevisitTopic(val id: String, val nextWindow: Boolean = false) : Action
     data class PauseTopic(val id: String, val paused: Boolean) : Action
     data class MarkTopicRead(val item: TopicItem, val read: Boolean) : Action
     data class MuteTopic(val id: String, val muted: Boolean) : Action

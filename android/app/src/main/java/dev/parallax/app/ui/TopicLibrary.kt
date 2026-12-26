@@ -67,6 +67,12 @@ internal fun FollowedTopics(state: State, act: (Action) -> Unit) {
                 open = false
                 act(Action.RevisitTopic(topic.id))
             }, Modifier.fillMaxWidth())
+            if (!topic.paused) topic.nextCompletedEnd(java.time.LocalDate.now(java.time.ZoneOffset.UTC))?.let { end ->
+                Link("Review next full window through $end", {
+                    open = false
+                    act(Action.RevisitTopic(topic.id, nextWindow = true))
+                })
+            }
             var expanded by remember { mutableStateOf(false) }
             Link(if (expanded) "Hide reports" else "Saved links and checks", { expanded = !expanded })
             if (expanded) {
