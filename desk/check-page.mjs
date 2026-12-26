@@ -40,6 +40,10 @@ try {
     await page.locator('.pv').nth(1).click(); await page.locator('.pv').nth(1).and(page.locator('[aria-pressed=false]')).waitFor();
 
     await page.getByRole('button', {name: /A foundation adopts the fork/}).click();
+    await page.locator('#sheet .reads').waitFor(); assert.deepEqual(await page.locator('#sheet .reads a').allInnerTexts(), ['Commons Foundation'], 'an article that only mentions it is not offered');
+    assert.match(await page.locator('#sheet .relate').innerText(), /How it relates to the post you saved\s+Tomas Reyk[\s\S]*From openletter, commons/);
+    assert.equal(await page.locator('#sheet mark').first().isVisible(), false, 'the quotes start closed'); await shot(page, `${name}-item`);
+    await page.locator('#sheet summary').click();
     assert.match(await page.locator('#sheet mark').first().innerText(), /OpenQuarry joins the Commons Foundation/);
     assert.match(await page.locator('#sheet').innerText(), /<img src=x/, 'source text is shown as text');
     assert.equal(await page.locator('#sheet img').count(), 0);
@@ -47,8 +51,9 @@ try {
     await shot(page, `${name}-panel`);
     await page.getByRole('button', {name: 'Close'}).click();
 
-    await page.getByRole('button', {name: /Quarry 5 is due/}).click(); await page.waitForSelector('text=The only article Parallax found on this is about something else');
-    assert.equal(await page.locator('#sheet .chip').count(), 0, 'said once'); await shot(page, `${name}-passing`);
+    await page.getByRole('button', {name: /Quarry 5 is due/}).click(); await page.waitForSelector('#sheet .relate');
+    assert.match(await page.locator('#sheet .reads').innerText(), /Quarry 5 release plan <b>\s+quarrylabs, 10 Dec 2026, official record, found by a search, not read by Parallax/);
+    assert.match(await page.locator('#sheet .relate').innerText(), /shows a direct connection/); await shot(page, `${name}-passing`);
     await page.getByRole('button', {name: 'Close'}).click();
 
     await page.getByRole('button', {name: 'Positions'}).click();
@@ -58,7 +63,7 @@ try {
     assert.ok(await wide(page) <= 0, `${name}: the story scrolls sideways`);
     await shot(page, `${name}-positions`);
     await page.getByRole('button', {name: 'Timeline'}).click();
-    await page.locator('summary').click();
+    await page.locator('main summary').click();
     assert.match(await page.locator('.list').innerText(), /Build Weekly/);
     await shot(page, `${name}-timeline`);
     await page.context().close();

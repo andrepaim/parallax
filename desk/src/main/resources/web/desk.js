@@ -407,8 +407,18 @@ function proof(passages) {
   return [only ? h('p', {class: 's', style: {marginTop: '12px'}}, passages.every(p => p.source === passages[0].source) ? 'The only article Parallax found on this is about something else and mentions it in passing.' : 'Parallax found no article about this itself. These are about something else and mention it in passing.') : '',
     passages.map(p => passage(only ? {...p, passing: false} : p))];
 }
+/** What happened, where to read about it, and what it has to do with what the reader saved. The quotes are there for whoever wants to check. */
 function openEvent(e) {
-  open(e.title, h('p', {class: 's mute'}, when(e) + (e.stated || !e.date ? '' : ', when it was reported')), story.provisional ? '' : h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${e.text}” from the highlighted ${e.passages.length === 1 ? 'sentence' : 'sentences'}.`), proof(e.passages));
+  const saved = story.seed.site === 'Pasted text' ? 'the text you pasted' : story.seed.social ? 'the post you saved' : 'the article you saved';
+  const sources = [...new Map((e.relation?.passages ?? []).map(p => [p.url, p])).values()];
+  open(e.title, h('p', {class: 's mute'}, when(e) + (e.stated || !e.date ? '' : ', when it was reported')), story.provisional ? '' : h('p', {class: 'what'}, e.text),
+    h('h4', null, 'Read about it'),
+    e.read.length ? h('ul', {class: 'reads'}, e.read.map(r => h('li', null, outside(r.url, r.title, 'link'), h('small', {class: 'mute'}, [r.publisher, date(r.date), r.official ? 'official record' : '', r.found ? 'found by a search, not read by Parallax' : ''].filter(Boolean).join(', ')))))
+      : h('p', {class: 's'}, e.looked ? 'Parallax searched and found no article about this itself. The articles it read only mention it.' : 'The articles Parallax read only mention this. It will look for one that is about it.'),
+    e.relation ? h('div', {class: 'relate'}, h('h4', null, `How it relates to ${saved}`), h('p', null, e.relation.text), h('p', {class: 's'}, sources.map((p, i) => [i ? ', ' : 'From ', outside(p.url, p.publisher, 'link')])))
+      : e.related ? h('div', {class: 'relate'}, h('h4', null, `How it relates to ${saved}`), h('p', null, 'Nothing Parallax has read shows a direct connection.'))
+      : story.doing ? h('p', {class: 's mute', style: {marginTop: '18px'}}, `Parallax is still working out how this relates to ${saved}.`) : '',
+    story.provisional ? '' : h('details', null, h('summary', {class: 's'}, plural(e.passages.length, 'quote') + ' behind this'), e.passages.map(passage)));
 }
 function openPoint(p) {
   open('Behind this answer', h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${p.text}” from the highlighted ${p.passages.length === 1 ? 'words' : 'quotes'}.`), proof(p.passages),

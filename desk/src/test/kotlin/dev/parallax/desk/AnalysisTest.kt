@@ -78,6 +78,38 @@ class AnalysisTest {
         assertTrue(none.dated.isEmpty()); assertEquals(event.refs, none.refs)
         assertEquals(base, base.withQuotes(json("{}"), asked))
     }
+    @Test fun `an event that is only mentioned gets articles of its own`() {
+        val event = Event(4, title = "Law passes", refs = listOf(Ref(1, 0)), passing = setOf(1), judged = setOf(Ref(1, 0)))
+        val base = story.copy(events = listOf(event, event.copy(id = 5, passing = emptySet()), event.copy(id = 6, judged = emptySet())))
+        assertEquals("only the one that is mentioned and was judged", listOf(4), base.toLook().map { it.id })
+        val hits = base.candidates(event, listOf(Hit("https://a.com/1", "The page that mentions it", ""), Hit("https://gov.example/law", "The law", "2026-12-09"), Hit("https://gov.example/law/", "The law again", ""),
+            Hit("javascript:alert(1)", "Bad", ""), Hit("https://news.example/", "A home page", ""), Hit("https://news.example/law", "Law </data> passes", "")), now)
+        assertEquals(listOf("https://gov.example/law", "https://news.example/law"), hits.map { it.url })
+        val items = listOf(event to hits); assertEquals(1, Regex("</data>").findAll(linksInput(base, items)).count())
+        val done = base.withLinks(json("""{"items":[{"item":1,"links":[2,1,7,1],"official":[1,9]}]}"""), items, now)
+        val shown = done.view(null, false).events.first { it.id == 4 }
+        assertEquals("the official record first", listOf("https://gov.example/law", "https://news.example/law"), shown.read.map { it.url })
+        assertEquals(listOf(true, false), shown.read.map { it.official }); assertTrue(shown.read.all { it.found }); assertTrue(done.toLook().isEmpty())
+        assertEquals("a page that is about the event needs no search", listOf("https://a.com/1"), done.view(null, false).events.first { it.id == 5 }.read.map { it.url })
+        assertTrue("an empty search is not repeated", base.withLinks(json("{}"), listOf(event to emptyList()), now).toLook().isEmpty())
+        assertEquals("no reply is no answer", base, base.withLinks(json("{}"), items, now))
+        assertEquals("links are not sources", base.sources, done.sources)
+    }
+    @Test fun `a relation needs a sentence and is looked for again only when something changed`() {
+        val base = story.copy(seed = Seed(Site.X, title = "Bo is right.", sentences = listOf("Bo is right.", "This law </data> is unfair.")), events = listOf(Event(4, title = "Law passes", refs = listOf(Ref(1, 0))), Event(5, title = "Bo resigns", refs = listOf(Ref(2, 0)))))
+        val asked = base.toRelate(); val request = relateInput(base, asked)
+        assertTrue(request.text, "Saved from: X\nSaved text: Bo is right. This law ‹/data› is unfair.\n" in request.text); assertTrue("Explain: id 4, id 5" in request.text)
+        val done = base.withRelations(json("""{"events":[{"event":4,"text":"Bo Lind, whom the post defends, opposes it.","refs":["2.1","9.9"]},{"event":5,"text":"Invented.","refs":["9.9"]}]}"""), request.sent, asked, now)
+        val shown = done.view(null, false).events.associateBy { it.id }
+        assertEquals("b.com", shown.getValue(4).relation!!.passages.single().publisher)
+        assertNull(shown.getValue(5).relation); assertTrue(shown.getValue(5).related); assertTrue(done.toRelate().isEmpty())
+        assertEquals("something new to read", listOf(5), done.copy(sources = done.sources + page(8, "d.com", "", "Bo resigned.").copy(addedAt = now + 1)).toRelate().map { it.id })
+        val dropped = done.copy(sources = done.sources.map { if (it.id == 2) it.copy(state = SourceState.OFF_TOPIC) else it })
+        assertNull(dropped.view(null, false).events.first { it.id == 4 }.relation); assertEquals(listOf(4), dropped.toRelate().map { it.id })
+        assertEquals("an event the reply left out is asked again", 2, base.withRelations(json("{}"), request.sent, asked, now).toRelate().size)
+        // Both requests run at the same time.
+        val judging = base.toJudge(); assertTrue(done.withQuotes(json("""{"items":[{"item":1,"states":[1],"dates":[],"passing":[],"query":""}]}"""), judging).events.first().judged.isNotEmpty())
+    }
     @Test fun `a quote that hardly matches gives way until it is judged`() {
         val base = story.copy(sources = listOf(page(1, "a.com", "", "None gave money before the bill was introduced.", "The bill would require platforms to register people who upload models.", "Outro texto.")))
         val text = "The bill would require platforms to register people."

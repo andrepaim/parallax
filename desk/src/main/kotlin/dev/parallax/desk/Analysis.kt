@@ -3,6 +3,7 @@ package dev.parallax.desk
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import dev.parallax.app.discovery.PublicWeb
 import dev.parallax.app.discovery.takeWhileBudget
 import java.text.Normalizer
 import java.time.Instant
@@ -65,7 +66,30 @@ object Tasks {
         - states: numbers of the sentences that say what the item says, the clearest first. The first one must make sense as proof to someone who reads only that sentence. A sentence whose main point is something else goes last, even if it names the event.
         - dates: numbers of the sentences that are of use only because they say when it happened, and are mainly about something else. Usually empty. Never repeat a number from states.
         - passing: numbers of the sources whose article has a different subject and mentions this event only as background. Judge by the title. An article about gifts to a mayor is passing for the opening of the mayor's new bridge, even if its title names the bridge. An article about a product, a company or a law is not passing for any fact about that same product, company or law. An official record is never passing.
-    """.trimIndent(), Schema.json("items" to Schema.list(Schema.of("item" to Schema.number, "states" to Schema.numbers, "dates" to Schema.numbers, "passing" to Schema.numbers))), quick = true)
+        - query: if every source of the item is passing, a web search phrase of four to eight words in the language with code LANGUAGE that would find a report on the item itself. Otherwise an empty string.
+    """.trimIndent(), Schema.json("items" to Schema.list(Schema.of("item" to Schema.number, "states" to Schema.numbers, "dates" to Schema.numbers, "passing" to Schema.numbers, "query" to Schema.text))), quick = true)
+
+    val links = Task("links", """
+        A reader wants to read about each event below. Under each one are numbered web search results, of which only the title, publisher and date are known.
+        $DATA
+        For every item return:
+        - item: its number.
+        - links: numbers of at most three results that are about this event itself, the best first: the original record or announcement, then a clear news report. Leave out pages that only mention it, that are about another event, or that you are unsure about. Often empty.
+        - official: those among links that are the original record or statement on the site of the body that issued it.
+    """.trimIndent(), Schema.json("items" to Schema.list(Schema.of("item" to Schema.number, "links" to Schema.numbers, "official" to Schema.numbers))), quick = true)
+
+    val relate = Task("relate", """
+        A reader saved the post or article shown first. Parallax built a timeline of the story behind it from the numbered sentences. A reference such as "3.12" means sentence 12 of source 3.
+        $DATA
+        The reader opens an event and asks: what does this have to do with what I saved? Answer that for each event listed under "Explain".
+        - event: its id.
+        - text: one or two short sentences, at most 45 words in total, that name the concrete connection, such as the same people, money, decision, cause or consequence. Start with the connection. Do not retell the event, and do not say only that both concern the same topic.
+          - Say whose claim it is when the saved text claims something. Never suggest a motive, an influence or a cause that no sentence states. If a sentence says that no link was found, include that.
+          - If the event is itself what was saved or reported there, say so.
+          - If the sentences show no connection, return an empty string.
+        - refs: one to three sentences that support the connection, the clearest first.
+        Write in the language with code LANGUAGE, in plain neutral words. Never add a fact that is not in the sentences or the saved text.
+    """.trimIndent(), Schema.json("events" to Schema.list(Schema.of("event" to Schema.number, "text" to Schema.text, "refs" to Schema.texts))))
 
     val positions = Task("positions", """
         Find who sees a news story differently, using numbered sentences. A reference such as "3.12" means sentence 12 of source 3.
@@ -221,7 +245,7 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
             // A plan that came true is news. Otherwise the wording the reader has seen stays.
             val happened = old.planned && !planned
             merged[old.id] = (if (happened) old.copy(date = date, end = end, stated = given != null, planned = false, title = title,
-                text = item.text("text").brief(260), addedAt = now, dated = emptyList(), judged = emptySet(), refs = (refs + old.refs).distinct().take(8))
+                text = item.text("text").brief(260), addedAt = now, dated = emptyList(), judged = emptySet(), relatedAt = 0, refs = (refs + old.refs).distinct().take(8))
             else old.copy(refs = (old.refs + refs).distinct().take(8), date = when {
                 old.stated || old.planned && given == null -> old.date
                 // An earlier report of the same event can turn up later.
@@ -261,13 +285,13 @@ fun quotesInput(story: Story, claims: List<Claim>) = "<data>\nStory: ${story.top
         "${n + 1} (source ${ref.source}, article \"${story.source(ref.source)!!.title.brief(160).asData()}\"): ${story.quote(ref)!!.brief(700).asData()}\n" }
 } + "</data>"
 
-private class Judged(val states: List<Ref>, val dated: List<Ref>, val passing: Set<Int>)
+private class Judged(val states: List<Ref>, val dated: List<Ref>, val passing: Set<Int>, val query: String)
 private fun JsonObject.judged(claims: List<Claim>): List<Judged?> = objects("items").associateBy { it.number("item") }.let { items -> claims.mapIndexed { index, claim ->
     items[index + 1]?.let { item ->
         fun chosen(key: String) = item.numbers(key).mapNotNull { claim.refs.getOrNull(it - 1) }.distinct()
         val states = chosen("states")
         // If no sentence states the claim, calling the rest dates would explain nothing.
-        Judged(states, if (states.isEmpty()) emptyList() else chosen("dates") - states.toSet(), item.numbers("passing").toSet() intersect claim.refs.map { it.source }.toSet())
+        Judged(states, if (states.isEmpty()) emptyList() else chosen("dates") - states.toSet(), item.numbers("passing").toSet() intersect claim.refs.map { it.source }.toSet(), item.text("query").brief(120))
     }
 } }
 
@@ -276,9 +300,9 @@ fun Story.withQuotes(reply: JsonObject, asked: List<Event>): Story {
     val found = asked.zip(reply.judged(asked.map { it.claim() })).associate { it.first.id to it }
     return copy(events = events.map { event ->
         val (then, judged) = found[event.id] ?: return@map event
-        if (judged == null || then != event) event
+        if (judged == null || then.claim() != event.claim()) event
         // Nothing is thrown away.
-        else event.copy(refs = judged.states + (event.refs - judged.states.toSet() - judged.dated.toSet()) + judged.dated, dated = judged.dated, passing = judged.passing, judged = event.refs.toSet())
+        else event.copy(refs = judged.states + (event.refs - judged.states.toSet() - judged.dated.toSet()) + judged.dated, dated = judged.dated, passing = judged.passing, judged = event.refs.toSet(), query = judged.query)
     })
 }
 /** Marks the quotes of an answer that is already on screen, so they keep their order. Only one that merely gives a date moves to the end. */
@@ -286,6 +310,53 @@ fun Story.withQuotes(reply: JsonObject, question: Int, asked: List<Point>): Stor
     val judged = reply.judged(asked.map { Claim(it.text, it.refs) })
     return copy(asked = this.asked.map { q -> if (q.id != question || q.points != asked) q else q.copy(points = asked.zip(judged) { point, mark ->
         if (mark == null) point else point.copy(refs = point.refs - mark.dated.toSet() + mark.dated, dated = mark.dated, passing = mark.passing) }) })
+}
+
+// Articles about an event
+
+/** Events that the sources only mention, and that were not searched for yet. */
+fun Story.toLook() = events.filter { event -> event.lookedAt == 0L && event.judged == event.refs.toSet() &&
+    event.refs.filter { quote(it) != null }.let { refs -> refs.isNotEmpty() && refs.all { it.source in event.passing } } }.take(5)
+
+/** Search results that can be an article and are not one that is known to only mention the event. */
+fun Story.candidates(event: Event, hits: List<Hit>, now: Long): List<Reading> {
+    val known = sources.filter { it.id in event.passing }.map { pageKey(it.url) }.toMutableSet()
+    return hits.mapNotNull { hit ->
+        val url = readableResult(hit.url)?.takeIf { hit.title.isNotBlank() && known.add(pageKey(it)) } ?: return@mapNotNull null
+        Reading(hit.title.brief(200), url, PublicWeb.publisher(url), readDate(hit.date, now), found = true)
+    }.take(10)
+}
+fun linksInput(story: Story, items: List<Pair<Event, List<Reading>>>) = "<data>\nStory: ${story.topic?.name.orEmpty().asData()}\n" + items.withIndex().joinToString("") { (i, item) ->
+    "\nITEM ${i + 1}: ${item.first.claim().text.asData()}\n" + item.second.withIndex().joinToString("") { (n, it) -> "${n + 1}: ${it.title.asData()} (${it.publisher}, ${it.date.asData().ifEmpty { "no date" }})\n" }
+} + "</data>"
+fun Story.withLinks(reply: JsonObject, items: List<Pair<Event, List<Reading>>>, now: Long): Story {
+    val answers = reply.objects("items").associateBy { it.number("item") }
+    val found = items.withIndex().mapNotNull { (i, item) ->
+        // Without results there was nothing to ask.
+        val answer = answers[i + 1] ?: return@mapNotNull if (item.second.isEmpty()) item.first.id to emptyList() else null
+        val official = answer.numbers("official").toSet()
+        item.first.id to answer.numbers("links").distinct().mapNotNull { n -> item.second.getOrNull(n - 1)?.copy(official = n in official) }.distinctBy { it.publisher }.take(3)
+    }.toMap()
+    return copy(events = events.map { event -> found[event.id]?.let { event.copy(found = it, lookedAt = now) } ?: event })
+}
+
+// What connects an event to what the reader saved
+
+/** An event without a known connection is looked at again when there is something new to read. */
+fun Story.toRelate() = events.filter { event -> val relation = event.relation
+    event.relatedAt == 0L || if (relation == null) usable.any { it.addedAt > event.relatedAt } else relation.refs.any { quote(it) == null } }.take(30)
+
+fun relateInput(story: Story, events: List<Event>): AiRequest = story.request(story.usable,
+    "Saved from: ${story.seed.site.label}\nSaved text: ${story.seed.sentences.joinToString(" ").let { if (story.seed.title in it) it else story.seed.title + ". " + it }.take(3000).asData()}\n" +
+        story.listedEvents() + "Explain: ${events.joinToString(", ") { "id ${it.id}" }}\n")
+fun Story.withRelations(reply: JsonObject, sent: Map<Int, Int>, asked: List<Event>, now: Long): Story {
+    val answers = reply.objects("events").associateBy { it.number("event") }
+    return copy(events = events.map { event ->
+        val answer = answers[event.id]
+        if (answer == null || asked.none { it.id == event.id && it.claim().text == event.claim().text }) return@map event
+        val text = answer.text("text").brief(420); val refs = refs(answer.strings("refs"), sent, 3)
+        event.copy(relation = if (text.isEmpty() || refs.isEmpty()) null else Note(text, refs), relatedAt = now)
+    })
 }
 
 /** For quotes the AI has not judged: the first one gives way if another shares at least twice as many words with the [text]. */

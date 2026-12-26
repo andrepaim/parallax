@@ -9,7 +9,8 @@ data class Passage(val source: Int?, val title: String, val url: String, val pub
     val dated: Boolean = false, val passing: Boolean = false)
 data class SayingView(val id: Int, val position: Int, val passage: Passage, val by: String, val count: Int, val site: String?, val at: Long)
 data class EventView(val id: Int, val date: String, val end: String?, val stated: Boolean, val planned: Boolean, val title: String, val text: String,
-    val at: Long, val saved: Boolean, val sayings: List<SayingView>, val passages: List<Passage>)
+    val at: Long, val saved: Boolean, val sayings: List<SayingView>, val passages: List<Passage>,
+    val read: List<Reading>, val looked: Boolean = false, val relation: NoteView? = null, val related: Boolean = false)
 data class PositionView(val id: Int, val name: String, val summary: String, val sources: Int, val comments: Int, val holders: String, val sayings: List<SayingView>)
 data class NoteView(val text: String, val passages: List<Passage>)
 data class ConflictView(val about: String, val first: String, val firstPassage: Passage, val second: String, val secondPassage: Passage, val note: String)
@@ -68,13 +69,14 @@ private fun Story.positionViews(): List<PositionView> = positions.map { position
         said.map { it.speaker }.distinctBy { it.substringBefore(',').lowercase() }.take(3).joinToString("; "), said.mapNotNull(::view) + talk.mapNotNull(::view))
 }.takeIf { all -> all.count { it.sources + it.comments > 0 } >= 2 }.orEmpty()
 
+private fun Source.reading() = Reading(title.ifEmpty { url }, url, publisher, published, origin == Origin.OFFICIAL)
 private fun Story.timeline(positions: List<PositionView>): List<EventView> {
     val savedDay = seed.published.take(10)
     if (events.isEmpty()) {
         // Until the sources are compared, the pages' own dates and headlines make the first timeline.
         return usable.filter { it.published.isNotEmpty() }.map {
             EventView(it.id, it.published.take(10), null, false, false, it.title, it.publisher, it.addedAt, false, emptyList(),
-                listOfNotNull(passage(Ref(it.id, 0))))
+                listOfNotNull(passage(Ref(it.id, 0))), listOf(it.reading()))
         }.sortedByDescending { it.date }
     }
     val shown = positions.flatMap { it.sayings }
@@ -85,7 +87,9 @@ private fun Story.timeline(positions: List<PositionView>): List<EventView> {
             talk.filter { it.event == event.id }.mapNotNull(::view).filter { t -> positions.any { it.id == t.position } }
         EventView(event.id, event.date, event.end, event.stated, event.planned, event.title, event.text, event.addedAt, event.id == saved,
             own.sortedBy { it.site != null }, (if (event.judged.isEmpty()) clearestFirst(event.title + " " + event.text, event.refs) else event.refs)
-                .mapNotNull { passage(it)?.copy(dated = it in event.dated, passing = it.source in event.passing) })
+                .mapNotNull { passage(it)?.copy(dated = it in event.dated, passing = it.source in event.passing) },
+            (event.refs.filter { quote(it) != null && it.source !in event.passing }.map { it.source }.distinct().map { source(it)!!.reading() } + event.found).distinctBy { pageKey(it.url) }.sortedBy { !it.official }.take(5),
+            event.lookedAt > 0, event.relation?.takeIf { note -> note.refs.all { quote(it) != null } }?.let(::view), event.relatedAt > 0)
     }.sortedWith(compareByDescending<EventView> { it.date.ifEmpty { if (it.planned) "9999" else "0" } }.thenByDescending { it.id })
 }
 
