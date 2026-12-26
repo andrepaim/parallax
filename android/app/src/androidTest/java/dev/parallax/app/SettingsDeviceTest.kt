@@ -12,6 +12,7 @@ import dev.parallax.app.account.ModelCatalog
 import dev.parallax.app.ui.Parallax
 import dev.parallax.app.ui.RequestConfirmation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -90,10 +91,14 @@ class SettingsDeviceTest {
         val file = "test-settings"
         val preferences = context.getSharedPreferences(file, Context.MODE_PRIVATE)
         try {
-            val saved = ReaderSettings("chosen", true, ExplanationLanguage.PORTUGUESE, true, requests = RequestConsent.ALLOWED)
+            assertFalse(SettingsStore(preferences).load().startInToday)
+            val saved = ReaderSettings("chosen", true, ExplanationLanguage.PORTUGUESE, true,
+                requests = RequestConsent.ALLOWED, startInToday = true)
             SettingsStore(preferences).save(saved)
             assertEquals(saved, SettingsStore(preferences).load())
-            preferences.edit().putString("language", "unknown").putString("requests", "unknown").apply()
+            preferences.edit().putString("language", "unknown").putString("requests", "unknown")
+                .putString("startInToday", "true").apply()
+            assertFalse(SettingsStore(preferences).load().startInToday)
             assertEquals(RequestConsent.UNDECIDED, SettingsStore(preferences).load().requests)
             assertEquals(ExplanationLanguage.DEVICE, SettingsStore(preferences).load().language)
             SettingsStore(preferences).save(ReaderSettings())

@@ -101,3 +101,7 @@ Switch regions, cancel the feed confirmation, then load and cancel during retrie
 ## Page monitoring preview
 
 Confirm a follow never schedules page checks by itself. Review the exact URL, decline, then approve with notifications disabled. Exercise a changed correction, a normal update, a redirect and a failed page. Check local quiet hours, unmetered network and the daily limit after failure. Pause and stop while a request is running. Watch for stale updates and lock-screen content. Decline notification permission, reboot and reopen. Verify the journal and separately saved article text.
+
+## Start screen preview
+
+Update with existing settings. Verify the default article field. Choose Today in Settings and relaunch offline, first with no topics and then with a saved check. Open Library, Explore and an article. Share an article on cold launch and over Today. Switch back to Article reader, relaunch and check the original workflow.

@@ -124,7 +124,9 @@ class LibraryDeviceTest {
         assertEquals(link, screen.value.url)
         tap("Paste post text")
         ui.onNode(hasSetTextAction()).performTextInput("The bridge reopened.")
-        tap("Read post")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        ui.waitForIdle()
+        ui.onNodeWithText("Read post").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         ui.waitForIdle()
         assertEquals(listOf(Action.Read, Action.PastePost("The bridge reopened.")), actions)
     }

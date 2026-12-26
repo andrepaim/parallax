@@ -44,6 +44,14 @@ The bus story is fictional and works offline. The middle screen shows a prepared
 
 [How live requests work](#chatgpt-companion) · [What data is shared](#your-data)
 
+## Android 2.0 preview
+
+The [signed 2.0 alpha](https://github.com/andrepaim/parallax/releases/tag/android-v2.0.0-alpha.1) adds topic discovery to the reader. It updates the stable app in place. Android normally blocks downgrades. Uninstalling erases local data. [Read the preview notes](docs/releases/2.0.0-alpha.1.md) before installing.
+
+- **Explore a topic** on Home prepares a search for your review. Read the sources, check suggested events against exact passages, choose a reference and compare selected reports. Results can miss events and include unrelated articles.
+- **Follow this topic** saves the check on this device. Review new searches yourself. Open **Today** for changes, or **Library → Followed topics** to pause, mute, remove or monitor a specific page.
+- **Settings → Start screen** lets you opt into Today. The article field stays one tap away. Opening Today does not refresh topics.
+
 ## Install
 
 Parallax **1.2** is available for Android 10 and later. See the [release notes](docs/releases/1.2.0.md) for recent changes.
@@ -193,8 +201,13 @@ The offline sample needs no account. AI explanations, entity matches and compari
 
 Parallax does not operate its own server. A private SQLite database on your device holds your collections, bookmarks, tags, reading progress, saved searches, private notes, followed and organized stories, queued and highlighted stories, stories with imported PDFs and the 30 most recent other stories. Each retains its current copy and up to five previous versions with their extracted passages, comparisons, Perspectives, primary sources, unverified links and publisher findings. Removing every reason to retain a story returns it to recent articles. Removing a story deletes every retained version, highlight and personal note for it. Personal notes stay out of model requests and research briefs. The underlying article passages can still appear in both. Device backup is disabled. Choose **Remove** from a story's Home menu to delete the saved copy. Questions, answers, explanations and web background are transient.
 
+The preview also keeps a private topic journal on this device. Each of up to 12 topics stores its question, settings, up to 40 links with titles, dates, publishers, read status and text fingerprints, and up to 12 checks. Removing a topic leaves articles you saved separately. Disconnecting ChatGPT leaves local data and approved page checks in place. Use **Stop page checks** in Library to revoke monitoring.
+
 | Service | When Parallax connects |
 | --- | --- |
+| Google Trends (preview) | On confirmation, request a public feed for Brazil or the US. Google receives the region and ordinary connection metadata. |
+| Publishers (preview) | Explore opens up to ten new links per search. Optional page monitoring checks one approved address per topic on an unmetered network, at most once per 24 hours. Alerts are optional. |
+| OpenAI (preview) | Each confirmed topic search sends your question, filters and date range. Optional grouping sends bounded numbered excerpts from up to 20 reports. Comparison requires its own confirmation. |
 | GitHub | When you choose **Check for updates**, Parallax requests the public release list. Version comparison happens on your device. No articles or account tokens are sent. |
 | Publishers and public sites | To retrieve an article, candidate coverage, public record or profile source. The reader upgrades HTTP to HTTPS, rejects local addresses, strips common tracking fields and limits each HTML response to 2 MiB. |
 | X | Opening a post requests its public embed from publish.x.com using the status link without tracking parameters. |

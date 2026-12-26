@@ -1,6 +1,6 @@
 # RFC · Follow a topic, investigate an event
 
-**Status** — Draft • Paired S22 trial complete • No provider qualified for Explore\
+**Status** — Experimental Android previews • No provider qualified for stable Explore\
 **Baseline** — [Parallax 1.2 for Android](../releases/1.2.0.md)\
 **Decision requested** — How should we generalize the [WSL calibration](wsl-retrieval.md) and qualify a search route beyond the two examples?
 
@@ -27,7 +27,7 @@ A reader following Brazilian transport policy can open Parallax, see which propo
 - A public social network, user profiling, private account access or tracking individuals.
 - A numerical truth score, automatic verdicts on publishers, or estimates of public opinion from search results.
 - A commitment to exhaustive coverage, immediate alerts, a hosted service or a particular data vendor.
-- Changes to the current app, its default permissions or the published release. This document proposes future work.
+- A change to the default start screen for existing readers or automatic enrollment in remote checks.
 
 ## 2. A reader's first investigation
 
@@ -441,7 +441,19 @@ If social search adds noise without surfacing earlier leads, original evidence o
 
 ## 9. Delivery options and open questions
 
-The sequence below is a planning proposal. The first ten-topic screen leaves provider selection open.
+The table records the proposed conditions for stable adoption. The [WSL calibration](wsl-retrieval.md) improved the two original examples. The broader screen leaves provider selection open. The Android alphas expose experiments for evaluation. Publishing an alpha does not satisfy the study or reader acceptance criteria.
+
+### Preview decisions
+
+| Android preview | Available for evaluation | Evidence still needed |
+| --- | --- | --- |
+| [1.3](../releases/1.3.0-alpha.1.md) | Manually approved ChatGPT search, local reading and ranking, separate government links and a reader-selected comparison | Fresh matched ten-topic qualification with blinded review. Monid remains a WSL experiment. Social search stays outside the app. |
+| [1.4](../releases/1.4.0-alpha.1.md) and [1.5](../releases/1.5.0-alpha.1.md) | Evidence from the selected comparison, dependent sources and optional suggested events with verbatim passages | Human checks of event boundaries, passage meaning and shared origins. A passage index alone cannot establish entailment. |
+| [1.6](../releases/1.6.0-alpha.1.md) and [1.7](../releases/1.7.0-alpha.1.md) | Local topic journal, explicit refresh and save, offline Today with read and mute controls | Repeat visits, cancellation and utility across real reader sessions. |
+| [1.8](../releases/1.8.0-alpha.1.md) and [1.9](../releases/1.9.0-alpha.1.md) | Separate regional feed, comparable date windows and opt-in page checks. No background model requests. | Measure missed alerts, false positives and delivery delays on real networks. |
+| [2.0](../releases/2.0.0-alpha.1.md) | Reader choice of start screen. Keep Home as the default and let shares go straight to the link field. | Repeated reader preference for a default change. No such study has been completed. |
+
+### Proposed stable criteria
 
 | Candidate milestone | Deliverable | Condition for proceeding |
 | --- | --- | --- |

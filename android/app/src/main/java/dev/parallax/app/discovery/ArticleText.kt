@@ -51,10 +51,11 @@ internal object ArticleText {
             document.select("script[type=application/ld+json]").any {
                 Regex("\"isAccessibleForFree\"\\s*:\\s*(false|\"false\")", RegexOption.IGNORE_CASE).containsMatchIn(it.data())
             }
-        document.select("script, style, noscript, iframe, svg, [hidden], [aria-hidden=true], [style*=display:none], [style*=display: none]").remove()
+        document.select("style, noscript, iframe, svg, [hidden], [aria-hidden=true], [style*=display:none], [style*=display: none]").remove()
         val title = document.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
             ?: document.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() } ?: document.title()
-        val date = publicationTime(document)
+        val date = publicationTime(document).ifEmpty { structuredDate(document, url, title) }
+        document.select("script").remove()
         document.select("nav, footer, [role=navigation]").remove()
         if (paid || accessTitle.matches(title.trim()) || blocked.containsMatchIn(document.body().text()) || blocked.containsMatchIn(title)) {
             val description = document.selectFirst("meta[property=og:description]")?.attr("content")?.takeIf { it.isNotBlank() }

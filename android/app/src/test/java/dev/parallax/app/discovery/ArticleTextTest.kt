@@ -10,6 +10,29 @@ class ArticleTextTest {
         <p>Engineers said that construction would begin next month and last approximately six weeks. The existing pedestrian walkway will remain open throughout the construction period.</p>
     """.trimIndent()
 
+    @Test fun structuredDateMustDescribeThisArticle() {
+        val address = "https://example.com/story"
+        val report = """{"@type":"NewsArticle","mainEntityOfPage":{"@id":"$address#story"},
+            "datePublished":"2025-01-03","dateModified":"2026-03-01"}"""
+        fun publication(data: String, meta: String = "") = ArticleText.extract(address,
+            """$meta<script type="application/ld+json">$data</script><h1>Road</h1><article>$paragraphs</article>""").publishedAt
+        assertEquals("2025-01-03", publication("""{"@graph":[$report]}"""))
+        assertEquals("2025-01-04", publication(report, """<meta name="pubdate" content="2025-01-04">"""))
+        assertEquals("", publication(report.replace(address, "$address/other")))
+        assertEquals("", publication("""{"related":$report}"""))
+        assertEquals("", publication("""[$report,${report.replace("2025", "2024")}]"""))
+        assertEquals("", publication(report.replace("NewsArticle", "Event")))
+        assertEquals("", publication(report.dropLast(1)))
+        assertEquals("", publication(report.replace("2025-01-03", "Yesterday morning")))
+        assertEquals("", publication(report.replace("2025-01-03", "2025-02-30")))
+        val timestamp = report.replace("2025-01-03", "2025-01-03T00:00:00Z")
+        assertEquals("2025-01-03T00:00:00Z", publication("[$report,$timestamp]"))
+        val evening = timestamp.replace("00:00:00Z", "23:30:00-03:00")
+        val utc = timestamp.replace("03T00:00", "04T02:30")
+        assertEquals("2025-01-04T02:30:00Z", publication("[$report,$evening]"))
+        assertEquals("2025-01-04T02:30:00Z", publication("[$utc,$evening]"))
+    }
+
     @Test fun governmentBylineIgnoresModificationTime() {
         val html = """<h1>Report</h1><div id="plone-document-byline">
             <span class="documentPublished">Publicado em <span class="value">07/01/2025 17h25</span></span>

@@ -47,7 +47,9 @@ fun Parallax(state: State, act: (Action) -> Unit) {
     ParallaxTheme(settings = state.settings) {
         val p = LocalPalette.current
         var section by rememberSaveable { mutableStateOf(Section.HOME) }
-        var today by rememberSaveable { mutableStateOf(false) }
+        var today by rememberSaveable {
+            mutableStateOf(state.settings.startInToday && state.shareId == 0L && state.url.isEmpty() && state.story == null && state.explore == null)
+        }
         var following by rememberSaveable { mutableStateOf(false) }
         var account by rememberSaveable { mutableStateOf(false) }
         val openAccount = { account = true }
@@ -57,8 +59,13 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         var seenShare by rememberSaveable { mutableLongStateOf(state.shareId) }
         var previousUrl by remember { mutableStateOf(state.url) }
         LaunchedEffect(state.url, state.shareId) {
-            if ((seenShare != state.shareId || state.url.isNotEmpty() && previousUrl != state.url) && state.story == null) {
+            val newShare = state.shareId != 0L && seenShare != state.shareId
+            if ((newShare || state.url.isNotEmpty() && previousUrl != state.url) && state.story == null) {
                 section = Section.HOME
+                if (newShare) {
+                    settings = false
+                    account = false
+                }
                 following = false
                 today = false
             }
@@ -90,7 +97,10 @@ fun Parallax(state: State, act: (Action) -> Unit) {
                             ExplorePage(state, state.explore, act, openAccount)
                         }
                         today -> pages.SaveableStateProvider("today") {
-                            TodayPage(state, act) { today = false }
+                            TodayPage(state, act, library = {
+                                today = false
+                                section = Section.LIBRARY
+                            }) { today = false }
                         }
                         following -> pages.SaveableStateProvider("following") {
                             FollowingPage(state, act) { following = false }
@@ -201,7 +211,7 @@ private fun Home(state: State, act: (Action) -> Unit, openAccount: () -> Unit, o
                 Rule()
                 ActionRow("Explore a topic", { focus.clearFocus(); act(Action.ExploreTopics) },
                     "Preview · Search public reporting with ChatGPT")
-                if (state.follows.isNotEmpty()) ActionRow("Today", openToday, "Changes in your followed topics")
+                if (state.follows.isNotEmpty() || state.settings.startInToday) ActionRow("Today", openToday, "Changes in your followed topics")
             }
             val pending = state.analysis.filterValues { it.active }
             pending.entries.firstOrNull()?.let { (url, status) ->
