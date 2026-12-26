@@ -28,6 +28,15 @@ class TodayDeviceTest {
         ui.runOnIdle { assertTrue(actions.isEmpty()) }
     }
 
+    @Test fun repeatedSharesDismissSettingsEvenForAnIdenticalAddress() {
+        val state = mutableStateOf(State(shareId = 1L, settings = settings, url = "https://example.org/"))
+        ui.setContent { Parallax(state.value) {} }
+        ui.onNodeWithContentDescription("Settings").performClick()
+        ui.onNodeWithContentDescription("Back from settings").assertExists()
+        ui.runOnIdle { state.value = state.value.copy(shareId = 2L) }
+        ui.onNodeWithContentDescription("Article link").assertExists()
+    }
+
     @Test fun aSharedLinkWinsOnColdStart() {
         ui.setContent { Parallax(State(shareId = 1L, settings = settings, url = "https://example.org/")) {} }
         ui.onNodeWithContentDescription("Article link").assertExists()

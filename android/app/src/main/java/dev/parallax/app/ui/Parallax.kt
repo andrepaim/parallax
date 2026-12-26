@@ -61,6 +61,10 @@ fun Parallax(state: State, act: (Action) -> Unit) {
         LaunchedEffect(state.url, state.shareId) {
             if ((seenShare != state.shareId || state.url.isNotEmpty() && previousUrl != state.url) && state.story == null) {
                 section = Section.HOME
+                if (seenShare != state.shareId) {
+                    settings = false
+                    account = false
+                }
                 following = false
                 today = false
             }

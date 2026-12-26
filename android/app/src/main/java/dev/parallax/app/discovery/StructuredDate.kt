@@ -5,6 +5,10 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 
 private fun JsonElement?.stringValue(): String? =
     this?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.trim()
@@ -22,7 +26,8 @@ private fun identity(url: String): String? = url.toHttpUrlOrNull()?.newBuilder()
  * Ignore nested recommendations, comments, modification times and contradictory metadata. */
 internal fun structuredDate(document: Document, url: String, title: String): String {
     val page = identity(url) ?: return ""
-    val dates = mutableSetOf<String>()
+    val dates = mutableSetOf<LocalDate>()
+    val timestamps = mutableSetOf<OffsetDateTime>()
     val blocks = document.select("script[type=application/ld+json]")
     if (blocks.size > 16) return ""
     for (script in blocks) {
@@ -40,8 +45,18 @@ internal fun structuredDate(document: Document, url: String, title: String): Str
             if (links.isNotEmpty()) {
                 if (links.any { identity(it) != page }) continue
             } else if (title.isBlank() || item.get("headline").stringValue() != title.trim()) continue
-            dates.add(date)
+            try {
+                if (date.length == 10) dates.add(LocalDate.parse(date))
+                else {
+                    val timestamp = OffsetDateTime.parse(date).withOffsetSameInstant(ZoneOffset.UTC)
+                    dates.add(timestamp.toLocalDate())
+                    timestamps.add(timestamp)
+                }
+            } catch (_: DateTimeException) {
+                continue
+            }
         }
     }
-    return dates.singleOrNull().orEmpty()
+    if (dates.size != 1 || timestamps.size > 1) return ""
+    return timestamps.singleOrNull()?.toInstant()?.toString() ?: dates.single().toString()
 }
