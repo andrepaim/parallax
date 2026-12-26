@@ -93,7 +93,7 @@ mark{background:var(--m,var(--newbg));color:inherit;padding:1px 0}
 @media(max-width:900px){.both{grid-template-columns:minmax(0,1fr)}.both aside{order:0;position:static}.pv{padding:11px 13px}.pv .st{display:none}.top{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row>:first-child{grid-column:1/-1}}
 @media(max-width:620px){.cols,.agree{grid-template-columns:minmax(0,1fr)}.pos header{min-height:0}.spine>div{grid-template-columns:62px minmax(0,1fr)}.spine>div::before{left:73px}.spine>div::after{left:67px}.row{grid-template-columns:minmax(0,1fr)}.seg{width:100%}.seg button{flex:1;padding:9px 6px;text-align:center}}
 /* the app around the agreed screens */
-body{background:var(--card)}
+body{background:var(--card);overflow-wrap:anywhere}
 .bar{padding:12px max(20px,calc((100vw - 1180px)/2))}.bar a{text-decoration:none}.bar button{min-height:32px}
 main{max-width:1244px;margin:0 auto;outline:0}
 .logo{display:inline-flex;align-items:center;gap:9px;font-weight:800}.logo svg{width:22px;height:22px}

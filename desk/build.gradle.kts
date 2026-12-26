@@ -39,3 +39,10 @@ application {
     applicationName = "parallax-desk"
 }
 tasks.test { useJUnit() }
+
+// Serves an invented story for check-page.mjs.
+tasks.register<JavaExec>("demo") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.parallax.desk.Demo")
+    args(providers.gradleProperty("port").getOrElse("4799"))
+}
