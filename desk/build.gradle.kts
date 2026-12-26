@@ -1,0 +1,41 @@
+plugins {
+    kotlin("jvm") version "2.1.10"
+    application
+}
+
+// One copy of each reader: compile the Android app's plain Kotlin files from where they are.
+val android = "../android/app/src"
+val shared = listOf("Article.kt", "PublicationDates.kt", "account/CancellableCall.kt", "discovery/ArticleText.kt",
+    "discovery/PublicWeb.kt", "discovery/StructuredDate.kt", "discovery/XPost.kt")
+val sharedTests = listOf("discovery/ArticleTextTest.kt", "discovery/XPostTest.kt", "account/CancellableCallTest.kt")
+val copyShared = tasks.register<Sync>("copyShared") {
+    from("$android/main/java/dev/parallax/app") { include(shared); into("main/dev/parallax/app") }
+    from("$android/test/java/dev/parallax/app") { include(sharedTests); into("test/dev/parallax/app") }
+    into(layout.buildDirectory.dir("shared"))
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+    sourceSets["main"].kotlin.srcDir(copyShared.map { it.destinationDir.resolve("main") })
+    sourceSets["test"].kotlin.srcDir(copyShared.map { it.destinationDir.resolve("test") })
+}
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    runtimeOnly("org.slf4j:slf4j-nop:1.7.36")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
+}
+
+application {
+    mainClass.set("dev.parallax.desk.MainKt")
+    applicationName = "parallax-desk"
+}
+tasks.test { useJUnit() }
