@@ -64,7 +64,7 @@ try {
   await page.goto(base + '/#/story/talk'); await page.waitForSelector('.pos');
   assert.match(await page.locator('main').innerText(), /No reporting on this was found yet\. These positions come from the discussion/);
   await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');
-  await page.locator('.top .plain').click();
+  await page.locator('.top .sum').click();
   assert.match(await page.locator('#sheet mark').innerText(), /may not be offered as a competing hosted service/, 'the summary shows its support');
   await page.getByRole('button', {name: 'Close'}).click();
   await page.goto(base + '/#/story/closed'); await page.locator('textarea').fill('A long text that must not be lost.');

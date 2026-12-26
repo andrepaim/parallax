@@ -268,7 +268,7 @@ function drawStory() {
   const seed = s.seed, where = seed.site === 'Article' || seed.site === 'Pasted text' ? '' : ` on ${seed.site}`;
   const button = (value, label) => h('button', {key: 'layout' + value, 'aria-pressed': String(layout === value), onclick: () => { memory.set('layout', value); drawStory(); }}, label);
   draw(main,
-    h('div', {class: 'top'}, h('div', null, h('h3', null, s.headline), s.summary ? h('p', null, h('button', {class: 'plain', key: 'summary', title: 'Show the sentences behind this summary', onclick: () => openPassages(s.summary.text, s.summary.passages)}, s.summary.text)) : '',
+    h('div', {class: 'top'}, h('div', null, h('h3', null, s.headline), s.summary ? h('p', null, h('button', {class: 'sum', key: 'summary', title: 'Show the sentences behind this summary', onclick: () => openPassages(s.summary.text, s.summary.passages)}, s.summary.text)) : '',
       fresh ? h('p', {style: {marginTop: '12px'}}, h('span', {class: 'fresh'}, `${fresh} new ${since(visit.since)}`)) : '',
       s.problem && !s.needsText ? h('p', {class: 'error s'}, localTimes(s.problem), ' ', h('button', {class: 'link', key: 'again', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Try again')) : ''),
     seed.text ? h('div', {class: 'seed'}, h('small', {class: 'mute'}, `The ${seed.social ? 'post' : seed.site === 'Pasted text' ? 'text' : 'article'} you saved ${ago(s.savedAt)}`),
