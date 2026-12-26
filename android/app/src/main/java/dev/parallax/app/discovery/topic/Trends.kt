@@ -50,13 +50,22 @@ internal suspend fun regionalTrends(region: String) = withCancellableCall { regi
 
 internal data class ActivityChange(val topic: FollowedTopic, val recent: TopicCheck, val prior: TopicCheck)
 
+internal fun FollowedTopic.nextCompletedEnd(today: java.time.LocalDate): java.time.LocalDate? {
+    val last = checks.first()
+    val end = java.time.LocalDate.parse(last.end)
+    val next = end.plusDays(days.toLong())
+    if (last.partial || last.searchedAt < end.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC)
+            .toInstant().toEpochMilli()) return null
+    return next.takeIf { it < today }
+}
+
 /** Overlapping search windows or incomplete results cannot support a change comparison. */
 internal fun activityChanges(topics: List<FollowedTopic>): List<ActivityChange> = topics.mapNotNull { topic ->
     if (topic.paused || topic.muted || topic.checks.size < 2) return@mapNotNull null
     val (recent, prior) = topic.checks
     if (listOf(recent, prior).any { topic.query(java.time.LocalDate.parse(it.end)).start.toString() != it.start }) return@mapNotNull null
     if (listOf(recent, prior).any {
-            it.time < java.time.LocalDate.parse(it.end).plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC)
+            it.searchedAt < java.time.LocalDate.parse(it.end).plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC)
                 .toInstant().toEpochMilli()
         }) return@mapNotNull null
     if (recent.partial || prior.partial || prior.count < 3 || recent.count <= prior.count ||

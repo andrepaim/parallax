@@ -46,7 +46,7 @@ enum class Stage { SEARCHING, COMPLETE, PARTIAL, FAILED, CANCELLED }
 data class TopicRun(
     val query: TopicQuery, val revision: Long, val stage: Stage = Stage.SEARCHING,
     val hits: List<TopicHit> = emptyList(), val warnings: List<String> = emptyList(),
-    val calls: Int = 0, val candidates: Int = 0,
+    val calls: Int = 0, val candidates: Int = 0, val searchedAt: Long = System.currentTimeMillis(),
 )
 
 internal fun interface TopicProvider {

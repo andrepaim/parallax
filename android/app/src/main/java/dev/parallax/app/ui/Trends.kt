@@ -67,7 +67,7 @@ internal fun LocalTrends(state: State, act: (Action) -> Unit) {
     Link("Compare saved windows", { open = true })
     if (open) ParallaxSheet("Your topics", "More links in recent checks", { open = false }) {
         Body("Dated links in two consecutive equal windows for the same topic and search settings. Copies are screened. More links do not establish more independent reporting or public interest.")
-        if (rows.isEmpty()) Body("No increase to show. Use the latest two complete checks in equal, back-to-back windows with no overlap. End each before the day of the check in UTC. The earlier check needs at least three reports.")
+        if (rows.isEmpty()) Body("No increase to show. Use the latest two complete checks in equal, back-to-back windows with no overlap. Move both dates so each window ends before the search day in UTC. In Library, look for Review next full window when available. The earlier check needs at least three reports.")
         rows.forEach { row ->
             Spacer(Modifier.height(12.dp))
             Eyebrow("${row.topic.region} · ${row.topic.language} · ${row.topic.days} days")
