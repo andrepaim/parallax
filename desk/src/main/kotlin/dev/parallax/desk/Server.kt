@@ -67,7 +67,7 @@ class Server(private val store: Store, private val engine: () -> Engine, private
             else -> throw Refused(404, "Nothing here.")
         }
     }
-    private fun view(id: String) = store.get(id)?.view(store.job(id), engine().busy(id)) ?: throw Refused(404, "This story is no longer on the desk.")
+    private fun view(id: String): StoryView = System.currentTimeMillis().let { at -> store.get(id)?.view(store.job(id), engine().busy(id), at) } ?: throw Refused(404, "This story is no longer on the desk.")
     private fun settings() = mapOf("limits" to store.settings(), "used" to mapOf("searches" to usage.today(Usage.SEARCH), "aiRequests" to usage.today(Usage.AI),
         "social" to usage.today(Usage.SOCIAL)), "search" to monid.available)
 
@@ -88,7 +88,7 @@ class Server(private val store: Store, private val engine: () -> Engine, private
         if (action == "restore") { engine().restore(id); return reply(exchange, 200, view(id)) }
         if (store.get(id) == null) throw Refused(404, "This story is no longer on the desk.")
         when (action) {
-            "seen" -> engine().seen(id)
+            "seen" -> engine().seen(id, body.get("at")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asLong ?: throw Refused(400, "Say which version was seen."))
             "refresh" -> engine().refresh(id)
             "follow" -> engine().follow(id, body.get("on")?.asBoolean ?: true)
             "move" -> engine().move(id, body.number("saying"), body.number("position"))

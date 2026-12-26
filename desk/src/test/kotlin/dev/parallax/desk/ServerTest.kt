@@ -60,6 +60,14 @@ class ServerTest {
         assertEquals(400, send("POST", "/api/settings", """{"searches":5}""").first)
         assertEquals(Settings(), store.settings())
     }
+    @Test fun `only what the reader was shown counts as seen`() {
+        val now = System.currentTimeMillis()
+        store.add(Story("s", now - DAY, builtAt = now - DAY, events = listOf(Event(1, "2026-12-01", addedAt = now - 5000), Event(2, "2026-12-02", addedAt = now - 1000))), null, now)
+        assertEquals(2, body(send("GET", "/api/story/s").second).number("fresh"))
+        assertEquals(1, body(send("POST", "/api/story/s/seen", """{"at":${now - 3000}}""").second).number("fresh"))
+        assertEquals("an older tab does not undo it", 1, body(send("POST", "/api/story/s/seen", """{"at":${now - 9000}}""").second).number("fresh"))
+        assertEquals(400, send("POST", "/api/story/s/seen", "{}").first)
+    }
     @Test fun `text pasted for a closed page becomes a source`() = runBlocking {
         send("POST", "/api/save", save)
         val id = store.stories().single().id

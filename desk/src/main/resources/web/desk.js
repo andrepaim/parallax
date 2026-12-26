@@ -60,7 +60,7 @@ const localTimes = text => (text ?? '').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(
 // State
 
 const memory = {get: k => { try { return localStorage.getItem('desk-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('desk-' + k, v); } catch {} }};
-let desk = null, story = null, visit = null, layout = memory.get('layout') === 'positions' ? 'positions' : 'timeline', followed = null, filter = '', draft = '', notice = '';
+let desk = null, story = null, visit = null, chosen = memory.get('layout') === 'positions' ? 'positions' : 'timeline', layout = chosen, followed = null, filter = '', draft = '', notice = '';
 const expanded = new Set();
 const unsent = new Map(); // Text pasted for a closed page, kept until it is used.
 const route = () => /^#\/story\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
@@ -98,7 +98,7 @@ const load = attempt(async () => {
     story = next; document.title = next.headline + ' · Parallax';
     if (!typing()) drawStory();
     // An update that arrives in a background tab has not been seen yet.
-    if (!document.hidden && (next.fresh || !next.seenAt)) await api(`story/${id}/seen`, {});
+    if (!document.hidden && (next.fresh || !next.seenAt)) await api(`story/${id}/seen`, {at: next.at});
   } else {
     visit = null; story = null; desk = await api('desk'); document.title = 'Parallax';
     if (!route()) drawDesk();
@@ -122,7 +122,8 @@ const save = attempt(async text => {
   text = text.trim();
   if (!text) return;
   const {saved} = await api('save', {text});
-  draft = '';
+  // The reader may already be typing the next link.
+  if (draft.trim() === text) draft = '';
   if (saved.length === 1 && !saved[0].new) { location.hash = '#/story/' + saved[0].id; return; }
   const fresh = saved.filter(s => s.new).map(s => s.id);
   await load();
@@ -258,15 +259,15 @@ function sources() {
 function drawStory() {
   const s = story, busy = !!s.doing, both = s.positions.length > 0;
   // A discussion can show opposing positions before any report is found. Then there is no timeline to choose.
-  const timed = s.events.length > 0;
-  if (!both) layout = 'timeline'; else layout = !timed ? 'positions' : memory.get('layout') === 'positions' ? 'positions' : 'timeline';
+  const timed = s.events.length > 0, read = s.sources.some(x => x.state === 'READ');
+  layout = !both ? 'timeline' : !timed ? 'positions' : chosen;
   draw(bar, h('a', {href: '#/', key: 'desk'}, h('b', null, 'Desk')), h('span', {class: 'mute'}, s.headline.length > 60 ? s.headline.slice(0, 58) + '…' : s.headline), h('span', {class: 'sp'}),
     h('span', {class: 'mute'}, busy ? s.doing + '…' : s.checkedAt ? 'Checked ' + ago(s.checkedAt) : ''),
     busy || s.needsText ? '' : h('button', {class: 's', key: 'check', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Check now'),
     h('button', {class: 's', key: 'follow', 'aria-pressed': String(s.following), onclick: attempt(async () => { await api(`story/${s.id}/follow`, {on: !s.following}); load(); })}, h('b', null, s.following ? 'Following' : 'Follow')));
   const fresh = s.events.filter(e => isNew(e.at)).length + s.positions.flatMap(p => p.sayings).filter(x => isNew(x.at)).length;
   const seed = s.seed, where = seed.site === 'Article' || seed.site === 'Pasted text' ? '' : ` on ${seed.site}`;
-  const button = (value, label) => h('button', {key: 'layout' + value, 'aria-pressed': String(layout === value), onclick: () => { memory.set('layout', value); drawStory(); }}, label);
+  const button = (value, label) => h('button', {key: 'layout' + value, 'aria-pressed': String(layout === value), onclick: () => { chosen = value; memory.set('layout', value); drawStory(); }}, label);
   draw(main,
     h('div', {class: 'top'}, h('div', null, h('h3', null, s.headline), s.summary ? h('p', null, h('button', {class: 'sum', key: 'summary', title: 'Show the sentences behind this summary', onclick: () => openPassages(s.summary.text, s.summary.passages)}, s.summary.text)) : '',
       fresh ? h('p', {style: {marginTop: '12px'}}, h('span', {class: 'fresh'}, `${fresh} new ${since(visit.since)}`)) : '',
@@ -275,14 +276,14 @@ function drawStory() {
       h('p', {class: 'quote'}, seed.social ? quoted(seed.text) : seed.text), h('small', null, [seed.author, where].join('') || '', seed.published ? `, ${date(seed.published)}. ` : seed.author ? '. ' : '', web(seed.url) ? outside(seed.url, 'Open original') : '')) : ''),
     s.needsText ? h('div', {style: {marginTop: '24px'}}, h('h3', null, s.problem), pasteBox(s.id, 'Text of the saved page', 'Parallax will find the rest of the story from that text.', async text => { await api(`story/${s.id}/text`, {text}); document.activeElement?.blur(); load(); })) : '',
     timed || both ? [
-      timed || busy || !s.builtAt ? '' : h('p', {class: 'mute', style: {marginTop: '24px'}}, 'No reporting on this was found yet. These positions come from the discussion.'),
+      timed || busy || !s.builtAt || read ? '' : h('p', {class: 'mute', style: {marginTop: '24px'}}, 'No reporting on this was found yet. These positions come from the discussion.'),
       h('div', {style: {display: 'flex', flexWrap: 'wrap', gap: '12px 20px', alignItems: 'center', margin: '28px 0 16px'}},
         both && timed ? h('div', {class: 'seg', role: 'group', 'aria-label': 'Story layout'}, button('timeline', 'Timeline'), button('positions', 'Positions')) : h('h3', null, both ? 'Positions' : s.provisional ? 'Timeline from page dates' : 'Timeline'),
         h('small', {class: 'mute', style: {flex: '1 1 260px'}}, both ? (layout === 'positions' ? 'Starts from the question people disagree on, with each side’s own words.' : 'Newest first, like a feed. Pick a point of view to follow it.')
           : s.provisional ? 'Parallax is still comparing what these pages say.' : busy ? s.doing + '…' : `No opposing position found in ${plural(s.sources.filter(x => x.state === 'READ').length, 'source')}.`)),
       h('div', null, layout === 'positions' ? positions() : timeline()), layout === 'positions' || !both ? facts() : facts().slice(-1).filter(() => s.conflicts.length)]
       : busy ? h('div', {style: {marginTop: '28px', maxWidth: '420px'}}, h('div', {class: 'work'}, h('i')), h('p', null, s.doing + '…'), s.waiting ? h('p', {class: 's mute'}, plural(s.waiting, 'page') + ' to read') : '')
-      : s.needsText || !s.builtAt ? '' : h('p', {class: 'empty'}, 'No reporting on this was found yet.' + (s.following ? ' Parallax will keep looking.' : '')),
+      : s.needsText || !s.builtAt ? '' : h('p', {class: 'empty'}, (read ? 'The pages found so far give no dates or events to show.' : 'No reporting on this was found yet.') + (s.following ? ' Parallax will keep looking.' : '')),
     sources(),
     h('div', {class: 's mute', style: {marginTop: '24px', display: 'flex', gap: '8px 20px', flexWrap: 'wrap'}}, !busy && s.nextCheck && s.following && s.builtAt ? h('span', null, `Next check ${until(s.nextCheck)}.`) : '',
       h('button', {class: 'link', key: 'remove', onclick: attempt(async () => { await api(`story/${s.id}/delete`, {}); location.hash = '#/'; say('Story removed.', 'Undo', attempt(async () => { await api(`story/${s.id}/restore`, {}); load(); })); })}, 'Remove this story')));
@@ -330,7 +331,15 @@ document.addEventListener('paste', e => {
   if (text.trim()) { e.preventDefault(); save(text); }
 });
 addEventListener('hashchange', () => { if (sheet.open) sheet.close(); load(); });
-new EventSource('/api/events').onmessage = e => { if (!route() || !e.data || e.data === route()) soon(); };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet.open) load(); });
+// A browser allows six connections to one address, so tabs in the background give theirs up and catch up when they return.
+let stream = null;
+function listen() {
+  stream?.close(); stream = null;
+  if (document.hidden) return;
+  stream = new EventSource('/api/events');
+  stream.onmessage = e => { if (!route() || !e.data || e.data === route()) soon(); };
+}
+document.addEventListener('visibilitychange', () => { listen(); if (!document.hidden && !sheet.open) load(); });
+listen();
 setInterval(() => { if (!document.hidden && !sheet.open) load(); }, 60000);
 load();
