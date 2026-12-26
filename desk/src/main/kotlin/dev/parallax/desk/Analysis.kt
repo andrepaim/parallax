@@ -368,7 +368,7 @@ fun answerInput(story: Story, question: Question, today: String): AnswerRequest 
     val known = story.usable.filter { it.grouped }.ifEmpty { story.usable }
     // An earlier statement whose source was dropped since then must not live on in a later answer.
     val earlier = story.asked.takeWhile { it.id != question.id }.map { q -> q.copy(points = q.points.filter(story::supports)) }
-        .filter { it.points.isNotEmpty() || it.waiting }.takeLast(3)
+        .filter { it.points.isNotEmpty() || it.waiting || it.missing.isNotEmpty() }.takeLast(3)
     val words = (question.text + " " + earlier.lastOrNull()?.text.orEmpty()).words().map { it.lowercase() }.filter { it.length > 3 }.toSet()
     fun shared(text: String) = text.words().map { it.lowercase() }.toSet().count { it in words }
     val sent = mutableMapOf<Int, Int>()
@@ -376,7 +376,7 @@ fun answerInput(story: Story, question: Question, today: String): AnswerRequest 
     val comments = story.threads.flatMap { thread -> thread.comments.map { thread to it } }.sortedWith(compareByDescending<Pair<Thread, Comment>> { shared(it.second.text) }.thenByDescending { it.second.likes }).take(60)
     return AnswerRequest(buildString {
         append("<data>\nStory: ${story.topic?.name.orEmpty().asData()}\nToday: $today\n${story.listedEvents()}${story.listedPositions()}")
-        if (earlier.isNotEmpty()) append("Earlier questions:\n" + earlier.joinToString("") { "Q: ${it.text.asData()}\nA: ${it.points.joinToString(" ") { point -> point.text }.ifEmpty { "(not answered yet)" }.asData()}\n" })
+        if (earlier.isNotEmpty()) append("Earlier questions:\n" + earlier.joinToString("") { "Q: ${it.text.asData()}\nA: ${it.points.joinToString(" ") { point -> point.text }.ifEmpty { if (it.waiting) "(not answered yet)" else "(the sources do not say)" }.asData()}\n" })
         append(sources)
         if (comments.isNotEmpty()) append("\nCOMMENTS\n" + comments.withIndex().joinToString("") { (i, c) -> "c${i + 1} (${c.first.site.label}): ${c.second.text.take(420).asData()}\n" })
         append("</data>\n\nThe reader's question: ${question.text.asData()}")
@@ -387,6 +387,10 @@ fun answerInput(story: Story, question: Question, today: String): AnswerRequest 
 fun Story.withAnswer(id: Int, reply: JsonObject, request: AnswerRequest, now: Long): Story {
     val points = reply.objects("points").mapNotNull { item ->
         val raw = item.strings("refs")
+        // A page can be dropped while the answer is being written. A statement that rested on it goes too, even if another page supports a part.
+        val lost = raw.mapNotNull { Regex("""\[?(\d+)\.(\d+)]?""").matchEntire(it.trim())?.destructured?.let { (source, sentence) -> Ref(source.toIntOrNull() ?: 0, sentence.toIntOrNull() ?: 0) } }
+            .any { it.sentence < (request.sent[it.source] ?: 0) && quote(it) == null }
+        if (lost) return@mapNotNull null
         val refs = refs(raw, request.sent, 3)
         // What commenters say stands apart from what sources report.
         val comments = if (refs.isNotEmpty()) emptyList() else raw.mapNotNull { Regex("""\[?c(\d{1,3})]?""").matchEntire(it.trim())?.groupValues?.get(1)?.toInt() }
@@ -394,5 +398,5 @@ fun Story.withAnswer(id: Int, reply: JsonObject, request: AnswerRequest, now: Lo
         val text = item.text("text").brief(420)
         if (text.isEmpty() || refs.isEmpty() && comments.isEmpty()) null else Point(text, refs, comments)
     }.take(4)
-    return copy(asked = asked.map { if (it.id == id) it.copy(answeredAt = maxOf(now, it.askedAt), points = points, missing = reply.text("missing").split(Regex("""[.!?;:]\s""")).first().brief(160), problem = "", read = request.sent.keys, known = request.known) else it })
+    return copy(asked = asked.map { if (it.id == id) it.copy(answeredAt = maxOf(now, it.askedAt), points = points, missing = reply.text("missing").split(Regex("""(?<=\p{Ll}{2})[.!?;]\s""")).first().brief(160), problem = "", read = request.sent.keys, known = request.known) else it })
 }

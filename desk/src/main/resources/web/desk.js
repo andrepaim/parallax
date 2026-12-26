@@ -96,7 +96,7 @@ function draw(target, ...children) {
 }
 // The question box keeps its text and caret, so an answer can appear while the next question is typed. An accent half typed cannot be kept.
 let composing = false;
-addEventListener('compositionstart', () => { composing = true; }); addEventListener('compositionend', () => { composing = false; });
+addEventListener('compositionstart', () => { composing = true; }); addEventListener('compositionend', () => { composing = false; if (route()) soon(); });
 const typing = () => composing || main.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value !== '' && document.activeElement.dataset.key !== 'ask';
 // Redrawing would take away a selection, and with it the card of a dictionary extension.
 const selecting = () => !getSelection().isCollapsed && main.contains(getSelection().anchorNode);

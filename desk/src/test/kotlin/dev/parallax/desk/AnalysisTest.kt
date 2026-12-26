@@ -175,6 +175,10 @@ class AnalysisTest {
         val both = dropped.copy(asked = listOf(first.copy(points = listOf(Point("Ana supports it and Bo opposes it.", listOf(Ref(1, 1), Ref(2, 1)))))))
         assertTrue("a statement goes when one of its sources does", both.view(null, false).asked.single().points.isEmpty())
         assertTrue("(not answered yet)" in answerInput(story.copy(asked = listOf(Question(5, "Who?", 1), Question(6, "Why?", 3))), Question(6, "Why?", 3), "2026-12-26").text)
+        val request = answerInput(story, Question(6, "Who?", 3), "2026-12-26")
+        val late = dropped.copy(asked = listOf(Question(6, "Who?", 3))).withAnswer(6, json("""{"points":[{"text":"Ana supports it and Bo opposes it.","refs":["1.1","2.1"]}],"missing":"whether the U.S. government approved it"}"""), request, now).asked.single()
+        assertTrue("page 2 was dropped while the answer was written", late.points.isEmpty()); assertEquals("whether the U.S. government approved it", late.missing)
+        assertTrue("Q: Who?\nA: (the sources do not say)" in answerInput(story.copy(asked = listOf(late, Question(7, "Why?", now))), Question(7, "Why?", now), "2026-12-26").text)
         assertFalse("an answer nobody can check any more is not repeated", "A: Bo Lind." in answerInput(dropped, Question(6, "Why?", 3), "2026-12-26").text)
     }
 }
