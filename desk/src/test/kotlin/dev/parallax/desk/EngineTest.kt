@@ -1,0 +1,198 @@
+package dev.parallax.desk
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import kotlinx.coroutines.*
+import okhttp3.mockwebserver.*
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.rules.TemporaryFolder
+
+/** The whole pipeline against a local stand-in for Monid and Hacker News. No request leaves the machine. */
+class EngineTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val server = MockWebServer()
+    private var time = java.time.Instant.parse("2026-12-26T12:00:00Z").toEpochMilli()
+    private var charge = 0
+    private var upstream = 200
+    private val runs = mutableListOf<String>()
+
+    private inner class Replies : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val path = request.path.orEmpty()
+            if (path.startsWith("/hn/items/7")) return MockResponse().setBody("""{"id":7,"title":"Quarry changes its licence","author":"tom","created_at":"2026-12-09T10:00:00Z","url":"",
+                "children":[{"id":8,"author":"ann","text":"I think this is <i>unfair</i> to us.","created_at":"2026-12-09T11:00:00Z","children":[]}]}""")
+            if (path.startsWith("/hn/items/404")) return MockResponse().setResponseCode(404)
+            if (path.startsWith("/hn/search")) return MockResponse().setBody("""{"hits":[]}""")
+            val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+            if (path == "/v1/inspect") return MockResponse().setBody("""{"price":{"type":"PER_CALL","amount":{"value":0,"currency":"USD"}}}""")
+            synchronized(runs) { runs.add(body.text("endpoint")) }
+            val output = if (body.text("endpoint") == "/free/search") """{"results":[]}""" else """{"posts":[]}"""
+            return MockResponse().setBody("""{"cost":{"value":$charge,"currency":"USD"},"status":"COMPLETED","providerResponse":{"httpStatus":$upstream},"output":$output}""")
+        }
+    }
+    @Before fun start() { server.dispatcher = Replies(); server.start() }
+    @After fun stop() = server.shutdown()
+
+    private class FakeAi(val fail: (String) -> Boolean = { false }) : Ai {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        override suspend fun search(task: Task, input: String) = ask(task, input)
+        override suspend fun ask(task: Task, input: String): JsonObject {
+            asked.add(task.name)
+            if (fail(task.name)) throw AiFailed("The AI did not finish its answer.")
+            return JsonParser.parseString(when (task.name) {
+                "name" -> """{"name":"Quarry licence change","language":"en","searchLanguage":"en","country":"US","queries":["quarry licence"],"names":["Quarry"],"discussion":"quarry licence"}"""
+                "comments" -> """{"question":"Fair?","positions":[]}"""
+                else -> """{"pages":[]}"""
+            }).asJsonObject
+        }
+    }
+    private fun engine(store: Store, ai: Ai, scope: CoroutineScope): Engine {
+        val usage = Usage(store, store::settings) { time }
+        val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
+        return Engine(store, Readers(monid, server.url("/hn/"), okhttp3.OkHttpClient()) { time }, monid, ai, scope, { time })
+    }
+    @get:Rule val limit: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(30)
+    private suspend fun until(check: () -> Boolean) = withTimeout(10_000) { while (!check()) delay(20) }
+
+    @Test fun `a story is built, scheduled and saved once`() = runBlocking {
+        val store = Store(null); val ai = FakeAi(); val engine = engine(store, ai, this)
+        val loop = engine.start()
+        val id = engine.save("https://news.ycombinator.com/item?id=7").single().first.id
+        until { store.get(id)!!.builtAt > 0 && !engine.busy(id) }
+        val story = store.get(id)!!
+        assertEquals("Quarry licence change", story.topic!!.name)
+        assertEquals("I think this is unfair to us.", story.threads.single().comments.single().text)
+        assertEquals(listOf("name", "comments", "extend"), ai.asked.toList())
+        assertEquals(Job(id, Step.SEARCH, time + 6 * 3_600_000L), store.job(id))
+        val (again, isNew) = engine.save("news.ycombinator.com/item?id=7").single()
+        assertEquals(id, again.id); assertFalse(isNew)
+        loop.cancelAndJoin()
+    }
+
+    @Test fun `a restart continues from the unfinished step`() = runBlocking {
+        val file = folder.root.toPath().resolve("desk.db")
+        var store = Store(file); var engine = engine(store, FakeAi { it == "name" }, this); var loop = engine.start()
+        val id = engine.save("https://news.ycombinator.com/item?id=7").single().first.id
+        until { store.job(id)?.attempts == 1 }
+        assertEquals(Step.NAME, store.job(id)!!.step)
+        assertEquals("The AI did not finish its answer.", store.get(id)!!.problem)
+        loop.cancelAndJoin(); store.close()
+        val before = server.requestCount
+        time += 60_000
+        store = Store(file); engine = engine(store, FakeAi(), this); loop = engine.start()
+        until { store.get(id)!!.builtAt > 0 }
+        assertEquals("the post was not read again", 0, (0 until server.requestCount).count { server.takeRequest().path!!.startsWith("/hn/items") && it >= before })
+        assertEquals("", store.get(id)!!.problem)
+        loop.cancelAndJoin(); store.close()
+    }
+
+    @Test fun `a charge stops every later call`() = runBlocking {
+        charge = 1
+        val store = Store(null); val usage = Usage(store, store::settings) { time }
+        val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
+        repeat(2) { assertTrue(runCatching { monid.search("a", Topic(), true) }.isFailure) }
+        assertEquals(1, runs.size); assertFalse(monid.available)
+    }
+
+    @Test fun `a failure behind Monid is not an empty result`() = runBlocking {
+        val store = Store(null); val usage = Usage(store, store::settings) { time }
+        val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
+        assertTrue(monid.search("a", Topic(), true).isEmpty())
+        upstream = 429; assertTrue(runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is LimitReached)
+        upstream = 502; assertTrue(runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is java.io.IOException)
+        upstream = 403; assertFalse("a refused search is not a missing post", runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is NotFound)
+        upstream = 404; assertTrue(runCatching { monid.redditPost("a") }.exceptionOrNull() is NotFound)
+        upstream = 200; assertTrue("a reply without its list", runCatching { monid.redditComments("a") }.isFailure)
+        assertTrue(monid.available)
+    }
+
+    @Test fun `a silent AI process is stopped in time`() = runBlocking {
+        val script = folder.newFile("codex"); script.writeText("#!/bin/sh\nexec sleep 20\n"); script.setExecutable(true)
+        val store = Store(null); val start = System.nanoTime()
+        val codex = Codex(Usage(store, store::settings), script.path, timeoutMs = 200)
+        assertEquals("The AI took too long to answer.", runCatching { codex.ask(Tasks.name, "x") }.exceptionOrNull()?.message)
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
+    }
+
+    @Test fun `a failed web search is tried again and slow pages are still read`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi { it == "extend" }, this); val loop = engine.start()
+        val seed = Seed(Site.TEXT, sentences = listOf("Quarry changed its licence."))
+        store.add(Story("s", time, seed, Topic("Quarry", queries = listOf("quarry")), sources = listOf(Source(1, "http://127.0.0.1/a", publisher = "a.com")), nextId = 2), null, time)
+        store.schedule(Job("s", Step.EXTEND, time)); engine.refresh("s")
+        until { store.get("s")!!.builtAt > 0 }
+        assertEquals(0L, store.get("s")!!.searchedWebAt)
+        assertNotEquals(SourceState.WAITING, store.get("s")!!.source(1)!!.state)
+        loop.cancelAndJoin()
+    }
+
+    @Test fun `pasting cannot replace a text that is already quoted`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this)
+        store.add(Story("s", time, sources = listOf(page(1, "a.com", "", "One."), Source(2, "https://b.com/2", state = SourceState.LIMITED))), null, time)
+        assertTrue(runCatching { engine.paste("s", 1, "Something else entirely.") }.isFailure)
+        assertTrue(runCatching { engine.paste("s", null, "Something else entirely.") }.isFailure)
+        assertEquals(listOf("One."), store.get("s")!!.source(1)!!.sentences)
+        engine.paste("s", 2, "The text of the closed page."); assertEquals(SourceState.READ, store.get("s")!!.source(2)!!.state)
+    }
+
+    @Test fun `pages held back by a limit are read when it allows`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this); val loop = engine.start()
+        store.add(Story("s", time, Seed(Site.TEXT, sentences = listOf("Text.")), Topic("Quarry"), sources = listOf(Source(1, "https://a.com/1")), following = false, pagesAt = time + 60_000), null, time)
+        store.schedule(Job("s", Step.DONE, time)); engine.restore("s")
+        until { store.job("s")?.step == Step.READ_MORE }
+        assertEquals(time + 60_000, store.job("s")!!.runAt)
+        loop.cancelAndJoin()
+    }
+
+    @Test fun `limits stop before the call and say when to continue`() {
+        val store = Store(null); val usage = Usage(store, store::settings) { time }
+        repeat(45) { usage.take(Usage.SOCIAL) }
+        val error = assertThrows(LimitReached::class.java) { usage.take(Usage.SOCIAL) }
+        assertEquals(time + 3_600_000, error.retryAt)
+        time += 3_600_001; usage.take(Usage.SOCIAL)
+    }
+
+    @Test fun `a missing thread asks for its text`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this); val loop = engine.start()
+        val id = engine.save("https://news.ycombinator.com/item?id=404").single().first.id
+        until { store.get(id)!!.needsText }
+        assertNull(store.job(id)); loop.cancelAndJoin()
+    }
+
+    @Test fun `a story deleted before its work began runs again after an undo`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this); val loop = engine.start()
+        val id = engine.save("https://news.ycombinator.com/item?id=7").single().first.id
+        yield(); engine.delete(id); assertFalse(engine.busy(id)); engine.restore(id)
+        until { store.get(id)!!.builtAt > 0 }
+        loop.cancelAndJoin()
+    }
+
+    @Test fun `delete can be undone and an undone link can be saved again`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this)
+        val id = engine.save("https://example.com/a").single().first.id
+        engine.delete(id); assertTrue(store.stories().isEmpty()); assertNull(store.job(id))
+        engine.restore(id); assertEquals(Step.OPEN, store.job(id)!!.step)
+        store.schedule(Job(id, Step.POSITIONS, time + 5)); engine.delete(id); engine.restore(id)
+        assertEquals("an undo continues at the same step", Job(id, Step.POSITIONS, time + 5), store.job(id))
+        store.dropJob(id); engine.delete(id); engine.restore(id); assertNull("a story that is not followed stays quiet", store.job(id))
+        engine.delete(id)
+        assertTrue(engine.save("https://example.com/a").single().second)
+    }
+
+    @Test fun `checks slow down when a story goes quiet`() {
+        val story = Story(savedAt = time)
+        assertEquals(6 * 3_600_000L, nextCheck(story, time) - time)
+        assertEquals(DAY, nextCheck(story, time + 4 * DAY) - time - 4 * DAY)
+        assertEquals(7 * DAY, nextCheck(story, time + 15 * DAY) - time - 15 * DAY)
+        assertEquals(DAY, nextCheck(story.copy(newsAt = time + 10 * DAY), time + 15 * DAY) - time - 15 * DAY)
+    }
+
+    @Test fun `copies are listed without adding a voice`() {
+        val text = (1..12).map { "Sentence number $it says something quite specific about the licence of Quarry." }.toTypedArray()
+        val story = Story("s", sources = listOf(page(1, "a.com", "", *text), Source(2, "https://b.com/2", publisher = "b.com")))
+        val copy = story.withPage(page(2, "b.com", "", *text)).source(2)!!
+        assertEquals(SourceState.COPY, copy.state); assertEquals(1, copy.copyOf); assertTrue(copy.sentences.isEmpty())
+        val failed = Story("s", sources = listOf(Source(1, "https://b.com/2", state = SourceState.FAILED), Source(2, "https://b.com/2?x=1", publisher = "b.com")))
+        assertEquals("a page that failed does not hide a readable one", SourceState.READ, failed.withPage(page(2, "b.com", "", *text).copy(url = "https://b.com/2")).source(2)!!.state)
+    }
+}

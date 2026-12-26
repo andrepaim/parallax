@@ -1,0 +1,110 @@
+package dev.parallax.desk
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
+import java.io.IOException
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+class AiFailed(message: String) : IOException(message)
+
+interface Ai {
+    /** Answers from [input] alone. [input] can contain text from any website, so the request can use no tools. */
+    suspend fun ask(task: Task, input: String): JsonObject
+    /** Searches the web. [input] must come from the topic, never from page text. */
+    suspend fun search(task: Task, input: String): JsonObject
+}
+
+data class Task(val name: String, val instructions: String, val schema: String, val quick: Boolean = false)
+
+/** The Codex CLI signed in with the reader's own ChatGPT plan, started in an empty folder for one answer. */
+class Codex(private val usage: Usage, private val command: String = "codex", private val model: String = "gpt-6.3-astra",
+            private val quickModel: String = "gpt-6.2-sol", private val timeoutMs: Long = 240_000) : Ai {
+    private val slots = Semaphore(4)
+
+    override suspend fun ask(task: Task, input: String) = run(task, input, web = false)
+    override suspend fun search(task: Task, input: String) = run(task, input, web = true)
+
+    private fun arguments(folder: String, schema: String, task: Task, web: Boolean) = buildList {
+        addAll(listOf(command, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--no-subagents",
+            "--sandbox", "read-only", "--web-search", if (web) "live" else "disabled", "-c", "approval_policy=\"never\"",
+            "-C", folder, "--model", if (task.quick || web) quickModel else model, "--effort", "low", "--output-schema", schema, "--json"))
+        for (feature in features) { add("--disable"); add(feature) }
+        // Codex reaches web search through this host. Without web search it stays off and any tool call fails.
+        if (!web) { add("--disable"); add("code_mode_host") }
+        add("-")
+    }
+
+    private suspend fun run(task: Task, input: String, web: Boolean): JsonObject = slots.withPermit {
+        usage.take(Usage.AI)
+        val folder = Files.createTempDirectory("parallax-ai")
+        try {
+            val schema = Files.createTempFile("parallax-schema", ".json")
+            try {
+                Files.writeString(schema, task.schema)
+                val builder = ProcessBuilder(arguments(folder.toString(), schema.toString(), task, web)).directory(folder.toFile())
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                builder.environment().remove("MONID_API_KEY")
+                val process = try { builder.start() } catch (_: IOException) {
+                    throw AiFailed("The Codex CLI could not start. Install it and run “codex login”.")
+                }
+                // Reading a pipe cannot be interrupted, so both ends have their own thread and only the wait for them is cancelled.
+                // Killing the process then ends the threads.
+                val output = CompletableDeferred<List<String>>()
+                thread(isDaemon = true) { runCatching { process.outputStream.bufferedWriter().use { it.write(task.instructions + "\n\n" + input) } } }
+                thread(isDaemon = true) { output.complete(runCatching { process.inputStream.bufferedReader().readLines() }.getOrDefault(emptyList())) }
+                val lines = try {
+                    withTimeout(timeoutMs) { output.await() }
+                } catch (_: TimeoutCancellationException) {
+                    throw AiFailed("The AI took too long to answer.")
+                } finally {
+                    process.descendants().forEach { it.destroyForcibly() }
+                    process.destroyForcibly().waitFor(2, TimeUnit.SECONDS)
+                }
+                parseCodex(lines, web)
+            } finally { Files.deleteIfExists(schema) }
+        } finally { folder.toFile().deleteRecursively() }
+    }
+
+    companion object {
+        private val features = listOf("shell_tool", "unified_exec", "apps", "plugins", "browser_use", "browser_use_external", "computer_use",
+            "in_app_browser", "image_generation", "view_image", "multi_agent", "hooks", "goals", "sleep_tool", "tool_suggest",
+            "skill_mcp_dependency_install", "workspace_dependencies")
+    }
+}
+
+private val answerItems = setOf("agent_message", "reasoning", "error")
+private val searchItems = answerItems + setOf("web_search", "tool_call")
+
+/** An answer counts only if Codex finished and used no tool beyond what the request allowed. */
+internal fun parseCodex(lines: List<String>, web: Boolean): JsonObject {
+    var answer: String? = null
+    var finished = false
+    var problem = ""
+    for (line in lines) {
+        val event = runCatching { JsonParser.parseString(line).asJsonObject }.getOrNull() ?: continue
+        when (event.text("type")) {
+            "item.started", "item.completed", "item.updated" -> {
+                val item = event.getAsJsonObject("item") ?: continue
+                val type = item.text("type")
+                if (type !in (if (web) searchItems else answerItems) || type == "tool_call" && item.text("tool") !in setOf("exec", "wait"))
+                    throw AiFailed("The AI tried to use a tool, so its answer was discarded.")
+                if (type == "agent_message" && event.text("type") == "item.completed") answer = item.text("text")
+            }
+            "turn.completed" -> finished = true
+            "turn.failed", "error" -> problem = (event.getAsJsonObject("error") ?: event).text("message")
+        }
+    }
+    if (!finished || answer == null) throw AiFailed(when {
+        "usage limit" in problem.lowercase() || "rate limit" in problem.lowercase() -> "Your ChatGPT plan’s usage limit has been reached."
+        "log in" in problem.lowercase() || "401" in problem || "unauthorized" in problem.lowercase() -> "Codex is signed out. Run “codex login” in a terminal."
+        else -> "The AI did not finish its answer."
+    })
+    return try { JsonParser.parseString(answer).asJsonObject } catch (_: RuntimeException) { throw AiFailed("The AI returned an unreadable answer.") }
+}
