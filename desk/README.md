@@ -8,7 +8,7 @@ A web app that runs on your PC. Paste a link to a post or an article and carry o
 desk/parallax
 ```
 
-Then open <http://127.0.0.1:4747>. Stories update while it is running, and overdue ones are checked at the next start. Choose another port with `desk/parallax serve 4748`.
+Then open <http://127.0.0.1:4747>. Stories update while it is running, and overdue ones are checked at the next start. Press Ctrl+C to stop. Choose another port with `desk/parallax serve 4748`.
 
 It needs:
 
@@ -40,7 +40,17 @@ Stories are stored in `~/.local/share/parallax/desk.db`, which only your account
 cd desk && ./gradlew test
 ```
 
-The tests make no outside requests. To repeat the measurements in [desk-step-0.md](../docs/plans/desk-step-0.md), put links in a file outside Git and run:
+The tests make no outside requests. To check the page in a real browser, start an invented story and run the page check, which needs Playwright:
+
+```bash
+cd desk && ./gradlew demo -Pport=4799
+```
+
+```bash
+cd desk && PLAYWRIGHT=/path/to/playwright-core CHROME=/path/to/chrome node check-page.mjs 4799
+```
+
+To measure real links, put them in a file outside Git, one on each line. The results contain other people's text, so keep them outside Git too:
 
 ```bash
 desk/parallax probe ~/links.txt ~/new-results-folder
