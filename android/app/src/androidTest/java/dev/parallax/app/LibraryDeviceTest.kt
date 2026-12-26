@@ -124,7 +124,8 @@ class LibraryDeviceTest {
         assertEquals(link, screen.value.url)
         tap("Paste post text")
         ui.onNode(hasSetTextAction()).performTextInput("The bridge reopened.")
-        tap("Read post")
+        // Let the keyboard settle, then invoke the enabled action independent of IME animation.
+        ui.onNodeWithText("Read post").assertIsEnabled().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         ui.waitForIdle()
         assertEquals(listOf(Action.Read, Action.PastePost("The bridge reopened.")), actions)
     }

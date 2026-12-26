@@ -62,6 +62,13 @@ internal fun SettingsPage(state: State, act: (Action) -> Unit, openAccount: () -
             Rule()
             AutomaticSettings(state) { save(settings.copy(automatic = it)) }
             Rule()
+            SectionTitle("Start screen")
+            Body("Choose where to start when you launch Parallax. Today uses your saved topics. Shared links always open the article field.")
+            FlowRow(Modifier.selectableGroup().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Article reader", !settings.startInToday, { save(settings.copy(startInToday = false)) })
+                Choice("Today", settings.startInToday, { save(settings.copy(startInToday = true)) })
+            }
+            Rule()
             AppearanceSettings(settings, ::save)
             SectionTitle("Passage explanations", Modifier.padding(top = 18.dp, bottom = 6.dp))
             Body("Choose defaults here. You can change them for each passage.")

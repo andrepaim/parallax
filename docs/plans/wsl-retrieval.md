@@ -32,3 +32,23 @@ All four curated Pix lists put the three scoped events in their first three posi
 ## Generalization check
 
 A subsequent diagnostic used two Codex web requests for each of the ten frozen topics, one for reporting and one with institution or event terms. We took the first ten HTTPS results per request without manually choosing publishers. The 165 distinct links yielded 85 readable pages. Only 34 had a publication date prefix within the requested window. This crude metadata count predates the government byline fix. It includes official pages and says nothing about reporting independence. Browser search results cannot stand in for gateway citations. The ten-topic paired qualification remains open.
+
+### Android replay
+
+A WSL harness passed the two saved lists per topic through the Android TopicSearch class as synthetic WebAnswer objects. It returned stored readable articles for normalized links, treated other responses as unavailable, and made no calls to either search provider. This produced 167 candidate positions after deduplication within each topic. Repeated links across topics count again.
+
+| Frozen topic ID | Candidates | Dated reports before fallback | Dated reports with fallback |
+| --- | ---: | ---: | ---: |
+| copom | 16 | 6 | 6 |
+| bus | 18 | 6 | 7 |
+| chips | 17 | 5 | 5 |
+| artemis | 15 | 2 | 2 |
+| rumor | 17 | 0 | 0 |
+| tax | 17 | 1 | 2 |
+| pix | 18 | 3 | 4 |
+| stf | 14 | 2 | 2 |
+| dengue | 15 | 2 | 2 |
+| forest | 20 | 4 | 4 |
+| **Total** | **167** | **31** | **34** |
+
+For the second pass, ten undated, readable pages outside the government domains were fetched again with the 2.0 extractor. Three had article-specific structured publication dates with unchanged extracted sentences. The fallback omits nested recommendations, conflicting dates and modification times. The remaining candidates included 70 government-domain positions, which can include inaccessible links. The 34 dated reports in this replay and 34 date prefixes in the earlier screen use different definitions. Neither measures whether each report matches the requested event. The rumor topic still has no dated reports. The same WSL setup also parsed ten entries from a captured Brazilian Google Trends feed.

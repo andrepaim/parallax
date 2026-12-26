@@ -16,7 +16,7 @@ import dev.parallax.app.discovery.topic.today
 import dev.parallax.app.formatSavedAt
 
 @Composable
-internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
+internal fun TodayPage(state: State, act: (Action) -> Unit, library: () -> Unit, close: () -> Unit) {
     BackHandler(onBack = close)
     var latest by rememberSaveable { mutableStateOf(false) }
     var unread by rememberSaveable { mutableStateOf(true) }
@@ -26,6 +26,11 @@ internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
     WorkspaceFrame("Today", "Back to home", close) {
         LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Link("Open an article", close)
+                    Link("Explore a topic", { act(Action.ExploreTopics) })
+                    Link("Open Library", library)
+                }
                 Headline("Your topics")
                 Body("From checks saved on this device. Up to 40 links per topic, including older discoveries.")
                 last?.let { Body("Latest saved check · ${formatSavedAt(it)}") }
@@ -36,7 +41,7 @@ internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
                 if (!latest) Body("Unread possible corrections and edits come first, followed by new links.")
                 LocalTrends(state, act)
                 if (state.error.isNotBlank()) Body(state.error)
-                if (visible.isEmpty()) Body(if (last == null) "No active topics. Review followed topics in Library."
+                if (visible.isEmpty()) Body(if (last == null) "No active topics. Start in Explore and choose Follow this topic, or review followed topics in Library."
                     else if (entries.isEmpty()) "No saved links yet."
                     else "All caught up. Turn off Unread only to see earlier links.")
             }
