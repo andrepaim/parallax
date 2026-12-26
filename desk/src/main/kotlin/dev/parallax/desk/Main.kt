@@ -1,8 +1,12 @@
 package dev.parallax.desk
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
+import java.net.BindException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 private val home: Path = Path.of(System.getProperty("user.home"))
@@ -17,11 +21,33 @@ fun main(args: Array<String>) {
             Store(dataFolder.resolve("desk.db")).use { ledger -> runBlocking { probe(links, Path.of(args[2]), ledger) } }
             exitProcess(0)
         }
+        null, "serve" -> serve(args.getOrNull(1)?.let { it.toIntOrNull()?.takeIf { port -> port in 1024..65535 } ?: usage() } ?: 4747)
         else -> usage()
     }
 }
 
+private fun serve(port: Int) {
+    val address = "http://127.0.0.1:$port"
+    Files.createDirectories(dataFolder)
+    // Two processes would run every job twice.
+    val lock = FileChannel.open(dataFolder.resolve("desk.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE).tryLock()
+    if (lock == null) { println("Parallax is already running. Open $address"); exitProcess(0) }
+    val store = Store(dataFolder.resolve("desk.db"))
+    store.purge(System.currentTimeMillis() - 7 * DAY)
+    val usage = Usage(store, store::settings)
+    val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    lateinit var engine: Engine
+    val server = try { Server(store, { engine }, usage, monid, port) } catch (_: BindException) {
+        System.err.println("Port $port is in use. Choose another: parallax-desk serve 4748"); exitProcess(1)
+    }
+    engine = Engine(store, Readers(monid), monid, Codex(usage), scope, changed = server::changed)
+    engine.start(); server.start()
+    if (!monid.available) println("No Monid key in $keyFile, so Parallax can’t search for reporting.")
+    println("Parallax is running at $address\nPress Ctrl+C to stop. Unfinished stories continue next time.")
+    Runtime.getRuntime().addShutdownHook(thread(start = false) { server.close(); runBlocking { withTimeoutOrNull(3000) { scope.coroutineContext.job.cancelAndJoin() } }; store.close() })
+}
 private fun usage(): Nothing {
-    System.err.println("Usage: parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER")
+    System.err.println("Usage: parallax-desk [serve [PORT]]\n       parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER")
     exitProcess(2)
 }
