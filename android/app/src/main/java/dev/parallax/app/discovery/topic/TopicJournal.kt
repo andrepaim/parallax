@@ -53,16 +53,12 @@ internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): Followe
         val old = prior[url]
         val fingerprint = digest(article.title + "\n" + article.sentences.joinToString("\n"))
         if (old?.fingerprint == fingerprint) {
-            items[url] = old
+            items[url] = if (old.marker == null) old.copy(marker = article.correctionMarker()) else old
             continue
         }
         if (old == null) added++ else changed++
         val marker = article.correctionMarker()
-        val label = when {
-            old == null -> "New report"
-            marker != null && marker != old.marker -> "Possible correction"
-            else -> "Text changed"
-        }
+        val label = old?.changeLabel(marker) ?: "New report"
         items[url] = TopicItem(url, article.title.take(500), article.publisher, hit.date.orEmpty(),
             fingerprint, label, old?.firstSeen ?: at, at, marker = marker)
     }

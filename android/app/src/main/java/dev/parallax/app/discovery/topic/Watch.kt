@@ -19,7 +19,12 @@ internal fun FollowedTopic.due(time: Long, zone: ZoneId = ZoneId.systemDefault()
 
 private val marker = Regex("""(?i)^(correction|corrected|errata|correção|corrigido|retificação|onde se lê)\b""")
 internal fun Article.correctionMarker() = (listOf(title) + sentences).filter { marker.containsMatchIn(it.trim()) }
-    .takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::digest)
+    .takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::digest).orEmpty()
+
+// Null is an older journal without a baseline. An empty string means no phrase was found.
+internal fun TopicItem.changeLabel(current: String): String =
+    if (marker != null && current.isNotEmpty() &&
+        (marker != current || !read && change == "Possible correction")) "Possible correction" else "Text changed"
 
 internal fun FollowedTopic.finishWatch(reserved: FollowedTopic, article: Article?, time: Long): FollowedTopic {
     val active = watch ?: return this
@@ -29,9 +34,11 @@ internal fun FollowedTopic.finishWatch(reserved: FollowedTopic, article: Article
     if (article == null || article.restricted || article.url != old.url || article.title.isBlank() || article.sentences.isEmpty())
         return copy(watch = active.copy(status = "Unavailable · saved text fingerprint retained"))
     val fingerprint = digest(article.title + "\n" + article.sentences.joinToString("\n"))
-    if (fingerprint == old.fingerprint) return copy(watch = active.copy(status = "No text change"))
     val correction = article.correctionMarker()
-    val label = if (correction != null && correction != old.marker) "Possible correction" else "Text changed"
+    if (fingerprint == old.fingerprint) return copy(
+        items = items.map { if (it.url == old.url) old.copy(marker = correction) else it },
+        watch = active.copy(status = "No text change"))
+    val label = old.changeLabel(correction)
     val next = old.copy(title = article.title.take(500), fingerprint = fingerprint, changed = time, change = label,
         read = false, marker = correction)
     return copy(items = items.map { if (it.url == old.url) next else it }, watch = active.copy(status = label))

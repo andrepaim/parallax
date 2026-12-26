@@ -9,7 +9,7 @@ import org.junit.Test
 class WatchTest {
     private val page = Article("https://news.org/story", "Roads", "News", "2026-01-01", listOf("Bridge open."))
     private val first = TopicItem(page.url, page.title, page.publisher, page.publishedAt,
-        digest("Roads\nBridge open."), "New report", 1, 1, true)
+        digest("Roads\nBridge open."), "New report", 1, 1, true, marker = "")
     private val off = FollowedTopic("id", "roads", "en", "US", 1, 1, listOf(first),
         listOf(TopicCheck(1, 1, 1, 0, false, page.publishedAt, page.publishedAt)))
     private val on = off.copy(watch = Watch(first.url, false, "ticket"))
@@ -49,6 +49,20 @@ class WatchTest {
         assertEquals("Possible correction", today(listOf(revised)).single().report.change)
         assertFalse(revised.items.single().read)
         val edit = correction.copy(title = "New title")
-        assertEquals("Text changed", revised.finishWatch(revised, edit, now + CHECK_INTERVAL).items.single().change)
+        assertEquals("Possible correction", revised.finishWatch(revised, edit, now + CHECK_INTERVAL).items.single().change)
+        val seen = revised.copy(items = listOf(revised.items.single().copy(read = true)))
+        assertEquals("Text changed", seen.finishWatch(seen, edit, now + CHECK_INTERVAL).items.single().change)
+        val legacy = on.copy(items = listOf(first.copy(marker = null)))
+        assertEquals("Text changed", legacy.finishWatch(legacy, correction, now).items.single().change)
+        val baseline = legacy.finishWatch(legacy, page, now)
+        assertEquals("", baseline.items.single().marker)
+        assertEquals("Possible correction", baseline.finishWatch(baseline, correction, now + CHECK_INTERVAL).items.single().change)
+    }
+
+    @Test fun aPausedTopicRejectsManualUpdates() {
+        val check = on.checks.single()
+        val run = TopicRun(on.query(java.time.LocalDate.parse(check.end)), 1, Stage.COMPLETE,
+            listOf(TopicHit(first.url, listOf(0 to 1), now, first.publisher, Access.REPORT, page)))
+        assertThrows(IllegalArgumentException::class.java) { observe(run, on.copy(paused = true), now) }
     }
 }

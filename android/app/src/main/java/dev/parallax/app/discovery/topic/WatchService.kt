@@ -56,7 +56,7 @@ class WatchService : JobService() {
             var reserved: FollowedTopic? = null
             journal.update { rows -> rows.map {
                 if (it.id != topic.id || it.watch != topic.watch || !it.due(now)) it else
-                    it.copy(lastAttempt = now, watch = it.watch?.copy(status = "Attempt reserved")).also { row -> reserved = row }
+                    it.copy(lastAttempt = now, watch = it.watch?.copy(status = "Attempt started · no result recorded")).also { row -> reserved = row }
             } }
             val ticket = reserved ?: continue
             val watch = requireNotNull(ticket.watch)
@@ -96,7 +96,8 @@ class WatchService : JobService() {
             val committed = journal.topics.value.singleOrNull { it.id == ticket.id }
             if (watch.alerts && committed != null && !committed.paused && !committed.muted &&
                 committed.watch?.id == watch.id && committed.items.any {
-                    it.url == watch.url && it.changed == at && it.change == "Possible correction"
+                    it.url == watch.url && it.changed == at && it.change == "Possible correction" &&
+                        it.marker != ticket.items.single { previous -> previous.url == watch.url }.marker
                 }) postAlert()
         }
     }
