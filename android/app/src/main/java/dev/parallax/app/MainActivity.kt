@@ -137,9 +137,14 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     signInPhase = connection.phase, catalog = connection.catalog) }
             }
         }
-        viewModelScope.launch { journal.topics.collect { rows -> state.update { it.copy(follows = rows) } } }
+        viewModelScope.launch {
+            try { journal.load() } catch (_: Exception) { ensureActive() }
+            journal.topics.collect { rows ->
+                state.update { it.copy(follows = rows) }
+                runCatching { WatchService.sync(app, rows) }.onFailure { fail("Could not schedule page checks. Try again from Library.") }
+            }
+        }
         viewModelScope.launch { journal.loadProblem.collect { error -> state.update { it.copy(journalProblem = error) } } }
-        act(Action.RecoverTopics(false))
         updateHistory {}
     }
 
@@ -340,6 +345,15 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             }
             is Action.PauseTopic -> editTopics({ rows -> rows.map {
                 if (it.id == action.id) it.copy(paused = action.paused) else it
+            } })
+            is Action.WatchTopic -> editTopics({ rows -> rows.map { topic ->
+                if (topic.id != action.topicId) topic else {
+                    val target = action.url?.let { url ->
+                        require(!topic.paused && topic.items.any { it.url == url && watchable(it) })
+                        Watch(url, action.alerts, java.util.UUID.randomUUID().toString())
+                    }
+                    topic.copy(watch = target)
+                }
             } })
             is Action.MarkTopicRead -> editTopics({ rows -> rows.markRead(action.item, action.read) })
             is Action.MuteTopic -> editTopics({ rows -> rows.map {

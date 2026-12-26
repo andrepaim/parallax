@@ -18,12 +18,14 @@ import kotlinx.coroutines.sync.withLock
 data class TopicItem(
     val url: String, val title: String, val publisher: String, val date: String,
     val fingerprint: String, val change: String, val firstSeen: Long, val changed: Long, val read: Boolean = false,
+    val marker: String? = null,
 )
 data class TopicCheck(val time: Long, val count: Int, val newCount: Int, val changedCount: Int, val partial: Boolean,
     val start: String, val end: String, val searchedAt: Long = 0)
 data class FollowedTopic(
     val id: String, val phrase: String, val language: String, val region: String, val days: Int,
     val searches: Int, val items: List<TopicItem>, val checks: List<TopicCheck>, val paused: Boolean = false, val muted: Boolean = false,
+    val watch: Watch? = null, val lastAttempt: Long = 0,
 ) {
     fun query(end: LocalDate) = TopicQuery(phrase, language, region, end.minusDays(days - 1L), end, searches)
     fun matches(query: TopicQuery) = query(query.end) == query
@@ -31,7 +33,7 @@ data class FollowedTopic(
 
 internal fun TopicQuery.days() = ChronoUnit.DAYS.between(start, end) + 1
 
-private fun digest(text: String) = MessageDigest.getInstance("SHA-256")
+internal fun digest(text: String) = MessageDigest.getInstance("SHA-256")
     .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
 internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): FollowedTopic {
@@ -55,15 +57,23 @@ internal fun observe(run: TopicRun, previous: FollowedTopic?, at: Long): Followe
             continue
         }
         if (old == null) added++ else changed++
+        val marker = article.correctionMarker()
+        val label = when {
+            old == null -> "New report"
+            marker != null && marker != old.marker -> "Possible correction"
+            else -> "Text changed"
+        }
         items[url] = TopicItem(url, article.title.take(500), article.publisher, hit.date.orEmpty(),
-            fingerprint, if (old == null) "New report" else "Text changed", old?.firstSeen ?: at, at)
+            fingerprint, label, old?.firstSeen ?: at, at, marker = marker)
     }
     require(items.isNotEmpty())
     // A missing result is neither a withdrawal nor proof that a report vanished.
-    val retained = (items.values + prior.values.filter { it.url !in items }).take(40)
+    val retained = (items.values + prior.values.filter { it.url !in items }
+        .sortedByDescending { it.url == previous?.watch?.url }).take(40)
     val check = TopicCheck(at, items.size, added, changed, run.stage == Stage.PARTIAL, q.start.toString(), q.end.toString(), run.searchedAt)
     return FollowedTopic(previous?.id ?: UUID.randomUUID().toString(), q.phrase, q.language, q.region,
-        q.days().toInt(), q.searches, retained, (listOf(check) + previous?.checks.orEmpty()).take(12), muted = previous?.muted == true)
+        q.days().toInt(), q.searches, retained, (listOf(check) + previous?.checks.orEmpty()).take(12), muted = previous?.muted == true,
+        watch = previous?.watch, lastAttempt = previous?.lastAttempt ?: 0L)
 }
 
 internal class TopicJournal private constructor(file: File) {
@@ -117,6 +127,7 @@ internal class TopicJournal private constructor(file: File) {
             topic.query(LocalDate.now(java.time.ZoneOffset.UTC))
             require(topic.id.isNotBlank() && topic.items.isNotEmpty())
             topic.checks.forEach { require(topic.query(LocalDate.parse(it.end)).start == LocalDate.parse(it.start)) }
+            topic.watch?.let { watch -> require(topic.items.any { it.url == watch.url && watchable(it) }) }
             topic.items.forEach {
                 PublicWeb.cleanUrl(it.url)
                 require(it.title.isNotBlank() && it.fingerprint.length == 64 && it.publisher.isNotBlank())

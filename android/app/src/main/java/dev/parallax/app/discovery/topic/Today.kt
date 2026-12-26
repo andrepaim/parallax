@@ -16,12 +16,17 @@ internal fun today(follows: List<FollowedTopic>, chronological: Boolean = false)
         val prior = group.map { it.second }.filter { it.fingerprint != latest.fingerprint && it.changed < latest.changed }
             .maxOfOrNull { it.changed }
         val first = same.filter { prior == null || it.changed > prior }.minBy { it.changed }
-        val display = if (prior != null || same.any { it.change == "Text changed" }) first.copy(change = "Text changed") else first
+        val display = when {
+            same.any { it.change == "Possible correction" } -> first.copy(change = "Possible correction")
+            prior != null || same.any { it.change == "Text changed" } -> first.copy(change = "Text changed")
+            else -> first
+        }
         TodayItem(display, group.map { it.first }, same.none { it.read })
     }
     val recent = compareByDescending<TodayItem> { it.report.changed }.thenBy { it.report.url }
     if (chronological) return entries.sortedWith(recent)
     return entries.sortedWith(compareByDescending<TodayItem> { it.unread }
+        .thenByDescending { it.report.change == "Possible correction" }
         .thenByDescending { it.report.change == "Text changed" }.then(recent))
 }
 
