@@ -273,7 +273,9 @@ function facts() {
   return parts;
 }
 function asked(q) {
-  const act = (action, label) => h('button', {class: 'link', key: action + q.id, onclick: attempt(async () => { await api(`story/${story.id}/${action}`, {question: q.id}); load(); })}, label);
+  const act = (action, label) => h('button', {class: 'link', key: action + q.id, onclick: attempt(async () => { await api(`story/${story.id}/${action}`, {question: q.id});
+    // This button is about to go, so the focus moves to what stays.
+    main.querySelector(`[data-key="${action === 'again' ? 'asked' + q.id : 'ask'}"]`)?.focus({preventScroll: true}); load(); })}, label);
   const box = h('details', {class: 'asked'}, h('summary', {key: 'asked' + q.id}, h('b', null, q.text)),
     q.points.length ? h('ul', null, q.points.map((p, i) => h('li', null, h('button', {key: `point${q.id}-${i}`, onpress: () => openPoint(p)}, h('span', null, p.text),
       h('span', {class: 'quote'}, quoted(p.passages[0].quote)),
@@ -285,16 +287,16 @@ function asked(q) {
   box.open = visit.open.has(q.id); box.addEventListener('toggle', () => { box.open ? visit.open.add(q.id) : visit.open.delete(q.id); });
   return box;
 }
-let sending = false; // A double-click or a held Enter must not ask twice.
+let sending = ''; // A double-click or a held Enter must not ask twice.
 function ask() {
   const s = story, list = [...s.asked].reverse(), some = s.sources.some(x => x.state === 'READ') || s.threads.length > 0;
   if (!some && !list.length) return '';
   const send = attempt(async () => {
     const question = field.value.trim();
     if (!question) return field.focus();
-    if (sending) return;
-    sending = true;
-    const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question}).finally(() => { sending = false; });
+    if (sending === s.id + question) return;
+    sending = s.id + question;
+    const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question}).finally(() => { sending = ''; });
     if (questions.get(s.id)?.trim() === question) questions.delete(s.id);
     if (visit?.id === s.id) next.asked.filter(q => !known.has(q.id)).forEach(q => visit.open.add(q.id));
     const now = main.querySelector('[data-key=ask]'); if (now?.value.trim() === question) now.value = '';

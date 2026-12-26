@@ -166,7 +166,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
             val reply = ai.ask(Tasks.answer, request.text)
             store.change(id) { it.withAnswer(question, reply, request, clock()) }
             null
-        } catch (error: LimitReached) { "The limit for ${error.bucket} has been reached. Ask again at ${Instant.ofEpochMilli(error.retryAt)}."
+        } catch (error: LimitReached) { if (store.settings().aiRequests == 0) "AI requests are set to 0 in Settings." else "The limit for ${error.bucket} has been reached. Ask again at ${Instant.ofEpochMilli(error.retryAt)}."
         } catch (error: CancellationException) { throw error
         } catch (error: IOException) { error.message ?: "The connection failed."
         } catch (_: Exception) { "Something went wrong. Ask again." }

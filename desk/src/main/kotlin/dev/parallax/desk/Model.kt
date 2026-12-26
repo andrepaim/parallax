@@ -72,6 +72,8 @@ data class Story(
     fun source(id: Int) = sources.firstOrNull { it.id == id }
     /** Pages whose text supports the story. Copies and pages about something else are listed but never used. */
     val usable get() = sources.filter { it.state == SourceState.READ }
+    /** One statement can rest on several sentences, so it goes when any of them does. */
+    fun supports(point: Point) = point.refs.all { quote(it) != null }
     fun quote(ref: Ref) = source(ref.source)?.takeIf { it.state == SourceState.READ }?.sentences?.getOrNull(ref.sentence)
 }
 

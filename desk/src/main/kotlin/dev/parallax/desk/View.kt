@@ -41,7 +41,7 @@ private fun passage(thread: Thread, comment: Comment) = Passage(null, thread.tit
     else -> thread.url
 }, thread.site.label, comment.posted, "", comment.text, "")
 
-private fun Story.view(question: Question) = QuestionView(question.id, question.text, question.waiting, question.answeredAt, question.points.map { point ->
+private fun Story.view(question: Question) = QuestionView(question.id, question.text, question.waiting, question.answeredAt, question.points.filter(::supports).map { point ->
     PointView(point.text, point.refs.isEmpty(), point.refs.mapNotNull(::passage) + point.comments.mapNotNull { said ->
         threads.firstOrNull { it.id == said.thread }?.let { thread -> thread.comments.firstOrNull { it.id == said.comment }?.let { passage(thread, it) } } })
 }.filter { it.passages.isNotEmpty() }, question.missing, question.problem, question.read.size, if (question.answeredAt == 0L) 0 else usable.count { it.id !in question.known })

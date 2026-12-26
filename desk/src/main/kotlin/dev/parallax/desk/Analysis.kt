@@ -367,8 +367,8 @@ fun answerInput(story: Story, question: Question, today: String): AnswerRequest 
     // A page can turn out to be about something else when it is compared, so pages that have been compared are preferred.
     val known = story.usable.filter { it.grouped }.ifEmpty { story.usable }
     // An earlier statement whose source was dropped since then must not live on in a later answer.
-    val earlier = story.asked.takeWhile { it.id != question.id }.map { q -> q.copy(points = q.points.filter { p -> p.comments.isNotEmpty() || p.refs.any { story.quote(it) != null } }) }
-        .filter { it.points.isNotEmpty() }.takeLast(3)
+    val earlier = story.asked.takeWhile { it.id != question.id }.map { q -> q.copy(points = q.points.filter(story::supports)) }
+        .filter { it.points.isNotEmpty() || it.waiting }.takeLast(3)
     val words = (question.text + " " + earlier.lastOrNull()?.text.orEmpty()).words().map { it.lowercase() }.filter { it.length > 3 }.toSet()
     fun shared(text: String) = text.words().map { it.lowercase() }.toSet().count { it in words }
     val sent = mutableMapOf<Int, Int>()
@@ -376,7 +376,7 @@ fun answerInput(story: Story, question: Question, today: String): AnswerRequest 
     val comments = story.threads.flatMap { thread -> thread.comments.map { thread to it } }.sortedWith(compareByDescending<Pair<Thread, Comment>> { shared(it.second.text) }.thenByDescending { it.second.likes }).take(60)
     return AnswerRequest(buildString {
         append("<data>\nStory: ${story.topic?.name.orEmpty().asData()}\nToday: $today\n${story.listedEvents()}${story.listedPositions()}")
-        if (earlier.isNotEmpty()) append("Earlier questions:\n" + earlier.joinToString("") { "Q: ${it.text.asData()}\nA: ${it.points.joinToString(" ") { point -> point.text }.asData()}\n" })
+        if (earlier.isNotEmpty()) append("Earlier questions:\n" + earlier.joinToString("") { "Q: ${it.text.asData()}\nA: ${it.points.joinToString(" ") { point -> point.text }.ifEmpty { "(not answered yet)" }.asData()}\n" })
         append(sources)
         if (comments.isNotEmpty()) append("\nCOMMENTS\n" + comments.withIndex().joinToString("") { (i, c) -> "c${i + 1} (${c.first.site.label}): ${c.second.text.take(420).asData()}\n" })
         append("</data>\n\nThe reader's question: ${question.text.asData()}")
@@ -394,5 +394,5 @@ fun Story.withAnswer(id: Int, reply: JsonObject, request: AnswerRequest, now: Lo
         val text = item.text("text").brief(420)
         if (text.isEmpty() || refs.isEmpty() && comments.isEmpty()) null else Point(text, refs, comments)
     }.take(4)
-    return copy(asked = asked.map { if (it.id == id) it.copy(answeredAt = maxOf(now, it.askedAt), points = points, missing = reply.text("missing").brief(160), problem = "", read = request.sent.keys, known = request.known) else it })
+    return copy(asked = asked.map { if (it.id == id) it.copy(answeredAt = maxOf(now, it.askedAt), points = points, missing = reply.text("missing").split(Regex("""[.!?;:]\s""")).first().brief(160), problem = "", read = request.sent.keys, known = request.known) else it })
 }

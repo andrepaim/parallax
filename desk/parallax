@@ -15,13 +15,13 @@ case "${1:-}" in
     fi
     [ "${2:-on}" = on ] || { echo "Usage: parallax autostart [on|off]" >&2; exit 2; }
     # PowerShell also ends a text at typographic quotes, so only plain characters are passed to it.
-    if ! [[ "$WSL_DISTRO_NAME$here" =~ ^[[:alnum:]\ ._/@+-]+$ ]]; then
+    if ! [[ "$WSL_DISTRO_NAME$here$(id -un)" =~ ^[[:alnum:]\ ._/@+-]+$ ]]; then
       echo "Move Parallax to a folder with only letters, digits, spaces and . _ - + @ in its path first." >&2; exit 1
     fi
     powershell.exe -NoProfile -Command "\$ErrorActionPreference = 'Stop'
       \$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Parallax.lnk'))
       \$link.TargetPath = Join-Path ([Environment]::SystemDirectory) 'conhost.exe'
-      \$link.Arguments = '--headless wsl.exe -d \"$WSL_DISTRO_NAME\" --exec \"$here/parallax\" background'
+      \$link.Arguments = '--headless wsl.exe -d \"$WSL_DISTRO_NAME\" -u \"$(id -un)\" --exec \"$here/parallax\" background'
       \$link.Description = 'Parallax desk'
       \$link.Save()"
     echo "Parallax starts when you sign in to Windows. Undo this with: desk/parallax autostart off"; exit 0 ;;

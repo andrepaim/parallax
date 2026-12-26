@@ -100,6 +100,8 @@ try {
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.waitForSelector('text=the weather on the day'); assert.equal(await box.inputValue(), '');
   await shot(page, 'answers');
+  await page.locator('.asked').first().getByRole('button', {name: 'Ask again'}).focus(); await page.keyboard.press('Enter'); await page.waitForSelector('.asked .work'); await page.waitForSelector('.asked .work', {state: 'detached'});
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY', 'asking again keeps the focus');
   await page.setViewportSize({width: 380, height: 800}); assert.ok(await wide(page) <= 0, 'answers scroll sideways'); await shot(page, 'answers-narrow'); await page.setViewportSize({width: 1280, height: 900});
   await page.locator('.asked').first().getByRole('button', {name: 'Remove'}).click(); await page.waitForFunction(() => document.querySelectorAll('.asked').length === 1);
   await page.goto(base); await page.waitForSelector('.row'); await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.asked');

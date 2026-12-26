@@ -4,6 +4,8 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
@@ -44,6 +46,8 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
     }
 
     private suspend fun run(task: Task, input: String, web: Boolean): JsonObject = (if (task.urgent) urgent else slots).withPermit {
+        // A request that was cancelled while it waited is neither counted nor sent.
+        currentCoroutineContext().ensureActive()
         usage.take(Usage.AI)
         val folder = Files.createTempDirectory("parallax-ai")
         try {
