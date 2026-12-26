@@ -33,7 +33,7 @@ internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
                     FilterChip(unread, { unread = !unread }, { Text("Unread only") }, Modifier.weight(1f))
                     FilterChip(latest, { latest = !latest }, { Text("Newest first") }, Modifier.weight(1f))
                 }
-                if (!latest) Body("Unread changes come first, followed by new links.")
+                if (!latest) Body("Unread possible corrections and edits come first, followed by new links.")
                 LocalTrends(state, act)
                 if (state.error.isNotBlank()) Body(state.error)
                 if (visible.isEmpty()) Body(if (last == null) "No active topics. Review followed topics in Library."
@@ -49,6 +49,7 @@ internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
                 Headline(report.title, size = 23)
                 Body("${report.publisher} · Published ${report.date}")
                 Body("Observed ${formatSavedAt(report.changed)}")
+                if (report.change == "Possible correction") Body("A correction phrase appeared or changed. This may be a false alarm. Check the original for details. Saved articles keep their earlier text.")
                 if (item.partial) Body("The latest check has incomplete coverage.")
                 if (saved != null) Secondary("Read saved version", { act(Action.Open(saved)) })
                 Link("Open original", { act(Action.Browse(report.url)) })
@@ -58,7 +59,7 @@ internal fun TodayPage(state: State, act: (Action) -> Unit, close: () -> Unit) {
                     Body("This link appeared in a saved check. Text changes may reflect updates to page formatting.")
                     item.topics.forEach { topic ->
                         Body("${topic.phrase} · ${topic.region} · ${topic.language} · ${topic.days} days")
-                        Body("Last checked ${formatSavedAt(topic.checks.first().time)}")
+                        Body("Search saved ${formatSavedAt(topic.checks.first().time)}")
                         Link("Review new search", { act(Action.RevisitTopic(topic.id)) })
                         Link("Mute this topic", { act(Action.MuteTopic(topic.id, true)) })
                     }

@@ -66,7 +66,10 @@ internal object PublicWeb {
             !(b[0] == 0x20 && b[1] == 0x02) && !(b[0] == 0x3f && b[1] == 0xff)
     }
 
-    suspend fun fetch(value: String): Pair<String, String> {
+    suspend fun fetch(value: String) = fetchPage(value, true)
+    internal suspend fun fetchMonitored(value: String) = fetchPage(value, false)
+
+    private suspend fun fetchPage(value: String, allowRedirects: Boolean): Pair<String, String> {
         val operation = coroutineContext
         return withCancellableCall { register ->
             var url = cleanUrl(value)
@@ -81,6 +84,7 @@ internal object PublicWeb {
                 register(call)
                 call.execute().use { response ->
                     if (response.code in setOf(301, 302, 303, 307, 308)) {
+                        if (!allowRedirects) throw IOException("The monitored URL changed.")
                         if (redirect == 5) throw IOException("The article redirected too many times.")
                         val location = response.header("Location") ?: throw IOException("The article returned an invalid redirect.")
                         val target = url.resolve(location) ?: throw IOException("The article returned an invalid redirect.")

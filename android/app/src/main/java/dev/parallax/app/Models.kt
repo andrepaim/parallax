@@ -81,6 +81,7 @@ sealed interface Action {
     data class SaveTopic(val revision: Long, val previous: FollowedTopic?) : Action
     data class RevisitTopic(val id: String, val nextWindow: Boolean = false) : Action
     data class PauseTopic(val id: String, val paused: Boolean) : Action
+    data class WatchTopic(val topicId: String, val url: String?, val alerts: Boolean = false) : Action
     data class MarkTopicRead(val item: TopicItem, val read: Boolean) : Action
     data class MuteTopic(val id: String, val muted: Boolean) : Action
     data class RemoveTopic(val id: String) : Action

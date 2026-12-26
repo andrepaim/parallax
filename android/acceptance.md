@@ -97,3 +97,7 @@ Save two topics that share one dated report. Open Today while offline. Check tha
 ## Trends preview
 
 Switch regions, cancel the feed confirmation, then load and cancel during retrieval. No feed request may include the question. Choosing a term must edit the draft without submitting it. Try a stale feed and a wrong-country feed. Check that two complete adjacent searches and overlapping searches give different eligibility for the local comparison.
+
+## Page monitoring preview
+
+Confirm a follow never schedules page checks by itself. Review the exact URL, decline, then approve with notifications disabled. Exercise a changed correction, a normal update, a redirect and a failed page. Check local quiet hours, unmetered network and the daily limit after failure. Pause and stop while a request is running. Watch for stale updates and lock-screen content. Decline notification permission, reboot and reopen. Verify the journal and separately saved article text.

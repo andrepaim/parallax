@@ -82,6 +82,7 @@ internal fun FollowedTopics(state: State, act: (Action) -> Unit) {
                     "${item.publisher} · ${item.date} · " + if (item.changed == latest.time) item.change
                     else "Last changed ${formatSavedAt(item.changed)}", external = true)
             }
+            WatchControls(topic, act)
             Link(if (topic.paused) "Resume" else "Pause", { act(Action.PauseTopic(topic.id, !topic.paused)) })
             Link(if (topic.muted) "Show in Today" else "Mute in Today", { act(Action.MuteTopic(topic.id, !topic.muted)) })
             var remove by remember { mutableStateOf(false) }
