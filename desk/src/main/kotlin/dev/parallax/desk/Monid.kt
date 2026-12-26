@@ -85,7 +85,8 @@ class Monid(private val key: () -> String?, private val usage: Usage, private va
         // Monid answers 200 even when the site behind it failed. An error must not look like an empty result.
         when (val status = reply.get("providerResponse")?.takeIf { it.isJsonObject }?.asJsonObject?.number("httpStatus") ?: 0) {
             200 -> if (reply.text("status") != "COMPLETED") throw IOException("The search service did not finish.")
-            403, 404, 410, 451 -> throw NotFound()
+            // A post can be missing. A search cannot, so there it means the search itself was refused.
+            403, 404, 410, 451 -> throw if (route == Route.SEARCH || route == Route.REDDIT_SEARCH) IOException("The search service refused the search ($status).") else NotFound()
             429 -> throw LimitReached("Monid", System.currentTimeMillis() + 3_600_000)
             else -> throw IOException("The search service failed" + (if (status > 0) " ($status)." else "."))
         }

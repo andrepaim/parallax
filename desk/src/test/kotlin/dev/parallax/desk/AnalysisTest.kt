@@ -110,6 +110,19 @@ class AnalysisTest {
         val again = first.withEvents(group("""{"existing":${first.events[0].id},"date":"","end":"","stated":false,"planned":false,"title":"","text":"","refs":["1.0"]}""".replace("\"title\":\"\"", "\"title\":\"Same\"")), sent(1), now + 1)
         assertEquals("2026-12-10", again.events[0].date)
     }
+    @Test fun `older background does not turn the headline back`() {
+        val first = story.withEvents(group("""{"existing":0,"date":"2026-12-08","end":"","stated":true,"planned":false,"title":"Law passes","text":"","refs":["1.0"]}"""), sent(1), now)
+        fun later(date: String) = first.withEvents(json("""{"offTopic":[],"headline":"New","summary":"New","summaryRefs":["2.0"],"conflicts":[],"events":[{"existing":0,"date":"$date","end":"","stated":true,"planned":false,"title":"E","text":"","refs":["2.0"]}]}"""), sent(2), now + 1)
+        assertEquals("H", later("2024").headline); assertEquals("S", later("2024").summary!!.text); assertEquals(2, later("2024").events.size)
+        assertEquals("New", later("2026-12-09").headline)
+    }
+    @Test fun `the first filter drops only pages that plainly do not match`() {
+        val topic = Topic("EU Chat Control 2.0 talks end without deal", names = listOf("Chat Control 2.0", "CSAM Regulation"), queries = listOf("EU lawful access bill"))
+        assertTrue(topic.fits(page(1, "a.com", "", "Chat Control talks ended.")))
+        assertTrue(topic.fits(page(1, "a.com", "", "Nothing.").copy(title = "Federal ‘lawful access’ law clears hurdle")))
+        assertFalse(topic.fits(page(1, "a.com", "", "We value your privacy.").copy(title = "Welcome to our deal page")))
+        assertTrue(Topic(names = listOf("Starship 43")).mentioned("Starship 43 flew")); assertFalse(Topic(names = listOf("Starship 43")).mentioned("Starship flew"))
+    }
     @Test fun `a shared title or first name does not make a speaker`() {
         val base = story.copy(sources = listOf(page(1, "a.com", "", "“It is fair,” said President Ana Silva, who leads the Trade Board.", "José Müller’s firm agreed.")))
         fun speaker(name: String) = base.withPositions(json("""{"question":"Q","positions":[{"key":1,"existing":0,"name":"Fair","summary":""}],"sayings":[{"position":1,"ref":"1.0","speaker":"$name","event":0}],"agreed":[],"open":[]}"""), sent(1), now).sayings.single().speaker

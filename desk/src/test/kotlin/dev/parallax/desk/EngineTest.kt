@@ -99,6 +99,7 @@ class EngineTest {
         assertTrue(monid.search("a", Topic(), true).isEmpty())
         upstream = 429; assertTrue(runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is LimitReached)
         upstream = 502; assertTrue(runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is java.io.IOException)
+        upstream = 403; assertFalse("a refused search is not a missing post", runCatching { monid.search("a", Topic(), true) }.exceptionOrNull() is NotFound)
         upstream = 404; assertTrue(runCatching { monid.redditPost("a") }.exceptionOrNull() is NotFound)
         upstream = 200; assertTrue("a reply without its list", runCatching { monid.redditComments("a") }.isFailure)
         assertTrue(monid.available)
@@ -132,6 +133,15 @@ class EngineTest {
         engine.paste("s", 2, "The text of the closed page."); assertEquals(SourceState.READ, store.get("s")!!.source(2)!!.state)
     }
 
+    @Test fun `pages held back by a limit are read when it allows`() = runBlocking {
+        val store = Store(null); val engine = engine(store, FakeAi(), this); val loop = engine.start()
+        store.add(Story("s", time, Seed(Site.TEXT, sentences = listOf("Text.")), Topic("Quarry"), sources = listOf(Source(1, "https://a.com/1")), following = false, pagesAt = time + 60_000), null, time)
+        store.schedule(Job("s", Step.DONE, time)); engine.restore("s")
+        until { store.job("s")?.step == Step.READ_MORE }
+        assertEquals(time + 60_000, store.job("s")!!.runAt)
+        loop.cancelAndJoin()
+    }
+
     @Test fun `limits stop before the call and say when to continue`() {
         val store = Store(null); val usage = Usage(store, store::settings) { time }
         repeat(45) { usage.take(Usage.SOCIAL) }
@@ -145,6 +155,9 @@ class EngineTest {
         val id = engine.save("https://example.com/a").single().first.id
         engine.delete(id); assertTrue(store.stories().isEmpty()); assertNull(store.job(id))
         engine.restore(id); assertEquals(Step.OPEN, store.job(id)!!.step)
+        store.schedule(Job(id, Step.POSITIONS, time + 5)); engine.delete(id); engine.restore(id)
+        assertEquals("an undo continues at the same step", Job(id, Step.POSITIONS, time + 5), store.job(id))
+        store.dropJob(id); engine.delete(id); engine.restore(id); assertNull("a story that is not followed stays quiet", store.job(id))
         engine.delete(id)
         assertTrue(engine.save("https://example.com/a").single().second)
     }
@@ -162,5 +175,7 @@ class EngineTest {
         val story = Story("s", sources = listOf(page(1, "a.com", "", *text), Source(2, "https://b.com/2", publisher = "b.com")))
         val copy = story.withPage(page(2, "b.com", "", *text)).source(2)!!
         assertEquals(SourceState.COPY, copy.state); assertEquals(1, copy.copyOf); assertTrue(copy.sentences.isEmpty())
+        val failed = Story("s", sources = listOf(Source(1, "https://b.com/2", state = SourceState.FAILED), Source(2, "https://b.com/2?x=1", publisher = "b.com")))
+        assertEquals("a page that failed does not hide a readable one", SourceState.READ, failed.withPage(page(2, "b.com", "", *text).copy(url = "https://b.com/2")).source(2)!!.state)
     }
 }

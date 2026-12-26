@@ -33,7 +33,7 @@ object Tasks {
         - language: two-letter code of the language of the saved post.
         - searchLanguage and country: two-letter codes for the language and country where this story is mainly reported.
         - queries: two different news search phrases in searchLanguage, three to eight words each. The first finds the latest reporting. The second finds how it began.
-        - names: two to six names or terms that any report on this story would contain, as written in searchLanguage. Prefer names specific to the story, such as a law, product, case or person. Do not list a country or a broad word such as "government" or "AI". Give short forms.
+        - names: two to six names or terms that any report on this story would contain, as written in searchLanguage. Prefer names specific to the story, such as a law, product, case or person. Do not list a country or a broad word such as "government" or "AI". Give short forms, without version numbers.
         - discussion: two to four English words to find forum threads on the story.
     """.trimIndent(), Schema.json("name" to Schema.text, "language" to Schema.text, "searchLanguage" to Schema.text, "country" to Schema.text,
         "queries" to Schema.texts, "names" to Schema.texts, "discussion" to Schema.text), quick = true)
@@ -48,7 +48,7 @@ object Tasks {
           - planned: true if it has not happened yet.
           - title: at most 70 characters. text: one short sentence with the essential fact.
           - refs: one to four sentences that directly support the event, the clearest first. Use official records first when there are any.
-        - headline: where the story stands now, at most 90 characters. summary: at most two short sentences, with summaryRefs supporting them.
+        - headline: where the story stands now, taking the listed events into account, at most 90 characters. summary: at most two short sentences, with summaryRefs supporting them.
         - conflicts: only where two sources give different facts about the same thing, such as different numbers. about says what differs, first and second give the two values in a few words, and note explains the difference only if the sources do. Usually empty.
         Write in the language with code LANGUAGE, in plain neutral words. Never add a fact that is not in the sentences.
     """.trimIndent(), Schema.json("offTopic" to Schema.numbers, "headline" to Schema.text, "summary" to Schema.text, "summaryRefs" to Schema.texts,
@@ -211,6 +211,9 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
     val summaryRefs = checked.refs(reply.strings("summaryRefs"), sent)
     val summary = reply.text("summary").brief(420)
     val news = merged.values.any { it.addedAt == now }
+    // Background found later must not turn the headline back to an earlier stage of the story.
+    fun latest(from: Collection<Event>) = from.filter { !it.planned }.maxOfOrNull { it.date }.orEmpty()
+    val moved = events.isEmpty() || latest(merged.values.filter { it.addedAt == now }).let { it.isNotEmpty() && it.padEnd(10, '0') >= latest(events).padEnd(10, '0') }
     val headline = reply.text("headline").brief(110)
     val conflicts = reply.objects("conflicts").take(4).mapNotNull {
         val first = checked.ref(it.text("firstRef"), sent); val second = checked.ref(it.text("secondRef"), sent)
@@ -218,8 +221,8 @@ fun Story.withEvents(reply: JsonObject, sent: Map<Int, Int>, now: Long): Story {
         else Conflict(it.text("about").brief(120), it.text("first").brief(60), first, it.text("second").brief(60), second, it.text("note").brief(200))
     }
     return checked.copy(events = merged.values.toList(), nextId = next, newsAt = if (news) now else newsAt,
-        headline = if (headline.isNotEmpty() && (news || this.headline.isEmpty())) headline else this.headline,
-        summary = if (summary.isNotEmpty() && summaryRefs.isNotEmpty() && (news || this.summary == null)) Note(summary, summaryRefs) else this.summary,
+        headline = if (headline.isNotEmpty() && (moved || this.headline.isEmpty())) headline else this.headline,
+        summary = if (summary.isNotEmpty() && summaryRefs.isNotEmpty() && (moved || this.summary == null)) Note(summary, summaryRefs) else this.summary,
         conflicts = (this.conflicts + conflicts).distinctBy { setOf(it.firstRef, it.secondRef) }.take(6))
 }
 
@@ -275,10 +278,14 @@ fun Story.withPositions(reply: JsonObject, sent: Map<Int, Int>, now: Long): Stor
         val position = keys[item.number("position")] ?: continue
         val ref = base.ref(item.text("ref"), sent) ?: continue
         if (sayings.any { it.ref == ref }) continue
-        val event = base.events.firstOrNull { it.id == item.number("event") } ?: base.events.filter { e -> e.refs.any { it.source == ref.source } }.maxByOrNull { it.date }
+        // Without a stated link to an event, the quote appears only under its position. A guess would show it as a reaction to something else.
+        val event = base.events.firstOrNull { it.id == item.number("event") }
         sayings.add(Saying(next++, position, event?.id, ref, base.source(ref.source)!!.speaker(item.text("speaker")), addedAt = now))
     }
-    fun notes(key: String, old: List<Note>) = reply.objects(key).mapNotNull { item ->
+    // What people agree on and what is open can only be judged from sources at least as recent as the earlier ones.
+    fun newest(from: List<Source>) = from.maxOfOrNull { it.published.take(10) }.orEmpty()
+    val current = newest(usable.filter { it.id in sent }) >= newest(usable.filter { it.placed })
+    fun notes(key: String, old: List<Note>) = if (!current && old.isNotEmpty()) old else reply.objects(key).mapNotNull { item ->
         val refs = base.refs(item.strings("refs"), sent); val text = item.text("text").brief(260)
         if (refs.isEmpty() || text.isEmpty()) null else Note(text, refs)
     }.take(2).ifEmpty { old }
@@ -330,7 +337,7 @@ fun Story.withTalk(reply: JsonObject, asked: Story, now: Long): Story {
             val example = group.firstOrNull { it.number == item.number("example") }?.comment?.id
                 ?: group.sortedByDescending { it.comment.likes }.firstOrNull { it.comment.text.length in 40..260 }?.comment?.id ?: ids.first()
             if (index >= 0) talk[index] = talk[index].let { it.copy(comments = (it.comments + ids).distinct()) }
-            else talk.add(Talk(position, thread, ids, example, event ?: base.events.filter { !it.planned }.maxByOrNull { it.date }?.id, now))
+            else talk.add(Talk(position, thread, ids, example, event, now))
         }
     }
     val done = numbered.values.groupBy({ it.thread.id }, { it.comment.id })

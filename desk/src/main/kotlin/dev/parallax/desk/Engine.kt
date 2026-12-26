@@ -80,10 +80,11 @@ class Engine(private val store: Store, private val readers: Readers, private val
                 val own = if (seed.site.social || seed.site == Site.TEXT) null else Source(story.nextId, seed.url, seed.title,
                     runCatching { PublicWeb.publisher(seed.url) }.getOrDefault(""), "", seed.sentences, Origin.PASTED, SourceState.READ, addedAt = clock())
                 story.copy(seed = seed, needsText = false, problem = "", sources = story.sources + listOfNotNull(own), nextId = story.nextId + 1)
-            } else story.copy(sources = story.sources.map {
-                if (it.id == source) it.copy(sentences = opened.seed.sentences, state = SourceState.READ, origin = Origin.PASTED, reason = "",
-                    addedAt = clock(), grouped = false, placed = false) else it
-            })
+            } else {
+                // The same check as for a page Parallax read itself, because a locked page can repeat a report that is already here.
+                val pasted = story.source(source)!!.copy(sentences = opened.seed.sentences, state = SourceState.READ, origin = Origin.PASTED, reason = "", addedAt = clock(), grouped = false, placed = false)
+                story.copy(sources = story.sources.map { if (it.id == source) it.copy(state = SourceState.WAITING) else it }).withPage(pasted)
+            }
         }
         nudge(id)
     }
@@ -111,7 +112,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
         changed(id)
     }
     suspend fun delete(id: String) { halt(id); store.delete(id, clock()); changed(id) }
-    fun restore(id: String) { store.restore(id, clock()); nudge(id) }
+    fun restore(id: String) { store.restore(id); nudge(id) }
 
     fun busy(id: String) = running.containsKey(id)
     private suspend fun halt(id: String) { running[id]?.cancelAndJoin() }
@@ -179,7 +180,7 @@ class Engine(private val store: Store, private val readers: Readers, private val
             var next = current.nextId
             val own = opened.source?.toSource(Origin.SAVED, clock(), next++)
             val linked = opened.seed.outbound?.let { Source(next++, it, "", PublicWeb.publisher(it), origin = Origin.LINKED, addedAt = clock()) }
-            current.copy(seed = opened.seed, sources = current.sources + listOfNotNull(own, linked), threads = listOfNotNull(opened.thread), nextId = next)
+            current.copy(seed = opened.seed, sources = current.sources + listOfNotNull(own, linked), threads = listOfNotNull(opened.thread), nextId = next, needsText = false)
         }
         // Replies often say what a short post leaves out, so naming waits a few seconds for them.
         val thread = opened.thread
@@ -212,29 +213,28 @@ class Engine(private val store: Store, private val readers: Readers, private val
         save(story.id, Step.READ) { it.withCandidates(hits, Origin.SEARCH, if (update) PAGES_PER_UPDATE else PAGES_PER_STORY, now).copy(checkedAt = now) }
     }
     private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try { Result.success(block()) }
-        catch (_: NotFound) { @Suppress("UNCHECKED_CAST") Result.success(emptyList<Hit>() as T) }
         catch (error: IOException) { Result.failure(error) } catch (error: LimitReached) { Result.failure(error) }
 
     private suspend fun read(id: String) = coroutineScope {
         val topic = store.get(id)?.topic
         store.get(id)?.sources.orEmpty().filter { it.state == SourceState.WAITING }.map { source ->
             launch {
-                val result = sites.getOrPut(source.publisher) { Mutex() }.withLock { pages.withPermit { readSource(source, topic) } }
+                val result = sites.getOrPut(source.publisher) { Mutex() }.withLock { pages.withPermit { readSource(id, source, topic) } }
                 show(id) { story -> story.withPage(result) }
             }
         }.joinAll()
     }
-    private suspend fun readSource(source: Source, topic: Topic?): Source {
+    private suspend fun readSource(id: String, source: Source, topic: Topic?): Source {
         val now = clock()
         fun failed(reason: String) = source.copy(state = SourceState.FAILED, reason = reason, addedAt = now)
         return try {
             val article = withTimeoutOrNull(28_000) { readers.readPage(source.url) } ?: return failed("The page took too long to open.")
             val read = article.toSource(source.origin, now, source.id).let { it.copy(title = it.title.ifEmpty { source.title }, published = it.published.ifEmpty { source.published }) }
             // An official record can name its subject differently, so only search results must mention the topic.
-            if (read.state == SourceState.READ && source.origin == Origin.SEARCH && topic != null && !topic.mentioned((read.sentences + read.title).joinToString(" ")))
+            if (read.state == SourceState.READ && source.origin == Origin.SEARCH && topic != null && !topic.fits(read))
                 read.copy(state = SourceState.OFF_TOPIC, reason = "About something else.") else read
         } catch (_: PublicWeb.AccessBlocked) { source.copy(state = SourceState.LIMITED, reason = "The publisher refused access.", addedAt = now)
-        } catch (_: LimitReached) { source // Still waiting, so the next check reads it.
+        } catch (error: LimitReached) { source.also { show(id) { it.copy(pagesAt = error.retryAt) } } // Still waiting. See finish().
         } catch (error: IOException) { failed(error.message ?: "The connection failed.")
         } catch (error: IllegalArgumentException) { failed("The page could not be read.") }
     }
@@ -298,7 +298,9 @@ class Engine(private val store: Store, private val readers: Readers, private val
     private fun finish(id: String) {
         val now = clock()
         val story = store.change(id) { it.copy(builtAt = if (it.builtAt == 0L) now else it.builtAt, checkedAt = if (it.checkedAt == 0L) now else it.checkedAt, problem = "") } ?: return
-        if (story.following) store.schedule(Job(id, Step.SEARCH, nextCheck(story, now))) else store.dropJob(id)
+        // Pages held back by a limit are read as soon as it allows, not at the next check.
+        if (story.pagesAt > now && story.sources.any { it.state == SourceState.WAITING }) store.schedule(Job(id, Step.READ_MORE, story.pagesAt))
+        else if (story.following) store.schedule(Job(id, Step.SEARCH, nextCheck(story, now))) else store.dropJob(id)
     }
 }
 
@@ -323,7 +325,7 @@ fun Story.withCandidates(hits: List<Hit>, origin: Origin, max: Int, now: Long): 
 fun Story.withPage(page: Source): Story {
     if (source(page.id)?.state != SourceState.WAITING) return this
     val article = page.article()
-    val moved = sources.any { it.id != page.id && it.state != SourceState.WAITING && pageKey(it.url) == pageKey(page.url) }
+    val moved = sources.any { it.id != page.id && it.state == SourceState.READ && pageKey(it.url) == pageKey(page.url) }
     val original = if (page.state == SourceState.READ) usable.firstOrNull { it.id != page.id && ArticleText.reprint(it.article(), article) } else null
     val result = when {
         moved && page.state == SourceState.READ -> page.copy(state = SourceState.COPY, sentences = emptyList(), reason = "The same page as another source.")

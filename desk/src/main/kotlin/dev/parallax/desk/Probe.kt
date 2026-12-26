@@ -50,7 +50,8 @@ suspend fun probe(links: List<String>, folder: Path, ledger: Store) = coroutineS
         println("%-12s %5s %5s %5s %8s %6s %9s %5s | %9s %6d %4d %8d %s".format(story.seed.site.label, at("post"), at("topic"), at("sources"), at("timeline"), at("events"), at("positions"), at("done"),
             "${tried.count { it.state !in setOf(SourceState.FAILED, SourceState.LIMITED, SourceState.WAITING) }}/${tried.size}", story.sources.count { it.state == SourceState.COPY },
             story.sources.count { it.state == SourceState.OFF_TOPIC }, story.threads.sumOf { it.comments.size }, story.problem.take(80)))
-        engine.delete(saved.id).also { store.restore(saved.id, Long.MAX_VALUE / 2) }
+        // Stop this story, so that the next one is measured alone, but keep what it found.
+        engine.delete(saved.id); store.dropJob(saved.id); store.restore(saved.id)
     }
     println("Calls today: ${usage.today(Usage.AI)} AI, ${usage.today(Usage.SEARCH)} searches, ${usage.today(Usage.PAGES)} rendered pages, ${usage.today(Usage.SOCIAL)} social")
     loop.cancelAndJoin()

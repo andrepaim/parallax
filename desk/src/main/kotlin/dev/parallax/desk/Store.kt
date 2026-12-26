@@ -72,21 +72,15 @@ class Store(file: Path?) : Usage.Calls, AutoCloseable {
         if (job != null) putJob(job)
         changed
     }
-    @Synchronized fun delete(id: String, now: Long) = transaction {
-        update("DELETE FROM job WHERE story=?", id)
-        update("UPDATE story SET deleted_at=? WHERE id=?", now, id) > 0
-    }
-    @Synchronized fun restore(id: String, now: Long): Boolean = transaction {
-        val back = update("UPDATE story SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL", id) > 0
-        if (back) putJob(Job(id, if (get(id)?.topic == null) Step.OPEN else Step.SEARCH, now))
-        back
-    }
+    /** The job stays with the story but does not run, so an undo continues exactly where the story was. */
+    @Synchronized fun delete(id: String, now: Long) = update("UPDATE story SET deleted_at=? WHERE id=?", now, id) > 0
+    @Synchronized fun restore(id: String) = update("UPDATE story SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL", id) > 0
     @Synchronized fun purge(before: Long) {
         update("DELETE FROM story WHERE deleted_at < ?", before)
         update("DELETE FROM call WHERE at < ?", before)
     }
 
-    @Synchronized fun jobs(): List<Job> = query("SELECT * FROM job ORDER BY run_at") {
+    @Synchronized fun jobs(): List<Job> = query("SELECT job.* FROM job JOIN story ON story.id=job.story WHERE deleted_at IS NULL ORDER BY run_at") {
         Job(it.getString("story"), Step.valueOf(it.getString("step")), it.getLong("run_at"), it.getInt("attempts"))
     }
     @Synchronized fun job(id: String) = jobs().firstOrNull { it.story == id }

@@ -6,8 +6,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 
 data class Link(val site: Site, val url: String, val id: String = "") {
-    /** What makes two links the same. A short Reddit link does not name the community that the full one has. */
-    val key get() = if (site == Site.REDDIT) "reddit:$id" else url
+    /** What makes two links the same. Short Reddit links leave out the community, and some X links leave out the account. */
+    val key get() = if (site == Site.REDDIT || site == Site.X) "${site.name.lowercase()}:$id" else url
 }
 
 private val redditPost = Regex("""(/(?:r|user)/[^/]+)?/comments/([a-z0-9]{4,12})(?:/.*)?""", RegexOption.IGNORE_CASE)

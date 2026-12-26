@@ -80,14 +80,12 @@ class Readers(private val monid: Monid, private val hackerNews: HttpUrl = "https
         return Opened(Seed(Site.ARTICLE, article.url, article.title, article.publisher, article.publishedAt, article.sentences.take(8)), source = article)
     }
 
-    /** Reads the page from this PC. A page that needs JavaScript is read once more in a remote browser; a refusal is final. */
+    /** Reads the page from this PC. One that arrives without readable text needs JavaScript and is read once more in a remote browser. A refusal is final. */
     suspend fun readPage(url: String): Article {
-        val direct = try {
-            val (final, html) = PublicWeb.fetch(url)
-            return ArticleText.extract(final, html, url).let { it.copy(publishedAt = readDate(it.publishedAt, clock())) }
-        } catch (error: PublicWeb.AccessBlocked) { throw error
-        } catch (error: IOException) { error }
-        if (!monid.available || direct.message.orEmpty().let { "not a public" in it || "no longer available" in it }) throw direct
+        val (final, html) = PublicWeb.fetch(url)
+        val direct = try { return ArticleText.extract(final, html, url).let { it.copy(publishedAt = readDate(it.publishedAt, clock())) } }
+            catch (error: PublicWeb.AccessBlocked) { throw error } catch (error: IOException) { error }
+        if (!monid.available) throw direct
         val page = try { monid.pages(listOf(url))[url] } catch (error: Exception) {
             // A limit is not the page's fault. Whoever asked can come back to it.
             if (error is kotlinx.coroutines.CancellationException || error is LimitReached) throw error
@@ -186,12 +184,20 @@ class Readers(private val monid: Monid, private val hackerNews: HttpUrl = "https
     companion object { const val MAX_COMMENTS = 120 }
 }
 
-/** Search results often share only a word with the topic. A page must mention at least one of its names. */
+/** True if the text has one of the topic's names. "Chat Control" is enough for "Chat Control 2.0". */
 fun Topic.mentioned(text: String): Boolean {
     if (names.isEmpty()) return true
     val plain = text.lowercase()
     return names.any { name ->
-        val words = name.lowercase()
+        val words = name.lowercase().let { full -> full.replace(Regex("""\s+v?\d+(\.\d+)*$"""), "").takeIf { ' ' in it } ?: full }
         Regex("""(?<![\p{L}\p{N}])${Regex.escape(words)}(?![\p{L}\p{N}])""").containsMatchIn(plain)
     }
+}
+
+private val significant = Regex("""\p{L}{4,}""")
+/** Drops only pages that plainly do not match. The AI reads the rest and can still rule a page out. */
+fun Topic.fits(page: Source): Boolean {
+    if (mentioned((page.sentences + page.title).joinToString(" "))) return true
+    val own = significant.findAll((names + queries + name).joinToString(" ").lowercase()).map { it.value }.toSet()
+    return significant.findAll(page.title.lowercase()).map { it.value }.toSet().count { it in own } >= 2
 }
