@@ -31,6 +31,11 @@ async function api(path, body) {
   try {
     response = await fetch('/api/' + path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   } catch { throw new Error('Parallax isn’t running. Start it again on this PC.'); }
+  if (response.status === 401) {
+    stream?.close();
+    location.replace('/sign-in.html');
+    throw new Error('Sign in with Google.');
+  }
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error || 'That did not work.'), {code: response.status});
   return data;
@@ -435,14 +440,19 @@ function openPaste(s) {
   open(s.title || s.publisher, pasteBox(`${story.id}/${s.id}`, 'Text of this page', `If you can read ${s.publisher} yourself, paste the text and Parallax will use it as one more source.`, async text => { await api(`story/${story.id}/text`, {source: s.id, text}); shut(); load(); }));
 }
 const openSettings = attempt(async () => {
-  const {limits, used} = await api('settings');
+  const {limits, used, googleSignIn} = await api('settings');
   const input = value => h('input', {type: 'number', min: 0, max: 2000, value});
   const searches = input(limits.searches), ai = input(limits.aiRequests);
   open('Settings', h('p', {class: 's', style: {marginTop: '10px'}}, 'Saving a story is the go-ahead for its searches and AI requests. When a limit is reached, stories wait and continue later. Parallax only uses free search routes.'),
     h('label', null, 'Searches in 24 hours', searches), h('small', {class: 'mute'}, `${used.searches} used`),
     h('label', null, 'AI requests in 24 hours', ai), h('small', {class: 'mute'}, `${used.aiRequests} used, through Codex and your ChatGPT plan`),
     h('p', {class: 's mute', style: {marginTop: '16px'}}, `Reddit and X: ${used.social} of 180 calls used in 24 hours.`),
-    h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value, aiRequests: ai.value}); shut(); say('Settings saved.'); })}, 'Save limits')));
+    h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value, aiRequests: ai.value}); shut(); say('Settings saved.'); })}, 'Save limits')),
+    googleSignIn ? h('div', {class: 'actions'}, h('button', {class: 'link', onclick: attempt(async () => {
+      await api('v1/auth/logout', {});
+      stream?.close();
+      location.replace('/sign-in.html');
+    })}, 'Sign out of Parallax')) : '');
 });
 
 // Start

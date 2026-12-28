@@ -1,0 +1,56 @@
+# Google sign-in rehearsal with the bundled UI. The host's Traefik watches Docker.
+name: parallax-preview
+services:
+  desk:
+    build:
+      context: ..
+      dockerfile: desk/Dockerfile
+    image: parallax-desk:login-preview
+    command: ["serve", "4747"]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    cpus: 1.5
+    mem_limit: 3g
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=256m,mode=1777
+    environment:
+      PARALLAX_BIND: 0.0.0.0
+      PARALLAX_ORIGIN: https://${PARALLAX_HOST:?Specify the public hostname}
+    volumes:
+      - data:/data
+      - codex:/codex
+      - google:/config/parallax:ro
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.parallax-preview.rule: "Host(`${PARALLAX_HOST}`)"
+      traefik.http.routers.parallax-preview.entrypoints: websecure
+      traefik.http.routers.parallax-preview.tls: "true"
+      traefik.http.routers.parallax-preview.tls.certresolver: letsencrypt
+      traefik.http.routers.parallax-preview.middlewares: parallax-preview-limit
+      traefik.http.middlewares.parallax-preview-limit.ratelimit.average: "10"
+      traefik.http.middlewares.parallax-preview-limit.ratelimit.burst: "30"
+      traefik.http.services.parallax-preview.loadbalancer.server.port: "4747"
+  # One-off device authorization. No access to stories, Google credentials or Monid.
+  codex:
+    profiles: [auth]
+    image: parallax-desk:login-preview
+    entrypoint: ["codex"]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=256m,mode=1777
+    volumes:
+      - codex:/codex
+    labels:
+      traefik.enable: "false"
+volumes:
+  codex:
+  data:
+  google:
+    name: parallax-preview-google
+    external: true

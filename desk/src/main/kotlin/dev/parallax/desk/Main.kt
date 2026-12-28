@@ -47,7 +47,8 @@ private fun onlyOne(): Boolean {
 }
 
 private fun serve(port: Int) {
-    val address = "http://127.0.0.1:$port"
+    val access = WebAccess.load(keyFile.parent)
+    val address = access.google?.origin ?: "http://127.0.0.1:$port"
     if (!onlyOne()) { println("Parallax is already running. Open ${Files.readString(lockFile).ifBlank { "the address it printed when it started" }}"); exitProcess(0) }
     val store = Store(dataFolder.resolve("desk.db"))
     store.purge(System.currentTimeMillis() - 7 * DAY)
@@ -55,7 +56,7 @@ private fun serve(port: Int) {
     val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     lateinit var engine: Engine
-    val server = try { Server(store, { engine }, usage, monid, port) } catch (_: BindException) {
+    val server = try { Server(store, { engine }, usage, monid, port, access) } catch (_: BindException) {
         System.err.println("Port $port is in use. Choose another: parallax-desk serve 4748"); exitProcess(1)
     }
     engine = Engine(store, Readers(monid), monid, Codex(usage), scope, changed = server::changed)

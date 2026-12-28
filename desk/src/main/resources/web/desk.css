@@ -130,3 +130,9 @@ dialog .btn+.btn{margin-left:10px}.plain{background:var(--soft);color:var(--ink)
 #sheet h4{font-size:16px;font-weight:600}#sheet .what{margin:12px 0 22px}
 .reads{list-style:none;margin:8px 0 0;padding:0;border-bottom:1px solid var(--line)}.reads li{border-top:1px solid var(--line);padding:10px 0}.reads .link{display:block;min-height:0;line-height:1.35}
 .relate{background:var(--soft);border-radius:10px;padding:14px 16px;margin-top:22px}.relate p{margin-top:6px}
+
+.signin{display:grid;place-items:center;min-height:100svh;padding:24px}
+.signin>div{display:grid;gap:16px;max-width:36ch;justify-items:start}
+.signin h1{font-size:36px;line-height:1.1;letter-spacing:-.04em}
+.signin .btn{text-decoration:none;margin-top:8px}
+.signin #denied:not(:target){display:none}

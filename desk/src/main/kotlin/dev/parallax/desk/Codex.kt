@@ -64,25 +64,33 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
             try {
                 Files.writeString(schema, task.schema)
                 val builder = ProcessBuilder(arguments(folder.toString(), schema.toString(), task, web)).directory(folder.toFile())
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
                 builder.environment().remove("MONID_API_KEY")
                 val process = try { builder.start() } catch (_: IOException) {
                     throw AiFailed("The Codex CLI could not start. Install it and run “codex login”.")
                 }
-                // Reading a pipe cannot be interrupted, so both ends have their own thread and only the wait for them is cancelled.
+                // Drain all three pipes independently. Only the wait is cancellable.
+                // A signed-out CLI can exit before any JSON. Never echo its diagnostics or treat them as answers.
+                val signedOut = CompletableDeferred<Boolean>()
+                thread(isDaemon = true) {
+                    signedOut.complete(runCatching {
+                        process.errorStream.bufferedReader().useLines { lines ->
+                            lines.fold(false) { found, line -> found || line.startsWith("Error: Not logged in.") }
+                        }
+                    }.getOrDefault(false))
+                }
                 // Killing the process then ends the threads.
                 val output = CompletableDeferred<List<String>>()
                 thread(isDaemon = true) { runCatching { process.outputStream.bufferedWriter().use { it.write(task.instructions + "\n\n" + input) } } }
                 thread(isDaemon = true) { output.complete(runCatching { process.inputStream.bufferedReader().readLines() }.getOrDefault(emptyList())) }
-                val lines = try {
-                    withTimeout(timeoutMs) { output.await() }
+                val (lines, needsLogin) = try {
+                    withTimeout(timeoutMs) { output.await() to signedOut.await() }
                 } catch (_: TimeoutCancellationException) {
                     throw AiFailed("The AI took too long to answer.")
                 } finally {
                     process.descendants().forEach { it.destroyForcibly() }
                     process.destroyForcibly().waitFor()
                 }
-                parseCodex(lines, web)
+                parseCodex(lines, web, needsLogin)
             } finally { Files.deleteIfExists(schema) }
         } finally { folder.toFile().deleteRecursively() }
     }
@@ -98,7 +106,7 @@ private val answerItems = setOf("agent_message", "reasoning", "error")
 private val searchItems = answerItems + setOf("web_search", "tool_call")
 
 /** An answer counts only if Codex finished and used no tool beyond what the request allowed. */
-internal fun parseCodex(lines: List<String>, web: Boolean): JsonObject {
+internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean = false): JsonObject {
     var answer: String? = null
     var finished = false
     var problem = ""
@@ -118,7 +126,8 @@ internal fun parseCodex(lines: List<String>, web: Boolean): JsonObject {
     }
     if (!finished || answer == null) throw AiFailed(when {
         "usage limit" in problem.lowercase() || "rate limit" in problem.lowercase() -> "Your ChatGPT plan’s usage limit has been reached."
-        "log in" in problem.lowercase() || "401" in problem || "unauthorized" in problem.lowercase() -> "Codex is signed out. Run “codex login” in a terminal."
+        needsLogin || "not logged in" in problem.lowercase() || "log in" in problem.lowercase() ||
+            "401" in problem || "unauthorized" in problem.lowercase() -> "Codex is signed out. Sign in to Codex on the machine running Parallax, then try again."
         else -> "The AI did not finish its answer."
     })
     return try { JsonParser.parseString(answer).asJsonObject } catch (_: RuntimeException) { throw AiFailed("The AI returned an unreadable answer.") }

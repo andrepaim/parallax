@@ -23,3 +23,8 @@ dist/
 *.p12
 *.pfx
 *.password
+
+# Google OAuth downloads and private owner configuration
+client_secret_*.json
+**/google/client.json
+**/google/owner-email

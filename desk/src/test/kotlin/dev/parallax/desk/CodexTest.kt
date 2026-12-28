@@ -19,6 +19,11 @@ cat >/dev/null
 echo "$$" >> starts
 if [ -e hold ]; then exec sleep 30; fi
 if [ -e fail ]; then exit 1; fi
+if [ -e signed-out ]; then
+    echo 'Error: Not logged in. Run `codex login` or set CODEX_API_KEY.' >&2
+    echo 'private diagnostic' >&2
+    exit 1
+fi
 if ! mkdir active; then echo overlap >> errors; exit 1; fi
 sleep 0.08
 rmdir active
@@ -26,6 +31,22 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"{}"}}'
 echo '{"type":"turn.completed"}'
 """)
         check(setExecutable(true))
+    }
+
+    @Test fun `signed out before JSON gives a safe message and releases the slot`() = runBlocking {
+        Store(null).use { store ->
+            val ai = Codex(Usage(store, store::settings), fake().path, serial = true)
+            val signedOut = folder.newFile("signed-out")
+            val error = runCatching { ai.ask(Tasks.name, "test") }.exceptionOrNull()
+            assertTrue(error is AiFailed)
+            val message = "Codex is signed out. Sign in to Codex on the machine running Parallax, then try again."
+            assertEquals(message, error?.message)
+            val failed = """{"type":"turn.failed","error":{"message":"Not logged in. private diagnostic"}}"""
+            assertEquals(message, assertThrows(AiFailed::class.java) { parseCodex(listOf(failed), false) }.message)
+            check(signedOut.delete())
+            withTimeout(5000) { ai.ask(Tasks.name, "test") }
+            Unit
+        }
     }
 
     @Test fun `one sign-in serializes ordinary calls web search and urgent answers`() = runBlocking {
