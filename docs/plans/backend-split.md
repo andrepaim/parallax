@@ -249,7 +249,7 @@ Record configuration, resource limits, timings, usage totals and outcomes in thi
 
 ### Phase 0 results
 
-28 December 2026 · [VPS test revision](https://github.com/andrepaim/parallax/commit/099a7f3cd76becdc5b9610c556985ba57e272a00). Keep the remaining Phase 1 work and deployment on hold pending the live measurements.
+28 December 2026 · [Initial VPS test revision](https://github.com/andrepaim/parallax/commit/099a7f3cd76becdc5b9610c556985ba57e272a00). Keep the remaining Phase 1 work and deployment on hold until the outstanding [live checks](#live-vps-measurements-28-december-2026) pass.
 
 | Check | Observed |
 | --- | --- |
@@ -259,15 +259,32 @@ Record configuration, resource limits, timings, usage totals and outcomes in thi
 | Final VPS image | Built `parallax-desk:phase0` from [37a02fa](https://github.com/andrepaim/parallax/commit/37a02fa9427632213c7710008df6991ab01a051e) on the VPS. All 19 build steps finished in 667 s, including Gradle tests, CLI checksum verification and image export |
 | VPS runtime check | The final JRE image passed `phase0 check` with the network disabled and a read-only root. The non-root process wrote and reopened SQLite, confirmed serial mode and ran Codex CLI 0.180.0. The separate login container reached device authorization |
 | Direct publisher access | 9 of 10 new public articles opened, one needed pasted text. Successful reads took 110 to 5,736 ms, median 1,375 ms. This sample differs from the PC baseline and uses no search or remote rendering |
-| Resource usage | Whole VPS build, test and read container peaked at 1.87 GiB and used 117.1 CPU seconds. This includes compilation and tmpfs. Live load remains unmeasured |
-| Usage | The isolated run used zero AI, search, rendered-page and social calls. The PC desk was active. Reconcile the two ledgers before live testing |
+| Resource usage | Whole VPS build, test and read container peaked at 1.87 GiB and used 117.1 CPU seconds. This includes compilation and tmpfs. The live test measurements below exclude the build |
+| Usage | The isolated run used zero AI, search, rendered-page and social calls. The PC desk was active during this early check |
 | Bundled preview | Traefik served a trusted certificate. The owner confirmed Google sign-in. Anonymous desk, settings and event requests returned 401. After the Monid setup and restart, the missing-key warning cleared in the startup log. The preview has its own usage ledger |
 | Live AI answers | The owner confirmed that the VPS preview returned answers after resolving the AI error |
 | VPS follow-up | The full checkout passed 86 tests in nine suites on JDK 21. [Docker CI](https://github.com/andrepaim/parallax/actions/runs/52314939162) verified the usage snapshot against a running isolated desk. The replacement article sample opened 9 of 10 again, with successful reads taking 121 to 6,263 ms (median 1,165 ms). Direct reads used no provider accounts. The same preview container stayed up and anonymous desk, settings and events requests returned 401 |
 | Isolated load with local fixtures | With a 1.5 CPU and 3 GiB limit, the JVM finished two urgent answers in 248 and 251 ms and four stories in 452 to 454 ms. GNU time recorded 104,976 KiB peak RSS and 1.47 CPU seconds including JVM startup. The simulated ledger held 16 AI, 8 search and 4 social calls, unchanged on replay. These timings exclude live services and the Codex CLI |
 | Forced JVM restart with local fixtures | Killed a separate worker during its second urgent request. The first answer survived unchanged. All six tasks finished after restart with three attempts for two answers. Reopening the completed run made no further requests. The [checks](../../desk/PHASE0.md) now include separate provider searches and a read-only preview usage report |
-| Restricted VPS checks | The [installed helper](../../desk/PHASE0.md#restricted-vps-access) passed its offline runtime check. Two fresh status containers read the isolated ChatGPT sign-in across a separate runtime check. The preview stayed up with anonymous API access rejected. This verifies login status after recreation. A live request and natural renewal are separate checks |
-| Still pending | Check Monid search and Codex web search separately. Verify a real request after container recreation and after credential renewal. Run the full probe, timed concurrent load and forced container restart with live providers. Record peak resources and combined account usage, including the preview |
+| Restricted VPS checks | The [installed helper](../../desk/PHASE0.md#restricted-vps-access) passed its offline runtime check. Two fresh status containers read the isolated ChatGPT sign-in across a separate runtime check. The preview stayed up with anonymous API access rejected. The subsequent live checks used new containers with the same test volumes |
+
+### Live VPS measurements, 28 December 2026
+
+The test worker ran with 1.5 CPUs, 3 GiB of memory, a read-only root and serial Codex access. The bundled preview remained online. Only the isolated worker received the updated image.
+
+| Check | Observed |
+| --- | --- |
+| Monid and Codex | Monid returned a usable search result. A new container returned a structured Codex answer without tools. The initial image failed two web checks because the CLI lacked its code mode host |
+| Sequential probe, original image | All 10 replacement articles opened. The desk read 109 of 136 discovered pages (80.1%). Nine timelines appeared within 30 seconds. Median time to the first timeline was 22.5 s and median completion time was 141 s, using the probe’s rounded seconds. Peak memory was 443.2 MiB, CPU time 46.5 s, no OOM kills. The probe used 78 AI requests, 37 searches, 16 rendered pages and 19 social calls |
+| Scope | The sample used ten articles instead of the original mixed social and article inputs. It met the three numerical targets for this sample. Codex web search was unavailable during the probe, so the source count excludes that additional coverage |
+| Web search fix | With the same CLI on the VPS, the standalone binary returned no search events or pages. Adding the matching code mode host produced completed searches and six pages. The [corrected image](https://github.com/andrepaim/parallax/commit/0eefb4993efd799d7236feefa0fcbb7256e4eca7) passed the offline runtime check and a real web search after recreation, without a new login |
+| Concurrent load, corrected image | Both urgent answers finished in 4.006 and 8.040 s. In input order, the four stories took 548.418, 523.797, 555.954 and 551.471 s. Total wall time was 557.44 s. The first four sequential stories had taken about 498 s in total, with no urgent questions and without working Codex web search |
+| Load resources | Peak memory was 250.0 MiB, CPU time 33.84 s, peak sampled CPU 54.75% and zero OOM kills. Across 881 samples the maximum was one active CLI process. All 50 processes were observed. Median queue delay was 60.031 s and maximum delay was 112.184 s |
+| Load usage and replay | The load used 50 AI requests, 17 searches, seven rendered pages and seven social calls. Reopening the completed run returned all six results within 40 ms of starting the engine. All four usage counts stayed unchanged |
+| Interrupted run, partial | In a separate run, the worker was killed during the second answer. After restart, the saved answer appeared in 9 ms and the retried answer finished in 4.255 s. The ledger counted three answer attempts. A story task started before the test was stopped again to reserve capacity for the preview |
+| VPS usage at 16:51 UTC | In the preceding 24 hours the test worker counted 136 AI requests and the preview counted 38. Three additional host diagnostics brought the VPS total to 177 of 200. VPS totals also included 84 of 200 searches, 28 rendered pages and 32 social calls. Each installation enforces its own limits independently |
+
+**Still pending.** When enough capacity is available, resume the same `recovery` run on the same image, check that all four stories finish and repeat it to verify unique results and unchanged usage. Verify a live request through natural credential renewal and again after recreation. The replacement article sample and VPS-only totals leave the original mixed-link comparison and combined usage across hosts unverified.
 
 ### Phase 1, automated
 
