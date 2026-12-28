@@ -17,8 +17,9 @@ val keyFile: Path = (System.getenv("XDG_CONFIG_HOME")?.takeIf(String::isNotBlank
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
         "phase0" -> {
-            if (!onlyOne()) error("Stop Parallax before running Phase 0.")
-            Store(dataFolder.resolve("desk.db")).use { ledger ->
+            val snapshot = args.contentEquals(arrayOf("phase0", "snapshot"))
+            if (!snapshot && !onlyOne()) error("Stop Parallax before running Phase 0.")
+            Store(dataFolder.resolve("desk.db"), readOnly = snapshot).use { ledger ->
                 runBlocking { phaseZero(args.drop(1), ledger) }
             }
             exitProcess(0)
@@ -67,6 +68,6 @@ private fun serve(port: Int) {
     Runtime.getRuntime().addShutdownHook(thread(start = false) { server.close(); runBlocking { withTimeoutOrNull(3000) { scope.coroutineContext.job.cancelAndJoin() } }; store.close() })
 }
 private fun usage(): Nothing {
-    System.err.println("Usage: parallax-desk [serve [PORT]]\n       parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER\n       parallax-desk phase0 check|usage|search|ai|web|read LINKS|load LINKS RUN_NAME")
+    System.err.println("Usage: parallax-desk [serve [PORT]]\n       parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER\n       parallax-desk phase0 check|usage|snapshot|search|ai|web|read LINKS|load LINKS RUN_NAME")
     exitProcess(2)
 }

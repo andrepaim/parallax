@@ -27,6 +27,11 @@ case ${1:-} in
     printf 'MONID_API_KEY=%s\n' "$key" | "${run[@]}" --network none -i -v "$config" --entrypoint sh "$image" \
       -ec 'umask 077; cd /config/parallax; cat > retrieval.env.new; mv retrieval.env.new retrieval.env'
     ;;
+  preview-usage)
+    # Observe the running desk without opening its lock, network or credential volumes.
+    docker volume inspect parallax-preview_data >/dev/null
+    docker run --rm "${opts[@]}" --network none -v parallax-preview_data:/data:ro "$image" phase0 snapshot
+    ;;
   usage)
     "${run[@]}" --network none "$image" phase0 usage
     ;;
@@ -61,5 +66,5 @@ case ${1:-} in
       /opt/desk/bin/parallax-desk "$@"
     ' phase0 "${args[@]}" < "$input"
     ;;
-  *) echo 'Usage: phase0.sh check|login|status|monid|usage|search|ai|web|read LINKS|probe LINKS|load LINKS RUN_NAME' >&2; exit 2 ;;
+  *) echo 'Usage: phase0.sh check|login|status|monid|usage|preview-usage|search|ai|web|read LINKS|probe LINKS|load LINKS RUN_NAME' >&2; exit 2 ;;
 esac

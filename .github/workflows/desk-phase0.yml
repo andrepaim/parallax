@@ -21,3 +21,15 @@ jobs:
           printf 'local-fixture-only\n' | bash desk/phase0.sh monid
           docker run --rm --network none --read-only -v parallax-phase0-config:/config/parallax:ro \
             --entrypoint sh parallax-desk:phase0 -ec 'grep -qx "MONID_API_KEY=local-fixture-only" /config/parallax/retrieval.env'
+      - name: Read usage from a running, isolated desk
+        run: |
+          docker run -d --name fixture --network none --read-only --tmpfs /tmp:mode=1777 \
+            -v parallax-preview_data:/data parallax-desk:phase0 serve 4747
+          trap 'docker rm -f fixture' EXIT
+          for i in {1..30}; do
+            if docker logs fixture 2>&1 | grep -q 'Parallax is running'; then break; fi
+            sleep 1
+          done
+          docker logs fixture 2>&1 | grep -q 'Parallax is running'
+          bash desk/phase0.sh preview-usage | grep -F 'AI requests minute/hour/day=0/0/0'
+          test "$(docker inspect -f '{{.State.Running}}' fixture)" = true

@@ -18,7 +18,7 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
     }
     report()
     when (args) {
-        listOf("usage") -> return
+        listOf("usage"), listOf("snapshot") -> return
         listOf("check") -> {
             check(System.getenv("PARALLAX_CODEX_SERIAL") == "1")
             check(System.getProperty("user.name") != "root")
@@ -126,7 +126,10 @@ internal suspend fun loadStories(store: Store, links: List<Link>, monid: Monid, 
                 }
                 for (question in checkNotNull(store.get(fixture)).asked) {
                     check(question.problem.isEmpty()) { "Question ${question.id} failed" }
-                    if (!question.waiting) done("question-${question.id}")
+                    if (!question.waiting) {
+                        check(question.points.isNotEmpty()) { "Question ${question.id} returned no supported answer." }
+                        done("question-${question.id}")
+                    }
                 }
                 delay(200)
             }
