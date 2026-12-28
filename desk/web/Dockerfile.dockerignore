@@ -1,0 +1,8 @@
+**
+!server/src/static.ts
+!web/*.html
+!web/*.js
+!web/*.css
+!web/*.svg
+!web/*.png
+!web/manifest.webmanifest

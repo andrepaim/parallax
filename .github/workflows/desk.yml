@@ -31,6 +31,21 @@ jobs:
         working-directory: desk
         run: ./gradlew --no-daemon --max-workers=2 test installDist readContract
       - run: npm run test:reference
+      - name: Exercise both browser contracts with the same invented stories
+        run: |
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.66.1
+          export PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright-core"
+          export CHROME="$(command -v google-chrome)"
+          node dist/test/demo.js 4801 &
+          demo=$!
+          trap 'kill "$demo" || true' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4801/api/v1/health
+          node ../check-page.mjs 4801
+          ../gradlew -p .. --max-workers=2 demo -Pport=4799 &
+          reference=$!
+          trap 'kill "$demo" "$reference" || true' EXIT
+          curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4799/ -o /dev/null
+          node ../check-page.mjs 4799
 
   runtime:
     runs-on: ubuntu-latest

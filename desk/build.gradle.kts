@@ -60,3 +60,14 @@ tasks.register<JavaExec>("readContract") {
     mainClass.set("dev.parallax.desk.ReadContract")
     args(layout.buildDirectory.dir("read-contract").get().asFile.absolutePath)
 }
+
+// The reference binary keeps its legacy API while the standalone page uses v1.
+tasks.processResources {
+    from("web") {
+        include("*.html", "*.js", "*.css", "*.svg")
+        into("web")
+        filesMatching("index.html") {
+            filter { line -> line.replace(" data-api=\"v1\"", "").replace("<link rel=\"manifest\" href=\"/manifest.webmanifest\">", "") }
+        }
+    }
+}

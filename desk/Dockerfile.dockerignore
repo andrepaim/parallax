@@ -7,10 +7,10 @@
 !desk/build.gradle.kts
 !desk/src/main/kotlin/**/*.kt
 !desk/src/test/kotlin/**/*.kt
-!desk/src/main/resources/web/*.html
-!desk/src/main/resources/web/*.css
-!desk/src/main/resources/web/*.js
-!desk/src/main/resources/web/*.svg
+!desk/web/*.html
+!desk/web/*.css
+!desk/web/*.js
+!desk/web/*.svg
 !android/app/src/main/java/dev/parallax/app/Article.kt
 !android/app/src/main/java/dev/parallax/app/PublicationDates.kt
 !android/app/src/main/java/dev/parallax/app/account/CancellableCall.kt

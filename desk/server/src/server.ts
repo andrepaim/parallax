@@ -1,3 +1,4 @@
+import { assets } from "./static.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { callback, cookieName, lifetime, login, stateCookie, type Google } from "./auth.js";
 import type { Mutations } from "./mutations.js";
@@ -26,6 +27,7 @@ function session(value: string) {
 }
 
 type Options = {
+  web?: string;
   actions?: Mutations;
   search?: () => boolean;
   status?: () => unknown;
@@ -39,6 +41,7 @@ export function listen(file: string, port: number, options: Options = {}) {
   const { bind = "127.0.0.1", google, events = new Events(), clock = Date.now } = options;
   if (bind !== "127.0.0.1" && !google) throw Error("Hosted mode requires sign-in");
 
+  const send = options.web ? assets(options.web) : undefined;
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -65,6 +68,7 @@ export function listen(file: string, port: number, options: Options = {}) {
     const token = cookie(req, cookieName);
     const valid = () => !google || google.valid(token);
     if (req.method === "GET") {
+      if (path && send?.(path, res)) return;
       if (path === "/api/v1/health") return json(res, 200, { ok: true });
       if (google && path === login) {
         const attempt = google.begin();

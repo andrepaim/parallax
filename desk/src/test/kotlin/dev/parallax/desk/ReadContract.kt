@@ -9,6 +9,9 @@ object ReadContract {
     @JvmStatic fun main(args: Array<String>) {
         val now = 1_800_000_000_000L
         val folder = Files.createDirectories(Path.of(args.single()))
+        val demo = folder.resolve("demo.db")
+        Files.deleteIfExists(demo)
+        Store(demo).use(Demo::populate)
         val file = folder.resolve("fixture.db")
         Files.deleteIfExists(file)
         Store(file).use { store ->
