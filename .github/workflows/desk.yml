@@ -1,0 +1,33 @@
+name: Desk TypeScript
+on:
+  pull_request:
+    paths: ['desk/**', 'android/app/src/**', '.github/workflows/desk.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desk/server
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: desk/server/.node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the Kotlin reference
+        working-directory: desk
+        run: ./gradlew --no-daemon --max-workers=2 test installDist
+      - run: npm run test:reference
