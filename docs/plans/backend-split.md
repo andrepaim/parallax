@@ -257,13 +257,14 @@ Record configuration, resource limits, timings, usage totals and outcomes in thi
 | Check | Observed |
 | --- | --- |
 | Image and offline startup | [GitHub Actions](https://github.com/andrepaim/parallax/actions/runs/52291514063) built the JRE image, ran the desk tests and checked startup with a read-only root and no network. A disposable test value verified the private Monid configuration mount |
-| VPS environment | Docker Manager skipped the Compose build. Used a temporary Temurin 21 JDK container on the VPS with the same source revision, UID 10001, 1.5 CPUs, 3 GiB memory, read-only root, writable tmpfs, no capabilities or published ports |
+| Initial VPS test environment | Docker Manager skipped the Compose build. Used a temporary Temurin 21 JDK container on the VPS with the same source revision, UID 10001, 1.5 CPUs, 3 GiB memory, read-only root, writable tmpfs, no capabilities or published ports |
 | VPS full checkout | Gradle 8.13 built the distribution in 78 s including 76 tests across eight suites. Zero failures, errors or skips. The tests include simulated CLI contention and an interrupted four-story, two-question run with local fixtures |
-| VPS runtime check | Codex CLI 0.180.0 archive checksum and version verified. Serial mode enabled. SQLite wrote and reopened the database |
+| Final VPS image | Built `parallax-desk:phase0` from [37a02fa](https://github.com/andrepaim/parallax/commit/37a02fa9427632213c7710008df6991ab01a051e) on the VPS. All 19 build steps finished in 667 s, including Gradle tests, CLI checksum verification and image export |
+| VPS runtime check | The final JRE image passed `phase0 check` with the network disabled and a read-only root. The non-root process wrote and reopened SQLite, confirmed serial mode and ran Codex CLI 0.180.0. The separate login container reached device authorization |
 | Direct publisher access | 9 of 10 new public articles opened, one needed pasted text. Successful reads took 110 to 5,736 ms, median 1,375 ms. This sample differs from the PC baseline and uses no search or remote rendering |
 | Resource usage | Whole VPS build, test and read container peaked at 1.87 GiB and used 117.1 CPU seconds. This includes compilation and tmpfs. Live load remains unmeasured |
 | Usage | The isolated run used zero AI, search, rendered-page and social calls. The PC desk was active. Reconcile the two ledgers before live testing |
-| Still pending | Run the final JRE image on the VPS, verify dedicated Codex sign-in across recreation and renewal, check Monid, then run the full probe, timed concurrent load and forced restart. Record peak resources and combined account usage |
+| Still pending | Verify dedicated Codex sign-in across recreation and renewal, check Monid, then run the full probe, timed concurrent load and forced restart. Record peak resources and combined account usage |
 
 ### Phase 1, automated
 
