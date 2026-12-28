@@ -9,24 +9,43 @@ function decode(id: unknown, body: unknown) {
   return story;
 }
 
-export function desk(file: string) {
-  const records = readDesk(file, db =>
-    db.prepare("SELECT id, body FROM story WHERE deleted_at IS NULL ORDER BY saved_at DESC").all());
-  const rows = records.map(row => project(decode(row.id, row.body)).row());
-  rows.sort((a, b) => Number(b.fresh > 0) - Number(a.fresh > 0)
-    || Number(b.needsText) - Number(a.needsText)
-    || Math.max(b.newsAt, b.savedAt) - Math.max(a.newsAt, a.savedAt));
+export function desk(file: string, busy?: (id: string) => boolean) {
+  const records = readDesk(file, (db) =>
+    db.prepare("SELECT id, body FROM story WHERE deleted_at IS NULL ORDER BY saved_at DESC").all(),
+  );
+  const rows = records.map((row) => {
+    const s = decode(row.id, row.body);
+    const view = project(s).row();
+    if (busy?.(s.id)) view.doing = "Updating the story";
+    return { ...view, ...(s.problemCode ? { problemCode: s.problemCode, retryAt: s.retryAt } : {}) };
+  });
+  rows.sort(
+    (a, b) =>
+      Number(b.fresh > 0) - Number(a.fresh > 0) ||
+      Number(b.needsText || !!b.doing) - Number(a.needsText || !!a.doing) ||
+      Math.max(b.newsAt, b.savedAt) - Math.max(a.newsAt, a.savedAt),
+  );
   return { rows, search: false };
 }
 
-export function story(file: string, id: string, at: number) {
-  const row = readDesk(file, db => db.prepare(`
+export function story(file: string, id: string, at: number, busy?: (id: string) => boolean) {
+  const row = readDesk(file, (db) =>
+    db
+      .prepare(
+        `
     SELECT body, step, run_at FROM story LEFT JOIN job ON job.story = story.id
      WHERE story.id = ? AND deleted_at IS NULL
-  `).get(id));
+  `,
+      )
+      .get(id),
+  );
   if (!row) return;
-  const entry = project(decode(id, row.body));
-  if (row.step === null) return entry.view(undefined, at);
-  if (typeof row.run_at !== "number" || !Number.isSafeInteger(row.run_at)) throw new Error("Invalid job time");
-  return entry.view({ step: jobStep.parse(row.step), runAt: row.run_at }, at);
+  const s = decode(id, row.body);
+  const entry = project(s);
+  const extra = s.problemCode ? { problemCode: s.problemCode, retryAt: s.retryAt } : {};
+  if (row.step === null) return { ...entry.view(undefined, at), ...extra };
+  if (typeof row.run_at !== "number" || !Number.isSafeInteger(row.run_at))
+    throw new Error("Invalid job time");
+  const view = entry.view({ step: jobStep.parse(row.step), runAt: row.run_at }, at);
+  return { ...view, ...extra, ...(busy?.(id) ? { doing: "Updating the story", nextCheck: undefined } : {}) };
 }

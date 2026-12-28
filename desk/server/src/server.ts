@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { callback, cookieName, lifetime, login, stateCookie, type Google } from "./auth.js";
+import type { Mutations } from "./mutations.js";
 import { Events } from "./events.js";
 import { body, cookie, Problem } from "./http.js";
 import { readSnapshot } from "./ledger.js";
@@ -24,7 +25,16 @@ function session(value: string) {
   );
 }
 
-type Options = { bind?: string; google?: Google; events?: Events; clock?: () => number };
+type Options = {
+  actions?: Mutations;
+  search?: () => boolean;
+  status?: () => unknown;
+  busy?: (id: string) => boolean;
+  bind?: string;
+  google?: Google;
+  events?: Events;
+  clock?: () => number;
+};
 export function listen(file: string, port: number, options: Options = {}) {
   const { bind = "127.0.0.1", google, events = new Events(), clock = Date.now } = options;
   if (bind !== "127.0.0.1" && !google) throw Error("Hosted mode requires sign-in");
@@ -79,18 +89,35 @@ export function listen(file: string, port: number, options: Options = {}) {
     };
     authenticate();
     const route = path?.replace(/^\/api\/v1\//, "/api/") ?? "";
-    if (req.method === "POST" && google && token) {
-      await body(req);
+    if (req.method === "POST" && (options.actions || google)) {
+      const data = await body(req);
       authenticate();
       const device = /^\/api\/v1\/devices\/([\w-]+)\/remove$/.exec(path!)?.[1];
-      if (path === "/api/v1/auth/logout" || device) {
+      if (google && token && (path === "/api/v1/auth/logout" || device)) {
         if (!google.remove(token, device)) throw new Problem(404, "device_missing", "Session unavailable.");
         if (!device) res.setHeader("Set-Cookie", session(""));
         events.changed();
         return json(res, 200, {});
       }
+      const actions = options.actions;
+      if (actions) {
+        if (route === "/api/save") return json(res, 200, actions.save(data));
+        if (route === "/api/settings") actions.settings(data);
+        else {
+          const match = /^\/api\/story\/([\w-]+)\/([a-z]+)$/.exec(route);
+          if (!match) throw new Problem(404, "not_found", "Nothing here.");
+          const id = match[1]!,
+            op = match[2]!;
+          if (op === "ask") {
+            const reply = actions.ask(id, data);
+            if (path?.startsWith("/api/v1/")) return json(res, 200, reply);
+          } else actions.change(id, op, data);
+          return json(res, 200, op === "delete" ? {} : story(file, id, clock(), options.busy));
+        }
+      }
     }
-    if (req.method !== "GET") throw new Problem(405, "method_not_allowed", "Read-only server.");
+    if (req.method !== "GET" && !(options.actions && req.method === "POST" && route === "/api/settings"))
+      throw new Problem(405, "method_not_allowed", "Read-only server.");
     if (path === "/api/v1/devices" && google && token)
       return json(res, 200, { devices: google.devices(token) });
     if (route === "/api/events") return events.open(res, valid);
@@ -104,17 +131,19 @@ export function listen(file: string, port: number, options: Options = {}) {
             aiRequests: calls["AI requests"].day,
             social: calls.social.day,
           },
-          search: false,
+          search: options.search?.() ?? false,
           googleSignIn: !!google,
         });
       } catch {
         throw new Problem(503, "ledger_unavailable", "Cannot read desk usage.");
       }
     }
-    if (route === "/api/desk") return json(res, 200, desk(file));
+    if (route === "/api/status") return json(res, 200, options.status?.() ?? { version: "read-only" });
+    if (route === "/api/desk")
+      return json(res, 200, { ...desk(file, options.busy), search: options.search?.() ?? false });
     const id = /^\/api\/story\/([\w-]+)$/.exec(route)?.[1];
     if (id) {
-      const view = story(file, id, clock());
+      const view = story(file, id, clock(), options.busy);
       if (view) return json(res, 200, view);
       throw new Problem(404, "story_not_found", "This story is no longer on the desk.");
     }
