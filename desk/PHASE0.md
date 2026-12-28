@@ -2,6 +2,37 @@
 
 Run these commands on the Docker host from a clean checkout at the repository root. Nothing publishes a port. The image uses UID 10001 and the script supplies writable temporary space for SQLite and the CLI. Use a Linux host with Docker BuildKit and Bash.
 
+## Restricted VPS access
+
+An administrator can install a fixed set of checks for one local user. From a reviewed checkout on the Docker host, run the following once as that user. The shell opens the private ten-link file before sudo. Each line must be a distinct HTTPS URL.
+
+```bash
+sudo /bin/bash deploy/install-phase0.sh < "$HOME/parallax-phase0-links.txt"
+```
+
+The installer builds and pins the Phase 0 image, copies the approved inputs and runner into a private root-owned directory, checks the runtime and validates a separate sudoers file. The installation leaves the preview running. Never grant passwordless access to the installer, the checkout, a shell or Docker itself. The helper runs the installed copy even after a Git update.
+
+```bash
+helper=/usr/local/sbin/parallax-phase0
+sudo -n "$helper" check
+sudo -n "$helper" usage
+sudo -n "$helper" preview-usage
+sudo -n "$helper" read
+```
+
+Only the usage snapshot mounts preview data. Its mount is read-only and networking is disabled. The other commands use separate test volumes. Follow the account and usage instructions below before live work. For initial provisioning an administrator can run `sudo /bin/bash desk/phase0.sh login` and `sudo /bin/bash desk/phase0.sh monid` privately from the reviewed checkout. Neither command is in the passwordless policy.
+
+After provisioning, use `sudo -n "$helper" ACTION` with one of these actions. No extra arguments are accepted.
+
+| Action | Purpose |
+| --- | --- |
+| `status`, `search`, `ai`, `web` | Check the isolated Codex login, Monid search, AI plus web, or web alone |
+| `probe`, `load` | Run the approved sample sequentially or load four stories and two questions |
+| `stats`, `top` | Sample resources, process IDs and names for the isolated worker |
+| `recovery`, `interrupt` | Start a separate load, interrupt only that recovery container from a second terminal, then repeat `recovery` to resume |
+
+Each installation has one load and one recovery run. Repeating a completed run verifies replay. To revoke access, remove only `/etc/sudoers.d/parallax-phase0` as administrator and run `sudo visudo -c`. For a fresh installation, also remove `/usr/local/sbin/parallax-phase0` and the private `/usr/local/libexec/parallax-phase0` directory after the worker exits. Keep the volumes so the account ledger survives.
+
 ## Without accounts
 
 ```bash
@@ -35,6 +66,6 @@ The sequential probe stores results under `/data/results-*` in `parallax-phase0-
 
 The test container has the same 1.5 CPU and 3 GiB limits as the preview. The load run queues the first four links and two urgent questions about an invented source. It logs the task name, queue time and completion latency. Both questions must return answers supported by the fixture. Each run name has a separate SQLite file. For the restart test use a fresh name, wait for work to begin and run `docker kill parallax-phase0-run` from another terminal after checking the container name. Repeat the same load command and name to resume. A completed run should cause no further submissions. Compare call counts before and after. An interrupted external call can be charged twice.
 
-Watch `docker stats parallax-phase0-run` and `docker top parallax-phase0-run -eo comm` during the load run. Only one Codex process should be active. On cgroup v2 the script also prints the container memory peak in bytes, cumulative CPU time in microseconds and OOM events on normal exit. Collect these separately from build usage.
+Watch `docker stats parallax-phase0-run` and `docker top parallax-phase0-run -eo pid,comm` during the load run. Only one Codex process should be active. On cgroup v2 the script also prints the container memory peak in bytes, cumulative CPU time in microseconds and OOM events on normal exit. Collect these separately from build usage.
 
 Repeat `status` and `ai` after natural credential renewal and another container recreation. Verify the renewal timestamp privately. Record only the outcome, no credentials. Until renewal has actually occurred, this check remains pending.

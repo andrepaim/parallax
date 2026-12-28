@@ -1,0 +1,30 @@
+#!/bin/bash -p
+# Only the installed copy and its root-owned bundle are used by sudo.
+set -euo pipefail
+umask 077
+[[ $# == 1 ]] || exit 2
+cd -P /usr/local/libexec/parallax-phase0
+image=$(<./image)
+batch=$(<./batch)
+[[ $image =~ ^sha256:[a-f0-9]{64}$ && $batch =~ ^[a-zA-Z0-9]{10}$ ]] || exit 1
+clean=(/usr/bin/env -i PATH=/usr/bin:/bin HOME=/root)
+docker=("${clean[@]}" /usr/bin/docker)
+case $1 in
+    check) set -- smoke ;;
+    usage|preview-usage|status|search|ai|web) ;;
+    read|probe) set -- "$1" ./links ;;
+    load|recovery) set -- load ./links "$1-$batch" ;;
+    stats|top)
+        if [[ $1 == stats ]]; then exec "${docker[@]}" stats --no-stream parallax-phase0-run; fi
+        exec "${docker[@]}" top parallax-phase0-run -eo pid,comm
+        ;;
+    interrupt)
+        # Resolve the labelled recovery run once. Never kill a replacement by name.
+        id=$("${docker[@]}" ps --no-trunc --quiet --filter 'name=^/parallax-phase0-run$' \
+            --filter "label=parallax.phase0.load=recovery-$batch" --filter "ancestor=$image")
+        [[ $id =~ ^[a-f0-9]{64}$ ]] || { echo "No matching recovery run." >&2; exit 1; }
+        exec "${docker[@]}" kill "$id"
+        ;;
+    *) exit 2 ;;
+esac
+exec "${clean[@]}" PARALLAX_PHASE0_IMAGE="$image" /bin/bash -p ./runner "$@" </dev/null

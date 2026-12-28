@@ -1,0 +1,50 @@
+#!/bin/bash
+# One-time administrator operation from a reviewed checkout. Never grant sudo for this installer.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $EUID == 0 ]] || { echo "Run via sudo with ten approved links on stdin." >&2; exit 1; }
+user=${1:-${SUDO_USER:-}}
+[[ $# -le 1 && $user =~ ^[a-z_][a-z0-9_-]*$ && $(id -u "$user") -gt 0 ]] || exit 2
+cd "$(dirname "$0")/.."
+helper=/usr/local/sbin/parallax-phase0
+bundle=/usr/local/libexec/parallax-phase0
+rule=/etc/sudoers.d/parallax-phase0
+for file in "$helper" "$bundle" "$rule"; do
+    if [[ -e $file || -L $file ]]; then echo "Already present: $file" >&2; exit 1; fi
+done
+visudo -c
+for dir in /usr/local/libexec /usr/local/sbin; do
+    if [[ ! -d $dir ]]; then install -d -o root -g root -m 0755 "$dir"; fi
+    [[ $(stat -c %u "$dir") == 0 && ! -L $dir && -z $(find "$dir" -maxdepth 0 -perm /022) ]] ||
+        { echo "Expected a root-owned directory without group or other write access: $dir" >&2; exit 1; }
+done
+stage=$(mktemp -d /usr/local/libexec/.phase0.XXXXXXXXXX)
+policy=$(mktemp /etc/sudoers.d/.phase0.XXXXXXXXXX)
+trap 'rm -rf -- "$stage"; rm -f -- "$policy"' EXIT
+# The caller opens the file before sudo. Later invocations cannot choose host paths or inputs.
+head -c 65537 > "$stage/links"
+[[ $(stat -c %s "$stage/links") -le 65536 ]] || exit 2
+awk 'NF != 1 || !/^https:\/\/[^[:space:]]+$/ || seen[$0]++ { bad=1 } END { exit (bad || NR != 10) }' "$stage/links" ||
+    { echo "Expected ten distinct HTTPS links, one per line." >&2; exit 2; }
+printf '%s\n' "${stage##*.}" > "$stage/batch"
+install -m 0600 desk/phase0.sh "$stage/runner"
+install -m 0755 deploy/phase0-helper "$stage/helper"
+for action in check usage preview-usage status read search ai web probe load recovery stats top interrupt; do
+    printf '%s ALL=(root) NOPASSWD: NOSETENV: %s %s\n' "$user" "$helper" "$action"
+done > "$policy"
+chmod 0440 "$policy"
+visudo -cf "$policy"
+# Only the administrator can build. Pin the exact image before exposing the helper.
+docker build -f desk/Dockerfile -t parallax-desk:phase0 . </dev/null
+docker image inspect --format '{{.Id}}' parallax-desk:phase0 > "$stage/image"
+[[ $(<"$stage/image") =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
+mv -T "$stage" "$bundle"
+trap 'rm -f -- "$policy" "$rule" "$helper"; rm -rf -- "$bundle"' EXIT
+mv -T "$bundle/helper" "$helper"
+"$helper" check
+mv -T "$policy" "$rule"
+visudo -c
+(cd / && sudo -u "$user" -- sudo -n "$helper" usage)
+trap - EXIT
+echo "Installed $helper for $user."
