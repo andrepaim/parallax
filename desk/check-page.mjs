@@ -3,7 +3,7 @@
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright-core');
-const base = `http://127.0.0.1:${process.argv[2] || 4799}`, shots = process.argv[3];
+const base = process.env.PARALLAX_TEST_URL || `http://127.0.0.1:${process.argv[2] || 4799}`, shots = process.argv[3];
 const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {});
 const problems = [];
 
@@ -13,16 +13,42 @@ async function open(options) {
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => problems.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|status of 40[04]/.test(m.text())) problems.push(m.text()); });
+  if (!shots) await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.goto(base); await page.waitForSelector('.row');
   return page;
 }
 const shot = (page, name) => shots ? page.screenshot({path: `${shots}/${name}.png`, fullPage: true}) : null;
 const wide = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+// Drop the reply *after* the server committed. A retry must reuse the UUID.
+async function dropFirst(page, path) {
+  const ids = [];
+  await page.route(base + '/api/v1/' + path, async route => {
+    ids.push(route.request().postDataJSON().requestId);
+    if (ids.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  return () => {
+    assert.match(ids[0], /^[0-9a-f-]{36}$/);
+    assert.deepEqual(ids, [ids[0], ids[0]]);
+  };
+}
+
 try {
   for (const [name, options] of Object.entries({light: {}, dark: {colorScheme: 'dark'}, narrow: {viewport: {width: 380, height: 800}}})) {
     const page = await open(options);
     assert.ok(await wide(page) <= 0, `${name}: the desk scrolls sideways`);
+    let other;
+    if (name === 'light' && await page.locator('html[data-api=v1]').count()) {
+      other = await open({viewport: {width: 380, height: 800}});
+      await other.goto(base + '/?url=https%3A%2F%2Fexample.org%2Fshare');
+      await other.waitForSelector('.row .fresh');
+      assert.equal(await other.locator('#field').inputValue(), 'https://example.org/share');
+      assert.equal(new URL(other.url()).search, '');
+      assert.equal(await other.locator('.row').count(), 3);
+      assert.equal((await (await other.request.get(base + '/manifest.webmanifest')).json()).share_target.method, 'GET');
+    }
     await shot(page, `${name}-desk`);
     await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');
     assert.equal(await page.locator('.spine > div').count(), 4);
@@ -34,6 +60,10 @@ try {
     assert.equal(await page.locator('.spine > .isnew').count(), first ? 1 : 0);
     assert.match(await page.locator('.spine .pin').innerText(), /You saved a post here/);
 
+    if (other) {
+      await other.locator('.row .fresh').waitFor({state: 'detached'});
+      await other.context().close();
+    }
     await page.locator('.pv').nth(1).click(); await page.locator('.pv').nth(1).and(page.locator('[aria-pressed=true]')).waitFor();
     assert.equal(await page.locator('.spine > .dim').count(), 3, 'following a position dims the rest');
     assert.equal(await page.evaluate(() => document.activeElement.className.includes('pv')), true, 'focus stays on the position');
@@ -98,10 +128,13 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.className), 'sum', 'focus returns to where it was');
   await page.keyboard.press('Enter'); await page.locator('#sheet mark').waitFor(); await page.locator('#scrim').click({position: {x: 5, y: 5}}); assert.equal(await page.locator('#sheet[open]').count(), 0);
 
+  const versioned = await page.locator('html[data-api=v1]').count();
+  const askedOnce = versioned && await dropFirst(page, 'story/quarry/ask');
   const box = page.getByRole('textbox', {name: 'Ask about this story'});
   await box.fill('What did contributors ask for?'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); // The second is ignored.
   await page.waitForSelector('.asked .work'); await box.fill('And the weather'); // An answer arrives while the next question is typed.
   await page.waitForSelector('.asked li');
+  if (askedOnce) askedOnce();
   assert.equal(await box.inputValue(), 'And the weather'); assert.equal(await box.evaluate(e => e === document.activeElement && e.selectionStart), 15);
   assert.equal(await page.locator('.asked').count(), 1, 'one question, however often Enter is pressed');
   assert.equal(await page.locator('.asked li').count(), 2, 'a statement without a source is left out');
@@ -124,8 +157,10 @@ try {
   assert.match(await page.locator('#sheet [role=alert]').innerText(), /whole number from 0 to 2000/, 'errors show inside the panel');
   await page.getByRole('button', {name: 'Close'}).click();
   await page.goto(base + '/#/story/missing'); await page.waitForSelector('text=no longer on the desk'); await page.waitForSelector('.row');
+  const savedOnce = versioned && await dropFirst(page, 'save');
   await page.evaluate(() => { const data = new DataTransfer(); data.setData('text', 'Porto Claro voted to close its centre to cars. The rule starts in May next year.'); document.body.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); });
   await page.waitForSelector('text=Saved 1 story.');
+  if (savedOnce) savedOnce();
   assert.equal(await page.locator('.row').count(), 4);
   await page.getByRole('button', {name: 'Undo'}).click();
   await page.waitForFunction(() => document.querySelectorAll('.row').length === 3);

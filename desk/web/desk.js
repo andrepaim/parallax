@@ -26,17 +26,43 @@ for (const type of ['mousedown', 'keydown']) document.addEventListener(type, () 
 const web = url => /^https?:\/\//i.test(url ?? '') ? url : null;
 const outside = (url, text, cls) => web(url) ? h('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: cls}, text) : h('span', {class: cls}, text);
 
+const versioned = document.documentElement.dataset.api === 'v1';
+const prefix = versioned ? '/api/v1/' : '/api/';
+const submissions = new Map();
 async function api(path, body) {
-  let response;
-  try {
-    response = await fetch('/api/' + path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  } catch { throw new Error('Parallax isn’t running. Start it again on this PC.'); }
+  const retry = versioned && (path === 'save' || path.endsWith('/ask'));
+  const key = retry && JSON.stringify([path, body]);
+  if (retry) {
+    const previous = submissions.get(key);
+    const requestId = previous?.id ?? crypto.randomUUID();
+    if (previous && Date.now() - previous.at >= 7 * 86400000) {
+      submissions.delete(key);
+      throw new Error('The retry window ended. Check the desk before submitting again.');
+    }
+    if (!previous) submissions.set(key, {id: requestId, at: Date.now()});
+    body = {...body, requestId};
+  }
+  const options = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  let response, data;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      response = await fetch(prefix + path, options);
+      if (response.status === 401) break;
+      data = await response.json();
+      break;
+    } catch {
+      if (!retry || attempt) throw new Error('Can’t reach the desk. Check the connection and try again.');
+    }
+  }
   if (response.status === 401) {
     stream?.close();
+    if (sharedText && draft === sharedText) {
+      try { sessionStorage.setItem('shared', draft); } catch {}
+    }
     location.replace('/sign-in.html');
     throw new Error('Sign in with Google.');
   }
-  const data = await response.json();
+  if (retry && (response.ok || response.status < 500)) submissions.delete(key);
   if (!response.ok) throw Object.assign(new Error(data.error || 'That did not work.'), {code: response.status});
   return data;
 }
@@ -51,6 +77,8 @@ function date(value) {
   if (value.length === 7) return month.format(new Date(value + '-01T00:00:00Z'));
   return day.format(new Date(value.slice(0, 10) + 'T00:00:00Z'));
 }
+const problemText = item => item.problemCode === 'limit_reached' && item.retryAt
+  ? 'Usage limit reached. Work resumes ' + until(item.retryAt) + '.' : localTimes(item.problem);
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 function ago(at) {
   const minutes = Math.round((Date.now() - at) / 60000);
@@ -73,7 +101,15 @@ const localTimes = text => (text ?? '').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(
 // State
 
 const memory = {get: k => { try { return localStorage.getItem('desk-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('desk-' + k, v); } catch {} }};
-let desk = null, story = null, visit = null, chosen = memory.get('layout') === 'positions' ? 'positions' : 'timeline', layout = chosen, followed = null, filter = '', draft = '', notice = '';
+const shared = new URLSearchParams(location.search);
+let sharedText = (shared.get('url') || shared.get('text') || '').trim();
+try {
+  sharedText ||= sessionStorage.getItem('shared') || '';
+  sessionStorage.removeItem('shared');
+} catch {}
+if (shared.has('url') || shared.has('text')) history.replaceState(null, '', '/');
+
+let desk = null, story = null, visit = null, chosen = memory.get('layout') === 'positions' ? 'positions' : 'timeline', layout = chosen, followed = null, filter = '', draft = sharedText, notice = '';
 const expanded = new Set();
 const questions = new Map(); // The question being typed, by story.
 const unsent = new Map(); // Text pasted for a closed page, kept until it is used.
@@ -204,7 +240,7 @@ function row(r) {
     : r.doing ? [h('div', {class: 'work'}, h('i')), r.doing + '. ' + (r.waiting ? plural(r.waiting, 'page') + ' left. ' : '') + (r.events ? 'The timeline is ready.' : '')]
     : [r.split.length ? h('div', {class: 'split', role: 'img', 'aria-label': 'Sources by position: ' + r.split.join(', ')}, r.split.map((n, i) => n ? h('i', {class: 'p' + i, style: {flex: n}}) : '')) : '',
       r.fresh ? h('span', {class: 'fresh'}, `${r.fresh} new ${since(r.seenAt)}`)
-        : r.problem ? h('span', null, localTimes(r.problem))
+        : r.problem ? h('span', null, problemText(r))
         : h('span', {class: 'mute'}, plural(r.sources, 'source') + (r.split.length ? '. ' : ', no opposing position found. ') + (!r.following ? 'Not following.' : quiet(r) >= 1 ? `No change for ${plural(quiet(r), 'day')}.` : 'Up to date.'))];
   return h('div', {class: 'row'},
     h('div', null, h('h4', null, h('a', {href: '#/story/' + r.id, key: 'row' + r.id}, r.headline)), h('small', {class: 'mute'}, `${r.origin}, saved ${ago(r.savedAt)} · `,
@@ -226,7 +262,7 @@ function drawDesk() {
   let search = '';
   if (filter) { search = h('input', {id: 'filter', key: 'filter', type: 'search', 'aria-label': 'Search your stories', placeholder: 'Search your stories', oninput: e => { filter = e.target.value || ' '; drawDesk(); }}); search.value = filter.trimStart(); search = h('div', {class: 'add'}, search); }
   draw(main, h('div', {class: 'add'}, field, h('button', {class: 'btn', key: 'save', onclick: () => save(draft)}, 'Save')),
-    desk.search ? '' : h('p', {class: 'error s'}, 'Search is unavailable. Check the Monid key in ~/.config/parallax/retrieval.env, then restart Parallax.'),
+    desk.search ? '' : h('p', {class: 'error s'}, 'Search is unavailable. Check the Monid key on the server.'),
     search, rows.map(row),
     desk.rows.length ? (rows.length ? '' : h('p', {class: 'empty'}, 'No story matches.')) : h('div', {class: 'empty'}, h('h3', null, 'Paste a link and carry on reading'),
       h('p', null, 'Links to X, Reddit, Hacker News and articles all work. Press Ctrl V anywhere on this page. Several links at once become several stories.')));
@@ -319,7 +355,10 @@ function ask() {
     sending = s.id + question;
     const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question}).finally(() => { sending = ''; });
     if (questions.get(s.id)?.trim() === question) questions.delete(s.id);
-    if (visit?.id === s.id) next.asked.filter(q => !known.has(q.id)).forEach(q => visit.open.add(q.id));
+    if (visit?.id === s.id) {
+      if (versioned) visit.open.add(next.questionId);
+      else next.asked.filter(q => !known.has(q.id)).forEach(q => visit.open.add(q.id));
+    }
     const now = main.querySelector('[data-key=ask]'); if (now?.value.trim() === question) now.value = '';
     load();
   });
@@ -360,7 +399,7 @@ function drawStory() {
   draw(main,
     h('div', {class: 'top'}, h('div', null, h('h3', null, s.headline), s.summary ? h('p', null, h('button', {class: 'sum', key: 'summary', title: 'Show the sentences behind this summary', onpress: () => openPassages(s.summary.text, s.summary.passages)}, s.summary.text)) : '',
       fresh ? h('p', {style: {marginTop: '12px'}}, h('span', {class: 'fresh'}, `${fresh} new ${since(visit.since)}`)) : '',
-      s.problem && !s.needsText ? h('p', {class: 'error s'}, localTimes(s.problem), ' ', h('button', {class: 'link', key: 'again', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Try again')) : ''),
+      s.problem && !s.needsText ? h('p', {class: 'error s'}, problemText(s), ' ', h('button', {class: 'link', key: 'again', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Try again')) : ''),
     seed.text ? h('div', {class: 'seed'}, h('small', {class: 'mute'}, `The ${seed.social ? 'post' : seed.site === 'Pasted text' ? 'text' : 'article'} you saved ${ago(s.savedAt)}`),
       h('p', {class: 'quote'}, seed.social ? quoted(seed.text) : seed.text), h('small', null, [seed.author, where].join('') || '', seed.published ? `, ${date(seed.published)}. ` : seed.author ? '. ' : '', web(seed.url) ? outside(seed.url, 'Open original') : '')) : ''),
     ask(),
@@ -441,6 +480,8 @@ function openPaste(s) {
 }
 const openSettings = attempt(async () => {
   const {limits, used, googleSignIn} = await api('settings');
+  const status = versioned ? await api('status') : null;
+  const sessions = versioned && googleSignIn ? (await api('devices')).devices : [];
   const input = value => h('input', {type: 'number', min: 0, max: 2000, value});
   const searches = input(limits.searches), ai = input(limits.aiRequests);
   open('Settings', h('p', {class: 's', style: {marginTop: '10px'}}, 'Saving a story is the go-ahead for its searches and AI requests. When a limit is reached, stories wait and continue later. Parallax only uses free search routes.'),
@@ -448,8 +489,18 @@ const openSettings = attempt(async () => {
     h('label', null, 'AI requests in 24 hours', ai), h('small', {class: 'mute'}, `${used.aiRequests} used, through Codex and your ChatGPT plan`),
     h('p', {class: 's mute', style: {marginTop: '16px'}}, `Reddit and X: ${used.social} of 180 calls used in 24 hours.`),
     h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value, aiRequests: ai.value}); shut(); say('Settings saved.'); })}, 'Save limits')),
+    status ? h('div', {class: 's', style: {marginTop: '18px'}},
+      h('b', null, 'Server'),
+      h('p', null, [status.codex === 'signed_out' ? 'Codex is signed out.' : '',
+        status.monid === 'refused' ? 'Monid refused the key.' : status.monid === 'missing' ? 'Monid needs a key.' : '',
+        status.overdue ? plural(status.overdue, 'overdue job', 'overdue jobs') : ''].filter(Boolean).join(' ') || 'No reported problems.')) : '',
+    sessions.length ? h('div', {class: 's', style: {marginTop: '16px'}}, h('b', null, 'Signed-in sessions'),
+      sessions.map(device => h('div', {class: 'actions'}, new Date(device.created).toLocaleString(),
+        device.current ? ' · This session' : h('button', {class: 'link', onclick: attempt(async () => {
+          await api('devices/' + device.id + '/remove', {}); shut(); await openSettings();
+        })}, 'Sign out')))) : '',
     googleSignIn ? h('div', {class: 'actions'}, h('button', {class: 'link', onclick: attempt(async () => {
-      await api('v1/auth/logout', {});
+      await api(versioned ? 'auth/logout' : 'v1/auth/logout', {});
       stream?.close();
       location.replace('/sign-in.html');
     })}, 'Sign out of Parallax')) : '');
@@ -468,7 +519,8 @@ let stream = null;
 function listen() {
   stream?.close(); stream = null;
   if (document.hidden) return;
-  stream = new EventSource('/api/events');
+  stream = new EventSource(prefix + 'events');
+  stream.onerror = () => { if (stream?.readyState === EventSource.CLOSED) soon(); };
   stream.onmessage = e => { if (!route() || !e.data || e.data === route()) soon(); };
 }
 document.addEventListener('visibilitychange', () => { listen(); if (!document.hidden && !sheet.open) load(); });
