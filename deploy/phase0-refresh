@@ -13,7 +13,11 @@ ref=$(GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "$re
 revision=${ref%%[[:space:]]*}
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 1
 echo "Building Phase 0 from main at $revision"
-docker build --file - --tag parallax-desk:phase0-candidate "$repo#$revision" < Dockerfile
+if [[ -f Dockerfile.typescript ]]; then
+    docker build --file - --tag parallax-desk:phase0-candidate "$repo#$revision:desk/server" < Dockerfile.typescript
+else
+    docker build --file - --tag parallax-desk:phase0-candidate "$repo#$revision" < Dockerfile
+fi
 image=$(docker image inspect --format '{{.Id}}' parallax-desk:phase0-candidate)
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
 PARALLAX_PHASE0_IMAGE="$image" /bin/bash -p ./runner smoke

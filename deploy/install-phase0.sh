@@ -33,13 +33,18 @@ fi
 
 # The same restricted commands can temporarily target the Node candidate.
 # Keep the exact previous image available to finish the original recovery run.
-if [[ $# == 1 && ( $1 == --typescript || $1 == --restore-worker ) ]]; then
+if [[ $# == 1 && ( $1 == --typescript || $1 == --typescript-refresh || $1 == --restore-worker ) ]]; then
     [[ -f $bundle/image && -f $rule && -x $helper ]] || { echo "Install the helper first." >&2; exit 1; }
     exec 8>"$bundle/refresh.lock"
     flock -n 8
     previous=$(<"$bundle/image")
     [[ $previous =~ ^sha256:[a-f0-9]{64}$ ]]
-    if [[ $1 == --typescript ]]; then
+    if [[ $1 == --typescript-refresh ]]; then
+        [[ -f $rule-refresh && -f $bundle/refresh && -f $bundle/Dockerfile ]] || {
+            echo "Enable the existing refresh command first." >&2; exit 1;
+        }
+    fi
+    if [[ $1 != --restore-worker ]]; then
         /bin/bash deploy/rehearse.sh
         image=$(docker image inspect --format '{{.Id}}' parallax-server:test)
     else
@@ -50,7 +55,7 @@ if [[ $# == 1 && ( $1 == --typescript || $1 == --restore-worker ) ]]; then
     exec 9>"$bundle/load.lock"
     flock -n 9
     [[ -z $(docker ps -q --filter 'name=^/parallax-phase0-run$') ]] || { echo "Wait for the worker to exit." >&2; exit 1; }
-    if [[ $1 == --typescript && ! -f $bundle/before-typescript ]]; then
+    if [[ $1 != --restore-worker && ! -f $bundle/before-typescript ]]; then
         ln "$bundle/image" "$bundle/before-typescript"
         docker tag "$previous" parallax-desk:before-typescript
     fi
@@ -59,7 +64,16 @@ if [[ $# == 1 && ( $1 == --typescript || $1 == --restore-worker ) ]]; then
     printf '%s\n' "$image" > "$pin"
     mv -T "$pin" "$bundle/image"
     trap - EXIT
-    if [[ $1 == --restore-worker ]]; then rm "$bundle/before-typescript"; fi
+    if [[ $1 == --typescript-refresh ]]; then
+        # Change the existing refresh recipe only by explicit administrator choice.
+        install -m 0600 deploy/phase0-refresh "$bundle/refresh.new"
+        mv -T "$bundle/refresh.new" "$bundle/refresh"
+        install -m 0600 desk/server/Dockerfile "$bundle/Dockerfile.typescript.new"
+        mv -T "$bundle/Dockerfile.typescript.new" "$bundle/Dockerfile.typescript"
+    elif [[ $1 == --restore-worker ]]; then
+        rm -f "$bundle/Dockerfile.typescript"
+        rm "$bundle/before-typescript"
+    fi
     echo "Phase 0 checks now use $image. Preview unchanged."
     exit 0
 fi
@@ -72,6 +86,7 @@ build_image() {
 }
 if [[ $# == 1 && $1 == --refresh-image ]]; then
     [[ -f $bundle/image && -f $rule && -x $helper ]] || { echo "Install the helper first." >&2; exit 1; }
+    [[ ! -f $bundle/Dockerfile.typescript ]] || { echo "Restore the Kotlin worker before a local Kotlin refresh." >&2; exit 1; }
     build_image
     PARALLAX_PHASE0_IMAGE="$image" /bin/bash desk/phase0.sh smoke
     # An active recovery run still needs its original image ID for the interrupt filter.

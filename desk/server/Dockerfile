@@ -23,6 +23,9 @@ RUN set -eu; case "$TARGETARCH" in \
     fetch codex "$sha"; fetch codex-code-mode-host "$host_sha"
 
 FROM node:24.24.0-bookworm-slim
+# The native CLI needs a system trust store even though Node ships its own roots.
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+COPY --from=cli /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 ENV HOME=/home/desk XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config CODEX_HOME=/codex PARALLAX_CODEX_SERIAL=1
 RUN useradd -m -u 10001 desk && install -d -m 0700 -o desk -g desk /data /codex /config/parallax /backups
 WORKDIR /opt/desk
@@ -32,6 +35,6 @@ COPY --from=build /opt/desk/dist/src ./dist/src
 COPY --from=cli /usr/local/bin/codex /usr/local/bin/codex-code-mode-host /usr/local/bin/
 COPY --chmod=755 parallax-desk /opt/desk/bin/parallax-desk
 USER 10001:10001
-RUN codex --version | grep -F '0.180.0' && codex-code-mode-host --help >/dev/null
+RUN test -s "$SSL_CERT_FILE" && codex --version | grep -F '0.180.0' && codex-code-mode-host --help >/dev/null
 ENTRYPOINT ["/opt/desk/bin/parallax-desk"]
 CMD ["phase0", "check"]
