@@ -24,6 +24,17 @@ It needs:
 - the [Codex CLI](https://github.com/openai/codex), signed in with `codex login`. It uses your ChatGPT plan
 - a Monid key as `MONID_API_KEY=…` in `~/.config/parallax/retrieval.env`, readable only by you
 
+## Google sign-in on the VPS
+
+The local default remains `127.0.0.1`. Set `PARALLAX_ORIGIN` to the exact public HTTPS origin, for example `https://desk.example.com`, to require Google sign-in. Inside Docker, set `PARALLAX_BIND=0.0.0.0` and keep the application port unpublished. The server refuses this bind without an origin and valid configuration.
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a **Web application** named **Parallax**. Leave JavaScript origins empty and the AI agent option unchecked. For a personal Google account use an external audience and add the owner as a test user while testing.
+2. Register exactly `https://desk.example.com/api/v1/auth/google/callback`, substituting your hostname. Download the web client JSON after saving the callback. This [server-side Google flow](https://developers.google.com/identity/openid-connect/openid-connect) requests only `openid email`.
+3. Place the downloaded JSON at `~/.config/parallax/google/client.json` and a single personal Gmail address at `~/.config/parallax/google/owner-email`. Keep the directory private (0700) and the files readable only by their owner (0600). Keep both files outside Git and the build context. For Docker, provision read-only copies at `/config/parallax/google/` readable by UID 10001. With a custom `XDG_CONFIG_HOME`, use its `parallax/google/` directory.
+4. Configure Traefik to terminate HTTPS, preserve the hostname and forward all API paths unchanged. Omit callback queries, cookies and credentials from logs. Apply rate limits to the sign-in endpoints. Before exposing private data, check that an anonymous API request returns 401 and only the configured account can sign in.
+
+The server [verifies the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) and checks the verified email. It trusts no identity headers from the proxy. Select **Settings → Sign out of Parallax** to end the current session. Sessions expire after 12 hours or when the server restarts. Restart after changing the owner. Google sign-in is independent of the Codex and Monid accounts.
+
 ## What leaves the PC
 
 | To | What |

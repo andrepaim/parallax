@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
@@ -15,10 +16,22 @@ import java.util.concurrent.TimeUnit
 
 private class Refused(val code: Int, message: String) : Exception(message)
 
-/** Serves the page to this PC only. Other websites open in the same browser can neither read stories nor change them. */
-class Server(private val store: Store, private val engine: () -> Engine, private val usage: Usage, private val monid: Monid, port: Int) : AutoCloseable {
+private const val SESSION = "__Host-parallax"
+private const val STATE = "__Host-parallax-state"
+
+private fun HttpExchange.cookie(name: String) = requestHeaders["Cookie"].orEmpty()
+    .flatMap { it.split(';') }.map { it.trim() }.filter { it.startsWith("$name=") }
+    .singleOrNull()?.substringAfter('=')
+
+private fun HttpExchange.parameter(name: String) = requestURI.rawQuery.orEmpty().split('&')
+    .filter { it.startsWith("$name=") }.singleOrNull()?.let { URLDecoder.decode(it.substringAfter('='), Charsets.UTF_8) }
+
+/** Local by default. An HTTPS origin requires Google sign-in even on the internal Docker network. */
+internal class Server(private val store: Store, private val engine: () -> Engine, private val usage: Usage, private val monid: Monid,
+    port: Int, access: WebAccess = WebAccess()) : AutoCloseable {
+    private val google = access.google
     private val gson = Gson()
-    private val http = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50)
+    private val http = HttpServer.create(InetSocketAddress(InetAddress.getByName(access.bind), port), 50)
     private val pool = Executors.newCachedThreadPool { java.lang.Thread(it).apply { isDaemon = true } }
     private val listeners = CopyOnWriteArraySet<LinkedBlockingQueue<String>>()
     val port: Int get() = http.address.port
@@ -30,13 +43,22 @@ class Server(private val store: Store, private val engine: () -> Engine, private
 
     private fun handle(exchange: HttpExchange) {
         try {
-            // A website that points its own name at 127.0.0.1 still sends that name as the host.
-            if (exchange.requestHeaders["Host"]?.singleOrNull()?.lowercase() !in hosts) throw Refused(403, "Open Parallax at http://127.0.0.1:$port.")
+            val host = exchange.requestHeaders["Host"]?.singleOrNull()?.lowercase()
+            val origins = exchange.requestHeaders["Origin"]
+            val origin = origins?.singleOrNull()
+            if (google != null) {
+                if (host != google.origin.removePrefix("https://")) throw Refused(403, "Wrong host.")
+                if ((origins != null || exchange.requestMethod == "POST") && origin != google.origin)
+                    throw Refused(403, "This request did not come from Parallax.")
+                if (authenticate(exchange, google)) return
+            } else {
+                if (host !in hosts) throw Refused(403, "Open Parallax at http://127.0.0.1:$port.")
+                if (exchange.requestMethod == "POST" && (origin == null || !origin.startsWith("http://") || origin.removePrefix("http://") !in hosts))
+                    throw Refused(403, "This request did not come from Parallax.")
+            }
             when (exchange.requestMethod) {
                 "GET" -> get(exchange)
                 "POST" -> {
-                    val origin = exchange.requestHeaders["Origin"]?.singleOrNull()
-                    if (origin == null || origin.removePrefix("http://") !in hosts || !origin.startsWith("http://")) throw Refused(403, "This request did not come from Parallax.")
                     if (exchange.requestHeaders.getFirst("Content-Type")?.substringBefore(';')?.trim() != "application/json") throw Refused(415, "Send JSON.")
                     post(exchange)
                 }
@@ -48,6 +70,41 @@ class Server(private val store: Store, private val engine: () -> Engine, private
             System.err.println("Request failed: ${error.javaClass.simpleName}")
             runCatching { reply(exchange, 500, mapOf("error" to "Something went wrong. Try again.")) }
         }
+    }
+
+    /** Only static assets and the two OAuth GETs are public. All other requests need a live session. */
+    private fun authenticate(exchange: HttpExchange, auth: GoogleAuth): Boolean {
+        val path = exchange.requestURI.path
+        if (exchange.requestMethod == "GET") {
+            when (path) {
+                LOGIN -> {
+                    val target = auth.start()
+                    exchange.responseHeaders.add("Set-Cookie", "$STATE=${target.queryParameter("state")}; Path=/; Max-Age=$STATE_SECONDS; HttpOnly; Secure; SameSite=Lax")
+                    redirect(exchange, target.toString())
+                    return true
+                }
+                CALLBACK -> {
+                    val token = auth.finish(exchange.cookie(STATE), exchange.parameter("state"), exchange.parameter("code"))
+                    exchange.responseHeaders.add("Set-Cookie", "$STATE=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
+                    if (token != null) sessionCookie(exchange, token, SESSION_SECONDS)
+                    redirect(exchange, if (token != null) "/" else "/sign-in.html#denied")
+                    return true
+                }
+                in files -> return false
+            }
+        }
+        if (!auth.valid(exchange.cookie(SESSION))) throw Refused(401, "Sign in with Google.")
+        return false
+    }
+
+    private fun sessionCookie(exchange: HttpExchange, value: String, seconds: Int) {
+        exchange.responseHeaders.add("Set-Cookie", "$SESSION=$value; Path=/; Max-Age=$seconds; HttpOnly; Secure; SameSite=Strict")
+    }
+
+    private fun redirect(exchange: HttpExchange, url: String) {
+        headers(exchange, "text/plain")
+        exchange.responseHeaders.set("Location", url)
+        exchange.sendResponseHeaders(303, -1)
     }
 
     private fun get(exchange: HttpExchange) {
@@ -69,13 +126,18 @@ class Server(private val store: Store, private val engine: () -> Engine, private
     }
     private fun view(id: String): StoryView = System.currentTimeMillis().let { at -> store.get(id)?.view(store.job(id), engine().busy(id), at) } ?: throw Refused(404, "This story is no longer on the desk.")
     private fun settings() = mapOf("limits" to store.settings(), "used" to mapOf("searches" to usage.today(Usage.SEARCH), "aiRequests" to usage.today(Usage.AI),
-        "social" to usage.today(Usage.SOCIAL)), "search" to monid.available)
+        "social" to usage.today(Usage.SOCIAL)), "search" to monid.available, "googleSignIn" to (google != null))
 
     private fun post(exchange: HttpExchange) {
         val raw = exchange.requestBody.readNBytes(200_001)
         if (raw.size > 200_000) throw Refused(413, "That text is too long.")
         val body = try { JsonParser.parseString(raw.decodeToString()).asJsonObject } catch (_: RuntimeException) { throw Refused(400, "Send JSON.") }
         val path = exchange.requestURI.path
+        if (path == LOGOUT && google != null) {
+            google.logout(checkNotNull(exchange.cookie(SESSION)))
+            sessionCookie(exchange, "", 0)
+            return reply(exchange, 200, emptyMap<String, Any>())
+        }
         if (path == "/api/save") return reply(exchange, 200, mapOf("saved" to engine().save(body.text("text")).map { (story, new) -> mapOf("id" to story.id, "new" to new) }))
         if (path == "/api/settings") {
             fun limit(key: String) = body.text(key).takeIf { Regex("""\d{1,4}""").matches(it) }?.toInt()?.takeIf { it <= 2000 } ?: throw Refused(400, "Use a whole number from 0 to 2000.")
@@ -104,6 +166,7 @@ class Server(private val store: Store, private val engine: () -> Engine, private
 
     /** Tells the page which story changed. The page then asks for it, so nothing is lost if the connection drops. */
     private fun events(exchange: HttpExchange) {
+        val session = exchange.cookie(SESSION)
         val queue = LinkedBlockingQueue<String>()
         headers(exchange, "text/event-stream")
         exchange.sendResponseHeaders(200, 0)
@@ -113,6 +176,7 @@ class Server(private val store: Store, private val engine: () -> Engine, private
             out.write("retry: 2000\n\ndata: \n\n".toByteArray()); out.flush()
             while (true) {
                 val id = queue.poll(20, TimeUnit.SECONDS)
+                if (google != null && !google.valid(session)) break
                 out.write((if (id == null) ": still here\n\n" else "data: $id\n\n").toByteArray()); out.flush()
             }
         } catch (_: IOException) { } catch (_: InterruptedException) { } finally { listeners.remove(queue) }
@@ -132,6 +196,7 @@ class Server(private val store: Store, private val engine: () -> Engine, private
 
     companion object {
         private val files = mapOf("/" to ("index.html" to "text/html; charset=utf-8"), "/desk.css" to ("desk.css" to "text/css; charset=utf-8"),
+            "/sign-in.html" to ("sign-in.html" to "text/html; charset=utf-8"),
             "/desk.js" to ("desk.js" to "text/javascript; charset=utf-8"), "/icon.svg" to ("icon.svg" to "image/svg+xml"))
     }
 }

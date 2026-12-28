@@ -16,6 +16,13 @@ val keyFile: Path = (System.getenv("XDG_CONFIG_HOME")?.takeIf(String::isNotBlank
 
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
+        "phase0" -> {
+            if (!onlyOne()) error("Stop Parallax before running Phase 0.")
+            Store(dataFolder.resolve("desk.db")).use { ledger ->
+                runBlocking { phaseZero(args.drop(1), ledger) }
+            }
+            exitProcess(0)
+        }
         "probe" -> {
             if (args.size != 3) usage()
             val links = Files.readAllLines(Path.of(args[1])).map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -40,7 +47,8 @@ private fun onlyOne(): Boolean {
 }
 
 private fun serve(port: Int) {
-    val address = "http://127.0.0.1:$port"
+    val access = WebAccess.load(keyFile.parent)
+    val address = access.google?.origin ?: "http://127.0.0.1:$port"
     if (!onlyOne()) { println("Parallax is already running. Open ${Files.readString(lockFile).ifBlank { "the address it printed when it started" }}"); exitProcess(0) }
     val store = Store(dataFolder.resolve("desk.db"))
     store.purge(System.currentTimeMillis() - 7 * DAY)
@@ -48,7 +56,7 @@ private fun serve(port: Int) {
     val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     lateinit var engine: Engine
-    val server = try { Server(store, { engine }, usage, monid, port) } catch (_: BindException) {
+    val server = try { Server(store, { engine }, usage, monid, port, access) } catch (_: BindException) {
         System.err.println("Port $port is in use. Choose another: parallax-desk serve 4748"); exitProcess(1)
     }
     engine = Engine(store, Readers(monid), monid, Codex(usage), scope, changed = server::changed)
@@ -59,6 +67,6 @@ private fun serve(port: Int) {
     Runtime.getRuntime().addShutdownHook(thread(start = false) { server.close(); runBlocking { withTimeoutOrNull(3000) { scope.coroutineContext.job.cancelAndJoin() } }; store.close() })
 }
 private fun usage(): Nothing {
-    System.err.println("Usage: parallax-desk [serve [PORT]]\n       parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER")
+    System.err.println("Usage: parallax-desk [serve [PORT]]\n       parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER\n       parallax-desk phase0 check|usage|ai|read LINKS|load LINKS RUN_NAME")
     exitProcess(2)
 }
