@@ -1,0 +1,258 @@
+import { answer, comments, corpus, group, positions, quotes, wrap } from "./analysis.js";
+import type { Ask } from "./codex.js";
+import { articleUrl, classify, publisher } from "./links.js";
+import type { Job, Story, Source } from "./model.js";
+import { candidates, date, Readers } from "./readers.js";
+import { day, Limit } from "./store.js";
+import { NeedsText, ProviderError, type Processor } from "./worker.js";
+
+export class Pipeline implements Processor {
+  private reading = new Set<string>();
+  private queue = new Set<() => void>();
+  constructor(
+    private readers: Pick<Readers, "open" | "search" | "page" | "discuss">,
+    private ask: Ask,
+    private clock = Date.now,
+  ) {}
+  async answer(s: Story, q: Story["asked"][number], signal: AbortSignal) {
+    await answer(s, q, this.ask, signal);
+  }
+  private async read(s: Story, p: Source, deadline: AbortSignal) {
+    const domain = p.publisher;
+    while (this.reading.has(domain) || this.reading.size >= 8) {
+      if (deadline.aborted) return;
+      await new Promise<void>((resolve) => {
+        const next = () => {
+          this.queue.delete(next);
+          deadline.removeEventListener("abort", next);
+          resolve();
+        };
+        this.queue.add(next);
+        deadline.addEventListener("abort", next, { once: true });
+      });
+    }
+    if (deadline.aborted) return;
+    this.reading.add(domain);
+    try {
+      const result = await this.readers.page(p.url, AbortSignal.any([deadline, AbortSignal.timeout(28000)]));
+      Object.assign(p, result, {
+        state: "READ",
+        addedAt: this.clock(),
+        published: result.published || p.published,
+      });
+      const topic = s.topic;
+      if (p.origin === "SEARCH" && topic?.names.length) {
+        const content = (p.title + " " + p.sentences.join(" ")).toLowerCase();
+        const words = new Set(
+          [topic.name, ...topic.queries, ...topic.names]
+            .join(" ")
+            .toLowerCase()
+            .match(/\p{L}{4,}/gu),
+        );
+        const shared = [...new Set(p.title.toLowerCase().match(/\p{L}{4,}/gu))].filter((w) => words.has(w));
+        if (shared.length < 2 && !topic.names.some((n) => content.includes(n.toLowerCase()))) {
+          p.state = "OFF_TOPIC";
+          p.reason = "About something else.";
+        }
+      }
+      classify(s, p);
+    } catch (e) {
+      if (deadline.aborted) return;
+      if (e instanceof Limit) {
+        s.pagesAt = Math.max(s.pagesAt, e.retryAt);
+        return;
+      }
+      p.state = e instanceof NeedsText ? "LIMITED" : "FAILED";
+      p.reason = e instanceof NeedsText ? e.message : "The page could not be read.";
+    } finally {
+      this.reading.delete(domain);
+      for (const next of this.queue) next();
+    }
+  }
+  private async explain(s: Story, signal: AbortSignal) {
+    const topic = s.topic;
+    if (!topic) return;
+    const judge = s.events
+      .filter(
+        (e) =>
+          e.refs.length !== e.judged.length ||
+          e.refs.some((r) => !e.judged.some((j) => j.source === r.source && j.sentence === r.sentence)),
+      )
+      .slice(0, 30);
+    await quotes(s, judge, this.ask, signal);
+    const pending = s.events.filter((e) => !e.relatedAt).slice(0, 20);
+    if (pending.length) {
+      const c = corpus(s, s.sources),
+        lines = [
+          s.seed.title,
+          ...s.seed.sentences.slice(0, 8),
+          ...c.lines,
+          "Explain: " + pending.map((e) => e.id).join(", "),
+        ];
+      const result = await this.ask("relate", wrap(lines), signal, topic.language);
+      for (const row of result.events) {
+        const item = pending.find((e) => e.id === row.event);
+        if (!item) continue;
+        const refs = c.refs(row.refs);
+        if (row.text && refs.length) item.relation = { text: row.text.slice(0, 500), refs };
+        item.relatedAt = this.clock();
+      }
+    }
+    const needs = s.events
+      .filter((e) => !e.lookedAt && e.refs.length && e.refs.every((r) => e.passing.includes(r.source)))
+      .slice(0, 5);
+    for (const e of needs) {
+      const hits = await this.readers.search(topic, e.query || e.title, false, signal);
+      const pages = hits
+        .flatMap((h) => {
+          const url = articleUrl(h.url);
+          return url && h.title
+            ? [{ url, title: h.title.slice(0, 300), date: date(h.date), publisher: publisher(url) }]
+            : [];
+        })
+        .slice(0, 10);
+      if (pages.length) {
+        const input = wrap([
+          "ITEM 1: " + e.title + " " + e.text,
+          ...pages.map((p, i) => i + 1 + " " + p.title + " " + p.publisher + " " + p.date),
+        ]);
+        const row = (await this.ask("links", input, signal)).items.find((r) => r.item === 1);
+        if (row)
+          e.found = row.links
+            .flatMap((i) =>
+              pages[i - 1] ? [{ ...pages[i - 1]!, found: true, official: row.official.includes(i) }] : [],
+            )
+            .slice(0, 3);
+      }
+      e.lookedAt = this.clock();
+    }
+  }
+  async step(step: Job["step"], s: Story, signal: AbortSignal): Promise<Job["step"]> {
+    const now = this.clock(),
+      topic = s.topic,
+      update = s.builtAt > 0;
+    switch (step) {
+      case "OPEN":
+        await this.readers.open(s, signal);
+        return "NAME";
+      case "NAME": {
+        const t = await this.ask(
+          "name",
+          wrap([
+            "Saved from: " + s.seed.site,
+            "Published: " + s.seed.published,
+            "Title: " + s.seed.title,
+            "Text: " + s.seed.sentences.join(" ").slice(0, 3500),
+            ...s.threads.flatMap((h) => h.comments.slice(0, 12).map((c) => c.text.slice(0, 240))),
+          ]),
+          signal,
+        );
+        const queries = [
+          ...new Set(t.queries.map((q) => q.trim().slice(0, 120)).filter((q) => q.length > 3)),
+        ].slice(0, 2);
+        if (!queries.length || t.name.trim().length < 4)
+          throw new ProviderError("The AI could not identify the story.");
+        const code = (value: string, fallback: string) => (/^[a-z]{2}$/i.test(value) ? value : fallback);
+        s.topic = {
+          name: t.name.slice(0, 110),
+          queries,
+          names: t.names.filter((n) => n.length > 1).slice(0, 6),
+          discussion: t.discussion.slice(0, 60),
+          country: code(t.country, "US").toUpperCase(),
+          language: code(t.language, "en").toLowerCase(),
+          searchLanguage: code(t.searchLanguage, "en").toLowerCase(),
+        };
+        return "SEARCH";
+      }
+      case "SEARCH": {
+        if (!topic?.queries.length) return "NAME";
+        const after =
+          update && s.coveredAt ? new Date(s.coveredAt - day).toISOString().slice(0, 10) : undefined;
+        const calls = topic.queries.map((q) => this.readers.search(topic, q, true, signal, after));
+        if (!update) calls.push(this.readers.search(topic, topic.queries[0]!, false, signal));
+        const results = await Promise.allSettled(calls);
+        const sets = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        if (!sets.length) throw results.find((r) => r.status === "rejected")!.reason;
+        const hits = Array.from({ length: Math.max(...sets.map((a) => a.length)) }, (_, i) =>
+          sets.flatMap((a) => a.slice(i, i + 1)),
+        ).flat();
+        candidates(s, hits, "SEARCH", update ? 6 : 14);
+        s.checkedAt = now;
+        if (sets.length === calls.length) s.coveredAt = now;
+        return "READ";
+      }
+      case "READ":
+      case "READ_MORE": {
+        const first = step === "READ";
+        if (!first) s.pagesAt = 0;
+        const deadline = first ? AbortSignal.any([signal, AbortSignal.timeout(18000)]) : signal;
+        await Promise.all(
+          s.sources.filter((p) => p.state === "WAITING").map((p) => this.read(s, p, deadline)),
+        );
+        return first ? "GROUP" : "GROUP_MORE";
+      }
+      case "GROUP":
+      case "GROUP_MORE": {
+        const c = corpus(
+          s,
+          s.sources.filter((p) => !p.grouped),
+        );
+        if (c.ids.length) {
+          group(s, c, await this.ask("group", wrap(c.lines), signal, topic?.language), this.clock());
+          return step;
+        }
+        return step === "GROUP" ? "POSITIONS" : "POSITIONS_MORE";
+      }
+      case "POSITIONS":
+      case "POSITIONS_MORE": {
+        const c = corpus(
+          s,
+          s.sources.filter((p) => !p.placed),
+        );
+        if (c.ids.length) {
+          positions(s, c, await this.ask("positions", wrap(c.lines), signal, topic?.language), this.clock());
+          return step;
+        }
+        await this.explain(s, signal).catch(() => signal.throwIfAborted());
+        return step === "POSITIONS" ? "DISCUSS" : "DONE";
+      }
+      case "DISCUSS":
+        await this.readers.discuss(s, signal);
+        return "COMMENTS";
+      case "COMMENTS":
+        if (s.threads.some((h) => h.comments.some((c) => !h.sorted.includes(c.id)))) {
+          await comments(s, this.ask, signal);
+          return "COMMENTS";
+        }
+        return "EXTEND";
+      case "EXTEND": {
+        if (topic && (!s.searchedWebAt || (now - s.searchedWebAt > day && s.newsAt > s.searchedWebAt))) {
+          try {
+            const input =
+              "News story: " +
+              topic.name +
+              "\nSearch phrases: " +
+              topic.queries.join("; ") +
+              "\nToday: " +
+              new Date(now).toISOString().slice(0, 10);
+            const { pages } = await this.ask("extend", input, signal);
+            for (const official of [true, false])
+              candidates(
+                s,
+                pages.filter((p) => p.official === official).map((p) => ({ ...p, date: "" })),
+                official ? "OFFICIAL" : "WEB",
+                4,
+              );
+            s.searchedWebAt = now;
+          } catch (e) {
+            if (e instanceof Limit) throw e;
+            signal.throwIfAborted();
+          }
+        }
+        return s.sources.some((p) => p.state === "WAITING") ? "READ_MORE" : "DONE";
+      }
+      case "DONE":
+        return "DONE";
+    }
+  }
+}

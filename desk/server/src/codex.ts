@@ -1,0 +1,174 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Ajv } from "ajv";
+import tasks from "./tasks.json" with { type: "json" };
+import type { Replies } from "./replies.js";
+import type { Store } from "./store.js";
+import { ProviderError } from "./worker.js";
+
+export type Ask = <K extends keyof Replies>(
+  task: K,
+  input: string,
+  signal: AbortSignal,
+  language?: string,
+) => Promise<Replies[K]>;
+const ajv = new Ajv();
+const disabled =
+  "shell_tool unified_exec apps plugins browser_use browser_use_external computer_use in_app_browser image_generation view_image multi_agent hooks goals sleep_tool tool_suggest skill_mcp_dependency_install workspace_dependencies".split(
+    " ",
+  );
+const signedOut = "Codex is signed out. Sign in again on the server.";
+export function parseOutput<K extends keyof Replies>(task: K, raw: string, login = false): Replies[K] {
+  let answer,
+    finished = false,
+    searched = false,
+    failed = false;
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (event.type === "turn.failed" || event.type === "error") {
+      failed = true;
+      login ||= /not logged in|log in|401|unauthorized/i.test(event.error?.message ?? event.message);
+    }
+    if (event.type === "turn.completed") finished = true;
+    if (!["item.started", "item.updated", "item.completed"].includes(event.type)) continue;
+    const item = event.item;
+    if (
+      !item ||
+      !(
+        ["reasoning", "agent_message", "error"].includes(item.type) ||
+        (task === "extend" &&
+          (item.type === "web_search" || (item.type === "tool_call" && ["exec", "wait"].includes(item.tool))))
+      )
+    )
+      throw new ProviderError("An unexpected tool was used. The reply was discarded.");
+    if (event.type === "item.completed") {
+      if (item.type === "web_search") searched = true;
+      if (item.type === "agent_message") answer = item.text;
+    }
+  }
+  if (login) throw new ProviderError(signedOut);
+  if (!finished || failed || typeof answer !== "string" || (task === "extend" && !searched))
+    throw new ProviderError("The AI did not complete the requested task.");
+  const parsed: unknown = JSON.parse(answer);
+  if (!ajv.validate(tasks[task].schema, parsed)) throw new ProviderError("The AI returned an invalid reply.");
+  return parsed as Replies[K];
+}
+
+export class Codex {
+  private tail = Promise.resolve();
+  signedOut = false;
+  constructor(
+    private ledger: Store,
+    private command = "codex",
+    private timeout = 240000,
+    private queued = (name: string, ms: number) => {},
+  ) {}
+  // One serial permit for every call using this login, including urgent questions.
+  ask: Ask = async (task, input, signal, language = "en") => {
+    const queued = performance.now();
+    const prior = this.tail;
+    let release!: () => void;
+    this.tail = new Promise<void>((resolve) => (release = resolve));
+    await prior;
+    try {
+      signal.throwIfAborted();
+      const spec = tasks[task],
+        web = task === "extend";
+      const dir = mkdtempSync(join(tmpdir(), "parallax-"));
+      try {
+        const schema = join(dir, "reply.json");
+        writeFileSync(schema, JSON.stringify(spec.schema), { mode: 0o600 });
+        const args = [
+          "exec",
+          "--ephemeral",
+          "--ignore-user-config",
+          "--ignore-rules",
+          "--skip-git-repo-check",
+          "--no-subagents",
+          "--sandbox",
+          "read-only",
+          "--web-search",
+          web ? "live" : "disabled",
+          "-c",
+          'approval_policy="never"',
+          "-C",
+          dir,
+          "--model",
+          spec.quick || web ? "gpt-6.2-sol" : "gpt-6.3-astra",
+          "--effort",
+          "low",
+          "--output-schema",
+          schema,
+          "--json",
+        ];
+        for (const name of web ? disabled : [...disabled, "code_mode_host"]) args.push("--disable", name);
+        const env = Object.fromEntries(
+          Object.entries(process.env).filter(([key]) =>
+            ["PATH", "HOME", "CODEX_HOME", "LANG", "TMPDIR", "SSL_CERT_FILE"].includes(key),
+          ),
+        );
+        this.ledger.take("AI requests");
+        this.queued(task, Math.round(performance.now() - queued));
+        const child = spawn(this.command, [...args, "-"], { cwd: dir, env, detached: true });
+        let bytes = 0,
+          out = "",
+          err = "",
+          aborted = false;
+        const kill = () => {
+          if (child.pid)
+            try {
+              process.kill(-child.pid, "SIGKILL");
+            } catch {}
+        };
+        const abort = () => {
+          aborted = true;
+          kill();
+        };
+        const timer = setTimeout(abort, this.timeout);
+        signal.addEventListener("abort", abort, { once: true });
+        try {
+          const code = await new Promise<number | null>((resolve, reject) => {
+            child.on("error", () => reject(new ProviderError("The Codex CLI could not start.")));
+            child.on("exit", kill);
+            child.on("close", resolve);
+            child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+              bytes += Buffer.byteLength(chunk);
+              if (bytes > 8 * 1024 * 1024) abort();
+              else out += chunk;
+            });
+            child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+              if (err.length < 65536) err += chunk;
+            });
+            child.stdin.on("error", () => {});
+            child.stdin.end(spec.instructions.replaceAll("LANGUAGE", language) + "\n\n" + input);
+          });
+          signal.throwIfAborted();
+          if (aborted) throw new ProviderError("Codex exceeded its time or output limit.");
+          this.signedOut = /^Error: Not logged in\./m.test(err);
+          if (code !== 0 && !this.signedOut) throw new ProviderError("Codex did not finish.");
+          try {
+            return parseOutput(task, out, this.signedOut);
+          } catch (e) {
+            if (e instanceof ProviderError && e.message === signedOut) this.signedOut = true;
+            throw e;
+          }
+        } finally {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", abort);
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    } finally {
+      release();
+    }
+  };
+}

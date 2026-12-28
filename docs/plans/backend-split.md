@@ -1,6 +1,6 @@
 # TypeScript server and separate web client
 
-**28 December 2026 · Phase 1 in progress.** The [read-only TypeScript server](../../desk/server/README.md) includes the writer and worker behind tests. Next come [readers and analysis](#phase-1-replace-the-server-in-typescript). The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
+**28 December 2026 · Phase 1 in progress.** The [read-only TypeScript server](../../desk/server/README.md) includes the writer, worker, readers and provider adapters behind tests. Next come [operational commands](#phase-1-replace-the-server-in-typescript). The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
 
 ## Goal
 

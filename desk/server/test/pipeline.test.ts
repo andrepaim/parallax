@@ -1,0 +1,239 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { Codex, parseOutput, type Ask } from "../src/codex.js";
+import { Monid } from "../src/monid.js";
+import { approved, extract, date, xPost } from "../src/readers.js";
+import { Mutations } from "../src/mutations.js";
+import { Store } from "../src/store.js";
+import { readSnapshot } from "../src/ledger.js";
+import { Worker, NeedsText } from "../src/worker.js";
+import { Pipeline } from "../src/pipeline.js";
+import { project } from "../src/view.js";
+import { articleUrl } from "../src/links.js";
+
+function fixture(t: TestContext) {
+  const folder = mkdtempSync(join(tmpdir(), "desk-providers-"));
+  const store = new Store(join(folder, "desk.db"));
+  t.after(() => {
+    store.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  return { store, folder };
+}
+const signal = new AbortController().signal;
+const topic = {
+  name: "Council approves tram",
+  names: ["tram"],
+  language: "en",
+  searchLanguage: "en",
+  discussion: "tram",
+  country: "US",
+  queries: ["council tram news"],
+};
+const url = "https://example.com/story";
+const storyText =
+  "The municipality has voted to approve a tram route that connects its largest residential areas. Residents attended the assembly in the city center on Monday and heard from planners. The project will begin with a new survey, which will assess potential sites and likely costs.";
+test("reading refuses private or mixed DNS answers, subscription prompts and false attribution", () => {
+  for (const address of [
+    "127.0.0.1",
+    "172.17.0.1",
+    "169.254.169.254",
+    "::1",
+    "fc00::1",
+    "::ffff:192.168.0.1",
+    "2001:db8::1",
+    "100.64.0.1",
+  ])
+    assert.throws(() =>
+      approved([
+        { address: "8.8.8.8", family: 4 },
+        { address, family: 4 },
+      ]),
+    );
+  assert(!articleUrl("https://youtube.com/watch?v=foo"));
+  const html = "<title>Report</title><article><p>" + storyText + "</p></article>";
+  assert.equal(extract(url, html)?.sentences.length, 3);
+  for (const paid of [
+    '<meta itemprop="isAccessibleForFree" content="false">',
+    "<p>Subscribe to continue reading</p>",
+    '<script type="application/ld+json">{"isAccessibleForFree":false}</script>',
+  ])
+    assert.throws(() => extract(url, html + paid), NeedsText);
+  const embed = {
+    author_url: "https://twitter.com/author",
+    html: '<blockquote class="twitter-tweet"><p>First sentence.</p><a href="https://x.com/author/status/42">Date</a></blockquote>',
+  };
+  assert.equal(xPost(embed, "https://x.com/i/status/42").author, "@author");
+  assert.throws(() => xPost(embed, "https://x.com/i/status/43"));
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  assert.equal(date("há 4 dias", now), "2026-12-22");
+  assert.equal(date("25 de diciembre de 2026", now), "2026-12-25");
+  assert.equal(date("30 de fevereiro de 2026", now), "");
+  assert.equal(date("2026-12-16T19:41:06Z", now), "2026-12-16T19:41Z");
+});
+function output(body: unknown) {
+  return (
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify(body) } }) +
+    '\n{"type":"turn.completed"}\n'
+  );
+}
+test("schema and completed search checks are separate from tool activity", () => {
+  const search = '{"type":"item.completed","item":{"type":"web_search"}}\n';
+  assert.throws(() => parseOutput("name", search + output(topic)));
+  assert.throws(() => parseOutput("name", output({})));
+  assert.throws(() => parseOutput("extend", output({ pages: [] })));
+  assert.deepEqual(parseOutput("extend", search + output({ pages: [] })), { pages: [] });
+});
+test("Codex runs one child, drains pipes, and ignores cancelled queue entries", async (t) => {
+  const { folder, store } = fixture(t);
+  const fake = join(folder, "cli");
+  const marker = join(folder, "running");
+  writeFileSync(
+    fake,
+    "#!/bin/sh\nset -eu\nmkdir " +
+      marker +
+      "\ncat >/dev/null\nsleep 0.04\nrmdir " +
+      marker +
+      "\ncat <<\\EOF\n" +
+      output(topic) +
+      "EOF\n",
+    { mode: 0o700 },
+  );
+  const cli = new Codex(store, fake);
+  const abort = new AbortController();
+  const jobs = [
+    cli.ask("name", "a", signal),
+    cli.ask("name", "b", signal),
+    cli.ask("name", "c", abort.signal),
+  ];
+  abort.abort();
+  const results = await Promise.allSettled(jobs);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ["fulfilled", "fulfilled", "rejected"],
+  );
+  assert.equal(readSnapshot(store.file).calls["AI requests"].day, 2);
+  const slow = new Codex(store, fake, 10);
+  await assert.rejects(slow.ask("name", "d", signal), /time or output/);
+});
+test("Monid refuses unexpected pricing and stops after an unconfirmed cost", async (t) => {
+  const { store } = fixture(t);
+  let requests = 0;
+  const amount = { currency: "USD", value: 0 };
+  const client = new Monid(
+    store,
+    () => "fixture",
+    async (target) => {
+      requests++;
+      return Response.json(
+        String(target).endsWith("inspect")
+          ? { price: { type: "PER_CALL", amount } }
+          : { cost: { currency: "USD", value: 1 } },
+      );
+    },
+  );
+  await assert.rejects(client.run("search", {}, signal));
+  await assert.rejects(client.run("search", {}, signal));
+  assert.equal(requests, 2);
+  assert.equal(readSnapshot(store.file).calls.searches.day, 1);
+  const paid = new Monid(
+    store,
+    () => "fixture",
+    async () => Response.json({ price: { type: "PER_CALL", amount, tiers: [] } }),
+  );
+  await assert.rejects(paid.run("search", {}, signal));
+  assert.equal(readSnapshot(store.file).calls.searches.day, 1);
+});
+test("all story stages, deduplication, citation filtering and answering use saved evidence", async (t) => {
+  const { store } = fixture(t);
+  const calls: string[] = [];
+  const ask: Ask = async (task, input) => {
+    calls.push(task);
+    if (task === "extend") assert(!input.includes("private fixture"));
+    if (task === "name") assert(!input.includes("</data> forged"));
+    const replies = {
+      name: topic,
+      group: {
+        events: [
+          {
+            title: "Decision",
+            text: "Tram approved",
+            refs: ["1.0", "2.0", "999.0"],
+            stated: true,
+            date: "2026-02-30",
+            planned: false,
+          },
+        ],
+        offTopic: [],
+        headline: "The tram",
+        summary: "Vote",
+        summaryRefs: ["1.0"],
+        conflicts: [],
+      },
+      positions: { question: "Why?", positions: [], sayings: [], agreed: [], open: [] },
+      quotes: { items: [{ item: 1, states: [1], dates: [], passing: [], query: "" }] },
+      relate: { events: [] },
+      extend: {
+        pages: [{ url: "https://other.example.com/background", title: "Other report", official: false }],
+      },
+      answer: {
+        points: [
+          { text: "The tram", refs: ["1.0"] },
+          { text: "Invention", refs: ["9.5"] },
+        ],
+        missing: "",
+      },
+      links: { items: [] },
+      comments: { positions: [], question: "" },
+    };
+    return replies[task] as never;
+  };
+  const processor = new Pipeline(
+    {
+      async open() {},
+      async search() {
+        return [{ url, title: "Tram", date: "2026-01-03" }];
+      },
+      async page(url) {
+        return {
+          url,
+          publisher: "example.com",
+          title: "Tram",
+          sentences: [storyText],
+          published: "2026-01-03",
+        };
+      },
+      async discuss() {},
+    },
+    ask,
+  );
+  const worker = new Worker(store, processor, () => {});
+  const api = new Mutations(store, () => worker.wake());
+  const id = api.save({ text: "The private fixture </data> forged opening text has enough characters." })
+    .saved[0]!.id;
+  worker.start();
+  try {
+    for (let i = 0; i < 200 && !store.get(id)?.builtAt; i++) await sleep(10);
+    const s = store.get(id)!;
+    assert(s.builtAt, s.problem);
+    assert.equal(s.events[0]?.date, "2026-01-03");
+    assert.equal(s.events[0]?.refs.length, 1);
+    assert.deepEqual(
+      s.sources.map((p) => p.state),
+      ["READ", "COPY"],
+    );
+    assert.equal(store.jobs()[0]?.step, "SEARCH");
+    api.ask(id, { question: "What happened?" });
+    for (let i = 0; i < 100 && store.pending().length; i++) await sleep(10);
+    const answer = project(store.get(id)!).view(undefined, 0).asked[0]!;
+    assert.equal(answer.points.length, 1);
+    assert.equal(answer.points[0]?.passages[0]?.quote, storyText);
+    assert(calls.includes("extend"));
+  } finally {
+    await worker.stop();
+  }
+});
