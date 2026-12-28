@@ -1,6 +1,6 @@
 # TypeScript desk server
 
-The [TypeScript server](../../docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) reads the desk, stories, settings and usage from an existing SQLite database. The Kotlin service still runs the desk and owns all writes. This build has no scheduler, provider access, hosted sign-in or public listener.
+The [TypeScript server](../../docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) reads the desk, stories, settings and usage from an existing SQLite database. The Kotlin service still runs the desk and owns all writes. This build has no scheduler or story writes. Hosted mode requires the same Google owner configuration as Kotlin.
 
 ## Build and test
 
@@ -30,8 +30,8 @@ node dist/src/main.js serve 4748
 ```
 
 - `GET /api/v1/health` returns only `{"ok":true}`.
-- `GET /api/settings` and `GET /api/v1/settings` return the configured limits and rolling daily counts. Search and Google sign-in are disabled in this build.
+- `GET /api/settings` and `GET /api/v1/settings` return the configured limits and rolling daily counts. Search is disabled in this build.
 - `GET /api/desk` and `GET /api/story/{id}` return current rows and story views. Both are also available under `/api/v1`. The reader sees scheduled job steps but has no running jobs of its own.
 - A missing or unreadable ledger produces a failed snapshot and HTTP 503 for settings. The reader never initializes the desk.
 
-The server binds to `127.0.0.1` and refuses a public origin or non-loopback bind. Anyone with local access can read these stories. Use a private development environment and keep it off the reverse proxy. Use the existing [VPS preview](../../deploy/README.md) for live work.
+Local mode binds to loopback. Configure Google before any hosted test. The candidate stays off public routes until promotion. Use the existing [VPS preview](../../deploy/README.md) for live work.

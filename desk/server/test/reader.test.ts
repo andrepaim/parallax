@@ -127,14 +127,14 @@ test("refuse foreign hosts, origins, writes and unimplemented paths", async t =>
     assert.equal((await fetch(url, { headers: { origin } })).status, 403);
   }
   assert.equal((await fetch(url, { method: "POST", headers: { origin: base } })).status, 405);
-  assert.equal((await fetch(base + "/api/events")).status, 404);
+  assert.equal((await fetch(base + "/api/unknown")).status, 404);
   assert.equal((await fetch(base + "/desk.db")).status, 404);
 });
 
 test("CLI refuses hosted mode and bad ports and never creates a missing ledger", t => {
   const home = directory(t);
   const run = (args: string[], env = {}) => spawnSync(process.execPath, ["dist/src/main.js", ...args], {
-    env: { XDG_DATA_HOME: home, ...env }, encoding: "utf8", timeout: 3000,
+    env: { XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, ...env }, encoding: "utf8", timeout: 3000,
   });
   assert.equal(run(["serve"], { PARALLAX_ORIGIN: "https://desk.example" }).status, 2);
   assert.equal(run(["serve"], { PARALLAX_BIND: "0.0.0.0" }).status, 2);
