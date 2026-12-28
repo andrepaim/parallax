@@ -56,6 +56,29 @@ class EngineTest {
     @get:Rule val limit: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(30)
     private suspend fun until(check: () -> Boolean) = withTimeout(10_000) { while (!check()) delay(20) }
 
+    @Test fun `phase zero resumes four stories and two urgent questions without resubmission`() = runBlocking {
+        val file = folder.root.toPath().resolve("load.db")
+        val links = (70..73).map { parseLink("https://news.ycombinator.com/item?id=$it") }
+        val ai = FakeAi()
+        suspend fun runLoad(store: Store) {
+            val monid = Monid({ "test-key" }, Usage(store, store::settings), server.url("/v1/"))
+            loadStories(store, links, monid, ai, Readers(monid, server.url("/hn/"), okhttp3.OkHttpClient()))
+        }
+        Store(file).use { store ->
+            val interrupted = launch { runLoad(store) }
+            until { store.stories().size == 5 }
+            interrupted.cancelAndJoin()
+        }
+        Store(file).use { store ->
+            runLoad(store)
+            assertEquals(4, store.stories().count { it.topic != null && it.builtAt > 0 })
+            assertEquals(2, store.get("questions")!!.asked.count { !it.waiting })
+            val calls = ai.asked.toList()
+            runLoad(store)
+            assertEquals(calls, ai.asked.toList())
+        }
+    }
+
     @Test fun `a story is built, scheduled and saved once`() = runBlocking {
         val store = Store(null); val ai = FakeAi(); val engine = engine(store, ai, this)
         val loop = engine.start()

@@ -30,6 +30,26 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
             return
         }
     }
+    if (args.size == 2 && args.first() == "read") {
+        val links = inputs(args[1])
+        require(links.size == 10 && links.distinctBy { it.key }.size == 10 && links.all { it.site == Site.ARTICLE }) {
+            "Provide ten distinct public article links."
+        }
+        // Deliberately disable remote rendering and all account calls for this preflight.
+        val readers = Readers(Monid({ null }, usage))
+        var opened = 0
+        for ((i, link) in links.withIndex()) {
+            val start = System.nanoTime()
+            val result = try {
+                if (readers.open(link).seed.sentences.isNotEmpty()) { opened++; "opened" } else "empty"
+            } catch (e: java.io.IOException) {
+                e.javaClass.simpleName
+            }
+            println("article=${i + 1} result=$result elapsed_ms=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
+        }
+        println("Direct article reads: $opened/10. No search, rendering or timeline measured.")
+        return
+    }
     require(System.getenv("PARALLAX_CODEX_SERIAL") == "1") { "Enable serial Codex access first." }
     val ai = Codex(usage) { task, delayMs -> println("CLI task=${task.name} queue_ms=$delayMs") }
     try {
@@ -42,8 +62,7 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
             require(args.size == 3 && args[0] == "load" && args[2].matches(Regex("[a-zA-Z0-9_-]{1,48}"))) {
                 "Use phase0 load LINKS RUN_NAME"
             }
-            val links = Files.readAllLines(Path.of(args[1])).map(String::trim)
-                .filter { it.isNotEmpty() && !it.startsWith("#") }.take(4).map(::parseLink)
+            val links = inputs(args[1]).take(4)
             require(links.distinctBy { it.key }.size == 4) { "Supply four distinct links." }
             val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
             check(monid.available) { "Mount retrieval.env before the load test." }
@@ -54,8 +73,11 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
     }
 }
 
+private fun inputs(file: String) = Files.readAllLines(Path.of(file)).map(String::trim)
+    .filter { it.isNotEmpty() && !it.startsWith("#") }.map(::parseLink)
+
 // Persist the six inputs before the engine starts. Reuse a run name only to resume an interrupted run.
-internal suspend fun loadStories(store: Store, links: List<Link>, monid: Monid, ai: Ai) = coroutineScope {
+internal suspend fun loadStories(store: Store, links: List<Link>, monid: Monid, ai: Ai, readers: Readers = Readers(monid)) = coroutineScope {
     val now = System.currentTimeMillis()
     val ids = links.mapIndexed { i, link ->
         val id = "load$i"
@@ -72,7 +94,7 @@ internal suspend fun loadStories(store: Store, links: List<Link>, monid: Monid, 
             asked = listOf(Question(2, "What did the council approve?", now), Question(3, "When will it open?", now))), null, now)
     }
     store.dropJob(fixture)
-    val engine = Engine(store, Readers(monid), monid, ai, this)
+    val engine = Engine(store, readers, monid, ai, this)
     val started = System.nanoTime()
     val finished = mutableSetOf<String>()
     fun done(key: String) {
