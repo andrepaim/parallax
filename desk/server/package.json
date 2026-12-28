@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "google-auth-library": "11.4.1",
+    "ipaddr.js": "2.5.0",
+    "koffi": "3.5.1",
     "tldts": "7.6.10",
     "zod": "4.6.7"
   }

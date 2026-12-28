@@ -17,7 +17,7 @@ function validLimit(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2000;
 }
 
-function limits(db: DatabaseSync): Snapshot["limits"] {
+export function limits(db: DatabaseSync): Snapshot["limits"] {
   const row = db.prepare("SELECT body FROM setting WHERE name='limits'").get();
   if (!row) return { searches: 200, aiRequests: 200 };
   if (typeof row.body === "string") {

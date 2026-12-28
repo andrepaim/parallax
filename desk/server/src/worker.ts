@@ -1,0 +1,171 @@
+import type { Story, Job } from "./model.js";
+import { nextCheck, waiting } from "./mutations.js";
+import { Limit, Store, type Task } from "./store.js";
+
+export class NeedsText extends Error {}
+export class ProviderError extends Error {}
+export type Processor = {
+  step(step: Job["step"], s: Story, signal: AbortSignal): Promise<Job["step"]>;
+  answer(s: Story, q: Story["asked"][number], signal: AbortSignal): Promise<void>;
+};
+
+export class Worker {
+  private active = new Map<string, { stop: AbortController; done: Promise<void> }>();
+  private timer?: NodeJS.Timeout;
+  private stopped = true;
+  constructor(
+    private store: Store,
+    private work: Processor,
+    private changed: (id: string) => void,
+  ) {}
+  busy(id: string) {
+    return this.active.has(id);
+  }
+  start() {
+    this.stopped = false;
+    this.wake();
+  }
+  wake() {
+    clearTimeout(this.timer);
+    if (!this.stopped) this.timer = setTimeout(() => this.pump(), 0);
+  }
+  cancel(id: string) {
+    for (const [key, job] of this.active) if (key === id || key.startsWith(id + "/")) job.stop.abort();
+  }
+  async stop() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    for (const job of this.active.values()) job.stop.abort();
+    await Promise.allSettled([...this.active.values()].map((j) => j.done));
+  }
+  private launch(key: string, id: string, run: (signal: AbortSignal) => Promise<void>) {
+    const stop = new AbortController();
+    const done = Promise.resolve()
+      .then(() => run(stop.signal))
+      .catch(() => {
+        // A database failure must not turn into an unlimited loop of external calls.
+        this.stopped = true;
+        clearTimeout(this.timer);
+        console.error("Desk worker stopped after a storage failure.");
+      })
+      .finally(() => {
+        this.active.delete(key);
+        this.changed(id);
+        this.wake();
+      });
+    this.active.set(key, { stop, done });
+    this.changed(id);
+  }
+  private pump() {
+    if (this.stopped) return;
+    let questions = [...this.active.keys()].filter((k) => k.includes("/")).length;
+    let stories = this.active.size - questions;
+    for (const { id, question } of this.store.pending()) {
+      if (questions >= 2) break;
+      const key = id + "/" + question;
+      if (!this.active.has(key)) {
+        questions++;
+        this.launch(key, id, (signal) => this.answer(id, question, signal));
+      }
+    }
+    const now = this.store.clock();
+    let delay = 60000;
+    for (const job of this.store.jobs()) {
+      if (stories >= 4) break;
+      if (this.active.has(job.id)) continue;
+      if (job.runAt > now) {
+        delay = Math.min(delay, job.runAt - now);
+        break;
+      }
+      stories++;
+      this.launch(job.id, job.id, (signal) => this.step(job, signal));
+    }
+    this.timer = setTimeout(() => this.pump(), delay);
+  }
+  private async answer(id: string, qid: number, signal: AbortSignal) {
+    const s = this.store.get(id),
+      q = s?.asked.find((item) => item.id === qid);
+    if (!s || !q || !waiting(q) || signal.aborted) return;
+    try {
+      await this.work.answer(s, q, signal);
+      q.answeredAt = Math.max(this.store.clock(), q.askedAt);
+    } catch (e) {
+      q.problem =
+        e instanceof Limit || e instanceof ProviderError ? e.message : "The answer failed. Try again.";
+    }
+    if (signal.aborted) return;
+    this.store.transaction(() => {
+      const current = this.store.get(id);
+      const item = current?.asked.find((a) => a.id === qid);
+      if (!current || !item || item.askedAt !== q.askedAt || !waiting(item)) return;
+      Object.assign(item, q);
+      this.store.put(current);
+    });
+  }
+  private async step(job: Task, signal: AbortSignal) {
+    const { id } = job;
+    const s = this.store.get(id);
+    if (!s || signal.aborted) return;
+    let next: Job["step"] | undefined;
+    let error: unknown;
+    try {
+      if (job.step !== "DONE") next = await this.work.step(job.step, s, signal);
+    } catch (e) {
+      error = e ?? new Error("Step failed");
+    }
+    if (signal.aborted) return;
+    this.store.transaction(() => {
+      const current = this.store.get(id);
+      if (!current) return;
+      const now = this.store.clock();
+      if (error) {
+        if (error instanceof NeedsText) {
+          current.needsText = true;
+          current.problem = error.message;
+          current.problemCode = "needs_text";
+          current.retryAt = 0;
+          this.store.schedule(id);
+        } else {
+          const limited = error instanceof Limit;
+          current.retryAt =
+            error instanceof Limit
+              ? Math.max(error.retryAt, now + 60000)
+              : now + ([20000, 300000, 3600000][job.attempts] ?? 21600000);
+          current.problemCode = limited ? "limit_reached" : "step_failed";
+          current.problem =
+            error instanceof Limit
+              ? error.message + " This story continues at " + new Date(current.retryAt).toISOString() + "."
+              : error instanceof ProviderError
+                ? error.message
+                : "The connection failed. Parallax will retry.";
+          this.store.schedule(id, job.step, current.retryAt, job.attempts + (limited ? 0 : 1));
+        }
+        this.store.put(current);
+        return;
+      }
+      // Reader actions and answers can commit while the worker waits on a provider.
+      s.nextId = Math.max(s.nextId, current.nextId);
+      s.asked = current.asked;
+      s.seenAt = current.seenAt;
+      s.following = current.following;
+      for (const moved of current.sayings.filter((q) => q.moved)) {
+        const q = s.sayings.find((item) => item.id === moved.id);
+        if (q) {
+          q.position = moved.position;
+          q.moved = true;
+        }
+      }
+      s.problem = "";
+      s.problemCode = "";
+      s.retryAt = 0;
+      if (job.step === "DONE") {
+        s.builtAt ||= now;
+        s.checkedAt ||= now;
+        if (s.pagesAt && s.sources.some((p) => p.state === "WAITING"))
+          this.store.schedule(id, "READ_MORE", Math.max(now, s.pagesAt));
+        else this.store.schedule(id, s.following ? "SEARCH" : undefined, nextCheck(s, now));
+      } else this.store.schedule(id, next);
+      this.store.put(s);
+    });
+  }
+}
