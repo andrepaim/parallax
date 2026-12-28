@@ -16,7 +16,7 @@ bash deploy/preview.sh "$host" validate
 bash deploy/preview.sh "$host" up
 ```
 
-Validation checks the hostname, client, owner and Compose file without Docker daemon access. Startup requests sudo for Docker if needed, builds the image, copies just the two Google files into a private Docker volume through stdin and starts the desk. The server mounts that volume read-only. Running `up` again applies credential and code changes and ends existing sessions.
+Validation checks the hostname, client, owner and Compose file without Docker daemon access. Startup requests sudo for Docker if needed, builds the image, copies just the two Google files into a private Docker volume through stdin and starts the desk. The server mounts that volume read-only. Running `up` again applies credential and code changes and ends existing sessions. On deployment, Docker will restart the desk after an unexpected exit or a host reboot unless it was explicitly stopped. The one-off sign-in helper stays manual. Editing the Compose file alone leaves an existing container unchanged.
 
 ## Connect Monid after testing Google sign-in
 
