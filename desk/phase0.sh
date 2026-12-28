@@ -3,7 +3,7 @@
 set -euo pipefail
 image=${PARALLAX_PHASE0_IMAGE:-parallax-desk:phase0}
 opts=(--pull=never --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges
-      --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m,mode=1777 --pids-limit=256 --cpus=1.5 --memory=3g)
+      --tmpfs "/tmp:rw,exec,nosuid,nodev,size=256m,mode=1777" --pids-limit=256 --cpus=1.5 --memory=3g)
 scratch=uid=10001,gid=10001,mode=0700
 name=parallax-phase0-run
 run=(docker run --rm --name "$name" "${opts[@]}" -v parallax-phase0-data:/data)
@@ -62,6 +62,7 @@ case ${1:-} in
     fi
     input=/dev/null
     case $1 in read|probe|load) input=${2:?Supply a links file} ;; esac
+    # shellcheck disable=SC2016 # Expand these arguments inside the container.
     "${run[@]}" -i --entrypoint sh "$image" -ec '
       umask 077
       cat > /tmp/links
