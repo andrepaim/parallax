@@ -65,7 +65,7 @@ After provisioning, use `sudo -n "$helper" ACTION` with one of these actions. No
 
 | Action | Purpose |
 | --- | --- |
-| `status`, `search`, `ai`, `web` | Check the isolated Codex login, Monid search, AI plus web, or web alone |
+| `status`, `search`, `ai`, `web` | Check the isolated Codex login, Monid search, structured answer (also web on Kotlin), or web alone |
 | `probe`, `load` | Run the approved sample sequentially or load four stories and two questions |
 | `stats`, `top` | Sample resources, process IDs and names for the isolated worker |
 | `recovery`, `interrupt` | Start a separate load, interrupt only that recovery container from a second terminal, then repeat `recovery` to resume |
