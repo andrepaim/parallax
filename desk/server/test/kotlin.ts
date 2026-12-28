@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { listenLocal } from "../src/server.js";
 
 test("Kotlin and Node produce identical snapshots on a Kotlin desk including uncheckpointed WAL", t => {
   const home = mkdtempSync(join(tmpdir(), "desk-reference-"));
@@ -34,4 +36,28 @@ test("Kotlin and Node produce identical snapshots on a Kotlin desk including unc
   assert.match(expected, /AI requests minute\/hour\/day=1\/1\/1/);
   assert.match(expected, /searches=17, aiRequests=23/);
   assert.equal(snapshot(), expected);
+});
+
+test("Kotlin and TypeScript return identical desk and story JSON at the same time", async t => {
+  const folder = "../build/read-contract";
+  const expected = JSON.parse(readFileSync(join(folder, "replies.json"), "utf8"));
+  const server = listenLocal(join(folder, "fixture.db"), 0, () => expected.at);
+  await once(server, "listening");
+  t.after(() => server.close());
+  const address = server.address();
+  assert(address && typeof address === "object");
+  const base = "http://127.0.0.1:" + address.port;
+  for (const path of ["/api", "/api/v1"]) {
+    const list = await fetch(base + path + "/desk");
+    assert.equal(list.status, 200);
+    assert.deepEqual(await list.json(), expected.desk);
+    for (const [id, story] of Object.entries(expected.stories)) {
+      const response = await fetch(base + path + "/story/" + id);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), story);
+    }
+    for (const id of ["removed", "missing"]) {
+      assert.equal((await fetch(base + path + "/story/" + id)).status, 404);
+    }
+  }
 });

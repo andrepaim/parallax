@@ -1,5 +1,5 @@
-import { statSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { readDesk } from "./database.js";
+import type { DatabaseSync } from "node:sqlite";
 
 const buckets = ["AI requests", "searches", "pages", "social"] as const;
 type Bucket = typeof buckets[number];
@@ -31,13 +31,8 @@ function limits(db: DatabaseSync): Snapshot["limits"] {
   throw new Error("Invalid daily limits");
 }
 
-// Keep limits and counters in one short read transaction, including committed
-// WAL entries. Closing the connection releases the snapshot even on failure.
 export function readSnapshot(file: string, now = Date.now()): Snapshot {
-  if (!statSync(file).isFile()) throw new Error("Missing desk ledger");
-  const db = new DatabaseSync(file, { readOnly: true, timeout: 1000 });
-  try {
-    db.exec("BEGIN");
+  return readDesk(file, db => {
     const configured = limits(db);
     const totals = db.prepare(`
       SELECT count(*) FILTER (WHERE at > ?) AS minute,
@@ -60,9 +55,7 @@ export function readSnapshot(file: string, now = Date.now()): Snapshot {
         social: count("social"),
       },
     };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function report({ limits, calls }: Snapshot): string {
