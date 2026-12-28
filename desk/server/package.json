@@ -12,9 +12,11 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "prettier": "3.10.3",
     "typescript": "6.0.3"
   },
   "dependencies": {
+    "google-auth-library": "11.4.1",
     "tldts": "7.6.10",
     "zod": "4.6.7"
   }
