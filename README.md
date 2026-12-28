@@ -117,7 +117,7 @@ The [Android guide](android/README.md) covers installation, every feature, priva
 
 ## Develop
 
-The [TypeScript server](desk/server/README.md) is in development. It reads stories, settings and usage locally. The [migration plan](docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) covers replacement of the Kotlin server. The browser continues to use plain JavaScript, HTML and CSS.
+The [TypeScript server](desk/server/README.md) is in development. It runs the API and story jobs in a separate test environment. The [migration plan](docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) covers replacement of the Kotlin server. The browser continues to use plain JavaScript, HTML and CSS.
 
 ```bash
 cd desk/server && npm ci --ignore-scripts && npm test

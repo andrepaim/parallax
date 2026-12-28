@@ -1,38 +1,36 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { readSnapshot, report } from "./ledger.js";
-import { access } from "./auth.js";
-import { listen } from "./server.js";
+import { backup, restore } from "./backup.js";
+import { diagnostics } from "./diagnostics.js";
+import { serve } from "./service.js";
 
-function fail(message: string, code = 1) {
-  console.error(message);
-  process.exitCode = code;
-}
-
+process.umask(0o077);
 const args = process.argv.slice(2);
-const { XDG_DATA_HOME, XDG_CONFIG_HOME } = process.env;
-const home = XDG_DATA_HOME?.trim() ? XDG_DATA_HOME : join(homedir(), ".local", "share");
+const home = process.env.XDG_DATA_HOME?.trim() || join(homedir(), ".local", "share");
 const file = join(home, "parallax", "desk.db");
-
-if (args.length === 2 && args[0] === "phase0" && args[1] === "snapshot") {
-  try {
-    console.log(report(readSnapshot(file)));
-  } catch {
-    fail("Cannot read the existing desk ledger.");
+const config = join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "parallax");
+const [mode, arg] = args;
+try {
+  if (mode === "phase0" && args.length >= 2) await diagnostics(args.slice(1), file, config);
+  else if (mode === "probe" && args.length === 3) await diagnostics(args, file, config);
+  else if (mode === "backup" && arg && args.length === 2) backup(file, arg);
+  else if (mode === "restore" && arg && args.length === 2) restore(arg, file);
+  else if (mode === "serve" && (args.length <= 2 || (args.length === 4 && args[2] === "--web"))) {
+    const port = arg ?? "4748";
+    if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) throw Error("Invalid port");
+    const service = serve(file, config, Number(port), undefined, args[3]);
+    for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => void service.close());
+  } else {
+    console.error(
+      "Usage: parallax-desk serve [PORT] [--web DIRECTORY] | backup FILE | restore FILE | probe LINKS DIRECTORY | phase0 COMMAND",
+    );
+    process.exitCode = 2;
   }
-} else if (args[0] === "serve" && args.length <= 2) {
-  const port = args[1] ?? "4748";
-  if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) {
-    fail("Choose a port from 1024 to 65535.", 2);
-  } else
-    try {
-      const options = access(join(XDG_CONFIG_HOME || join(homedir(), ".config"), "parallax"));
-      listen(file, Number(port), options)
-        .on("error", () => fail("Cannot start the server."))
-        .once("listening", () => console.log("Read-only Parallax API listening on port " + port));
-    } catch {
-      fail("Check the bind address, origin and Google configuration.", 2);
-    }
-} else {
-  fail("Usage: node dist/src/main.js phase0 snapshot | serve [PORT]", 2);
+} catch {
+  console.error(
+    mode === "serve"
+      ? "Cannot start the desk. Check port, ownership, database and Google configuration."
+      : "Desk command failed. Verify the arguments, data, account status and available capacity.",
+  );
+  process.exitCode = mode === "serve" ? 2 : 1;
 }

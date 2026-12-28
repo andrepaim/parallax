@@ -31,3 +31,27 @@ jobs:
         working-directory: desk
         run: ./gradlew --no-daemon --max-workers=2 test installDist readContract
       - run: npm run test:reference
+
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and exercise the Node image in isolation
+        run: |
+          docker build -t parallax-server:test desk/server
+          opts=(--rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=256m)
+          docker run "${opts[@]}" -v desk-ci:/data parallax-server:test phase0 check
+          docker run "${opts[@]}" -d --name candidate -v desk-ci:/data parallax-server:test serve 4747
+          trap 'docker logs candidate || true; docker stop candidate || true' EXIT
+          for i in {1..30}; do
+            if docker logs candidate 2>&1 | grep -q 'Parallax is running'; then break; fi
+            sleep 1
+          done
+          docker logs candidate 2>&1 | grep -q 'Parallax is running'
+          docker run "${opts[@]}" -v desk-ci:/data:ro parallax-server:test phase0 snapshot
+          docker run "${opts[@]}" -v desk-ci:/data:ro -v desk-backups:/backups parallax-server:test backup /backups/desk.db
+          docker run "${opts[@]}" -v desk-restore:/data -v desk-backups:/backups:ro parallax-server:test restore /backups/desk.db
+          docker run "${opts[@]}" -v desk-restore:/data parallax-server:test phase0 usage

@@ -55,7 +55,7 @@ export class Mutations {
         !/^\d{1,4}$/.test(String(v)) ||
         Number(v) > 2000
       )
-        throw bad();
+        throw new Problem(400, "invalid_limits", "Use a whole number from 0 to 2000.");
       return Number(v);
     };
     const value = { searches: parse(data.searches), aiRequests: parse(data.aiRequests) };
