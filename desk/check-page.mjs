@@ -13,6 +13,15 @@ async function open(options) {
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => problems.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|status of 40[04]/.test(m.text())) problems.push(m.text()); });
+  // CI uses a separate web container. Keep the API on the same browser origin.
+  if (process.env.PARALLAX_TEST_ASSETS) {
+    await page.route(base + '/**', async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname.startsWith('/api/')) return route.continue();
+      const response = await route.fetch({url: process.env.PARALLAX_TEST_ASSETS + url.pathname + url.search});
+      await route.fulfill({response});
+    });
+  }
   if (!shots) await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.goto(base); await page.waitForSelector('.row');
   return page;
@@ -47,7 +56,7 @@ try {
       assert.equal(await other.locator('#field').inputValue(), 'https://example.org/share');
       assert.equal(new URL(other.url()).search, '');
       assert.equal(await other.locator('.row').count(), 3);
-      assert.equal((await (await other.request.get(base + '/manifest.webmanifest')).json()).share_target.method, 'GET');
+      assert.equal(await other.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).share_target.method), 'GET');
     }
     await shot(page, `${name}-desk`);
     await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');

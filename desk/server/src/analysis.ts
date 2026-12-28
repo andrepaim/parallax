@@ -231,8 +231,21 @@ export async function comments(s: Story, ask: Ask, signal: AbortSignal) {
   for (const { h, c } of items) h.sorted.push(c.id);
 }
 
-type Claim = { text: string; refs: Ref[]; dated: Ref[]; passing: number[]; judged?: Ref[]; query?: string };
-export async function quotes(s: Story, claims: Claim[], ask: Ask, signal: AbortSignal) {
+type Claim = {
+  text: string;
+  refs: Ref[];
+  dated: Ref[];
+  passing: number[];
+  judged?: Ref[];
+  query?: string;
+};
+export async function quotes(
+  s: Story,
+  claims: Claim[],
+  ask: Ask,
+  signal: AbortSignal,
+  language = s.topic?.searchLanguage,
+) {
   if (!claims.length) return;
   const lines = ["Story: " + s.topic?.name];
   claims.forEach((claim, i) => {
@@ -252,7 +265,7 @@ export async function quotes(s: Story, claims: Claim[], ask: Ask, signal: AbortS
         );
     });
   });
-  const result = await ask("quotes", wrap(lines), signal, s.topic?.searchLanguage);
+  const result = await ask("quotes", wrap(lines), signal, language);
   for (const row of result.items) {
     const item = claims[row.item - 1];
     if (!item) continue;

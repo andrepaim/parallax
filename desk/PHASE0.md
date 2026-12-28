@@ -32,6 +32,12 @@ Then run `sudo -n /usr/local/sbin/parallax-phase0 refresh` without arguments. It
 
 Changes to the host scripts or Dockerfile require another administrator review and the same enable command. To revoke only this grant, remove `/etc/sudoers.d/parallax-phase0-refresh` and run `sudo visudo -c`.
 
+### TypeScript rehearsal on an existing installation
+
+From the repository root, an administrator can run `sudo /bin/bash deploy/install-phase0.sh --typescript`. It builds and rehearses both images offline with disposable data after downloading dependencies, checks the server through the installed launcher, preserves the current worker image and selects Node for the existing restricted commands. This does not modify sudo permissions, start a live request or switch the preview. It requires the existing helper installation. Never grant passwordless access to the installer.
+
+Use the same commands below, starting with usage and status. The same ledger and dedicated test credentials apply across worker versions. Node stores each load under a separate directory while Kotlin uses a sibling database file. Reconcile usage before any provider calls. The passwordless `refresh` still builds Kotlin, so avoid it during Node checks. To resume the old recovery test on its original image, run `sudo /bin/bash deploy/install-phase0.sh --restore-worker` first. Finish any running job before switching.
+
 ### Local refresh and live checks
 
 To refresh the pinned image after reviewing a local change, run `sudo /bin/bash deploy/install-phase0.sh --refresh-image`. This builds and smoke-tests the image before switching future checks. It keeps the same credentials, links, run IDs, usage history and sudo policy. It leaves the preview and any running sequential probe on their existing images. Finish load and recovery tests before refreshing.

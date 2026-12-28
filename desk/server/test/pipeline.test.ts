@@ -103,20 +103,23 @@ test("Codex runs one child, drains pipes, and ignores cancelled queue entries", 
       "EOF\n",
     { mode: 0o700 },
   );
-  const cli = new Codex(store, fake);
+  const order: string[] = [];
+  const cli = new Codex(store, fake, 5000, (name) => order.push(name));
   const abort = new AbortController();
   const jobs = [
     cli.ask("name", "a", signal),
     cli.ask("name", "b", signal),
     cli.ask("name", "c", abort.signal),
+    cli.ask("answer", "d", signal), // The fake returns a topic, so schema validation rejects it.
   ];
   abort.abort();
   const results = await Promise.allSettled(jobs);
   assert.deepEqual(
     results.map((r) => r.status),
-    ["fulfilled", "fulfilled", "rejected"],
+    ["fulfilled", "fulfilled", "rejected", "rejected"],
   );
-  assert.equal(readSnapshot(store.file).calls["AI requests"].day, 2);
+  assert.deepEqual(order, ["name", "answer", "name"]);
+  assert.equal(readSnapshot(store.file).calls["AI requests"].day, 3);
   const slow = new Codex(store, fake, 10);
   await assert.rejects(slow.ask("name", "d", signal), /time or output/);
 });
@@ -233,6 +236,7 @@ test("all story stages, deduplication, citation filtering and answering use save
     assert.equal(answer.points.length, 1);
     assert.equal(answer.points[0]?.passages[0]?.quote, storyText);
     assert(calls.includes("extend"));
+    assert.deepEqual(calls.slice(-2), ["answer", "quotes"]);
   } finally {
     await worker.stop();
   }

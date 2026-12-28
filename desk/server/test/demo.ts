@@ -40,7 +40,7 @@ const service = serve(
       await answer(story, question, fake, signal);
     },
   },
-  resolve("../web"),
+  process.env.DEMO_API_ONLY ? undefined : resolve("../web"),
 );
 for (const sig of ["SIGTERM", "SIGINT"] as const)
   process.once(sig, async () => {

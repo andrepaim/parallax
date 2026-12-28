@@ -63,7 +63,36 @@ export function parseOutput<K extends keyof Replies>(task: K, raw: string, login
 }
 
 export class Codex {
-  private tail = Promise.resolve();
+  private running = false;
+  private urgent = new Set<() => void>();
+  private ordinary = new Set<() => void>();
+
+  private async acquire(answer: boolean, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (!this.running) {
+      this.running = true;
+      return;
+    }
+    const pending = answer ? this.urgent : this.ordinary;
+    await new Promise<void>((resolve, reject) => {
+      const admit = () => {
+        pending.delete(admit);
+        signal.removeEventListener("abort", cancel);
+        resolve();
+      };
+      const cancel = () => {
+        pending.delete(admit);
+        reject(signal.reason);
+      };
+      pending.add(admit);
+      signal.addEventListener("abort", cancel, { once: true });
+    });
+  }
+  private release() {
+    const next = this.urgent.values().next().value ?? this.ordinary.values().next().value;
+    if (next) next();
+    else this.running = false;
+  }
   signedOut = false;
   constructor(
     private ledger: Store,
@@ -74,10 +103,7 @@ export class Codex {
   // One serial permit for every call using this login, including urgent questions.
   ask: Ask = async (task, input, signal, language = "en") => {
     const queued = performance.now();
-    const prior = this.tail;
-    let release!: () => void;
-    this.tail = new Promise<void>((resolve) => (release = resolve));
-    await prior;
+    await this.acquire(task === "answer", signal);
     try {
       signal.throwIfAborted();
       const spec = tasks[task],
@@ -168,7 +194,7 @@ export class Codex {
         rmSync(dir, { recursive: true, force: true });
       }
     } finally {
-      release();
+      this.release();
     }
   };
 }

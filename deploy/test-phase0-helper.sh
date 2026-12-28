@@ -13,7 +13,7 @@ test "$(sudo stat -c %u:%g:%a /etc/sudoers.d/parallax-phase0)" = 0:0:440
 for action in check usage preview-usage status read search ai web probe load recovery stats top interrupt; do
     "${as_user[@]}" -l "$helper" "$action" >/dev/null
 done
-for action in build login monid down shell refresh --refresh-image; do
+for action in build login monid down shell refresh --refresh-image --typescript --restore-worker; do
     if "${as_user[@]}" -l "$helper" "$action"; then exit 1; fi
 done
 if "${as_user[@]}" -l /usr/bin/docker ps; then exit 1; fi
@@ -63,3 +63,14 @@ if sudo "$helper" refresh other; then exit 1; fi
 test "$(sudo cat "$bundle/image")" = "$(docker image inspect --format '{{.Id}}' parallax-desk:phase0-candidate)"
 test "$(sudo cat "$bundle/batch")" = "$batch"
 "${run[@]}" check
+
+
+# Use the same ledger with separate story runs and return to the exact Kotlin pin.
+previous=$(sudo cat "$bundle/image")
+sudo /bin/bash deploy/install-phase0.sh --typescript
+test "$(sudo cat "$bundle/image")" = "$(docker image inspect --format '{{.Id}}' parallax-server:test)"
+test "$(sudo cat "$bundle/batch")" = "$batch"
+"${run[@]}" usage
+sudo /bin/bash deploy/install-phase0.sh --restore-worker
+test "$(sudo cat "$bundle/image")" = "$previous"
+"${run[@]}" usage
