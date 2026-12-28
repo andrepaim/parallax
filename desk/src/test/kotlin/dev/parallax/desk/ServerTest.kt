@@ -57,8 +57,11 @@ class ServerTest {
         assertEquals("Paste the link to one X post. Profiles and lists can’t be saved.", body(send("POST", "/api/save", """{"text":"https://x.com/tobi"}""").second).text("error"))
         assertEquals(400, send("POST", "/api/save", "not json").first)
         for (bad in listOf("-1", "2.5", "4294967297", "\"\"", "null")) assertEquals(bad, 400, send("POST", "/api/settings", """{"searches":$bad,"aiRequests":5}""").first)
-        assertEquals(400, send("POST", "/api/settings", """{"searches":5}""").first)
+        assertEquals(400, send("POST", "/api/settings", """{"aiRequests":5}""").first)
         assertEquals(Settings(), store.settings())
+        assertEquals(200, send("POST", "/api/settings", """{"searches":5}""").first)
+        assertEquals(200, send("POST", "/api/settings", """{"searches":6,"aiRequests":0}""").first)
+        assertEquals(Settings(6), store.settings())
     }
     @Test fun `only what the reader was shown counts as seen`() {
         val now = System.currentTimeMillis()

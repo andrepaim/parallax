@@ -44,7 +44,7 @@ test("each rolling window excludes calls at its exact lower boundary", t => {
     "searches minute/hour/day=0/0/1",
     "pages minute/hour/day=0/1/1",
     "social minute/hour/day=1/1/1",
-    "Daily limits: Settings(searches=200, aiRequests=200)",
+    "Daily limits: Settings(searches=200)",
   ].join("\n"));
 });
 
@@ -59,14 +59,14 @@ test("an open writer can commit usage and settings together between reads", t =>
   writer.exec("COMMIT");
   const after = readSnapshot(file);
   assert.equal(after.calls["AI requests"].day, 1);
-  assert.deepEqual(after.limits, { searches: 0, aiRequests: 2000 });
+  assert.deepEqual(after.limits, { searches: 0 });
   assert.equal(writer.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()?.busy, 0);
 });
 
 test("bad stored settings never silently restore default limits", t => {
   const { file, writer } = fixture(t);
   for (const body of ["{", "null", "{}", '{"searches":-1,"aiRequests":20}',
-    '{"searches":0,"aiRequests":2001}', '{"searches":"1","aiRequests":2}', '{"searches":2.5,"aiRequests":2}']) {
+    '{"searches":2001}', '{"searches":"1","aiRequests":2}', '{"searches":2.5,"aiRequests":2}']) {
     writer.prepare("INSERT OR REPLACE INTO setting VALUES ('limits', ?)").run(body);
     assert.throws(() => readSnapshot(file));
   }
@@ -106,7 +106,7 @@ test("both settings paths return only the local capabilities, limits and usage",
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.deepEqual(await response.json(), {
-      limits: { searches: 11, aiRequests: 0 }, used: { aiRequests: 1, searches: 0, social: 2 },
+      limits: { searches: 11 }, used: { aiRequests: 1, searches: 0, social: 2 },
       search: false, googleSignIn: false,
     });
   }

@@ -455,4 +455,6 @@ The [second release candidate](https://github.com/andrepaim/parallax/actions/run
 
 The replacement article sample opened 9 of 10 directly in the container. Successful reads took 68 to 7,286 ms (median 386 ms). The run peaked at 64.5 MiB with 1.02 CPU seconds and no OOM kills. The same article remained unavailable.
 
-At 19:26 UTC the preceding 24 hours contained 138 AI attempts on the worker, 62 on the preview and four in host diagnostics. **The combined budget check failed at 204 of 200.** The three ledgers enforce limits independently. Search, rendered-page and social totals were 101, 31 and 41. The live AI and web checks were held. Use the [shared capacity check](../../desk/PHASE0.md#check-shared-ai-capacity-on-the-vps) before testing. The workload, renewal and promotion checks remain pending.
+At 19:26 UTC the preceding 24 hours contained 138 AI attempts on the worker, 62 on the preview and four in host diagnostics. The former local AI check held diagnostics at 204 of 200. The three ledgers enforce limits independently. Search, rendered-page and social totals were 101, 31 and 41. The live AI and web checks were held. The daily AI cap was subsequently removed. The [VPS usage report](../../desk/PHASE0.md#report-shared-ai-usage-on-the-vps) continues counting all attempts.
+
+The second candidate passed both a structured Codex answer and a completed web search in fresh containers at 21:19 UTC. The account stayed signed in. This did not establish natural credential renewal.

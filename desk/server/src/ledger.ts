@@ -5,7 +5,7 @@ const buckets = ["AI requests", "searches", "pages", "social"] as const;
 type Bucket = typeof buckets[number];
 type Counts = { minute: number; hour: number; day: number };
 export type Snapshot = {
-  limits: { searches: number; aiRequests: number };
+  limits: { searches: number };
   calls: Record<Bucket, Counts>;
 };
 
@@ -19,13 +19,12 @@ function validLimit(value: unknown): value is number {
 
 export function limits(db: DatabaseSync): Snapshot["limits"] {
   const row = db.prepare("SELECT body FROM setting WHERE name='limits'").get();
-  if (!row) return { searches: 200, aiRequests: 200 };
+  if (!row) return { searches: 200 };
   if (typeof row.body === "string") {
     const value: unknown = JSON.parse(row.body);
     if (value && typeof value === "object" &&
-        "searches" in value && validLimit(value.searches) &&
-        "aiRequests" in value && validLimit(value.aiRequests)) {
-      return { searches: value.searches, aiRequests: value.aiRequests };
+        "searches" in value && validLimit(value.searches)) {
+      return { searches: value.searches };
     }
   }
   throw new Error("Invalid daily limits");
@@ -63,6 +62,6 @@ export function report({ limits, calls }: Snapshot): string {
     const { minute, hour, day } = calls[bucket];
     return `${bucket} minute/hour/day=${minute}/${hour}/${day}`;
   });
-  lines.push(`Daily limits: Settings(searches=${limits.searches}, aiRequests=${limits.aiRequests})`);
+  lines.push(`Daily limits: Settings(searches=${limits.searches})`);
   return lines.join("\n");
 }

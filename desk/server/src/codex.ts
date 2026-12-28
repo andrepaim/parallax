@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Ajv } from "ajv";
 import tasks from "./tasks.json" with { type: "json" };
 import type { Replies } from "./replies.js";
-import type { Store } from "./store.js";
+import { Limit, type Store } from "./store.js";
 import { ProviderError } from "./worker.js";
 
 export type Ask = <K extends keyof Replies>(
@@ -19,16 +19,18 @@ const disabled =
   "shell_tool unified_exec apps plugins browser_use browser_use_external computer_use in_app_browser image_generation view_image multi_agent hooks goals sleep_tool tool_suggest skill_mcp_dependency_install workspace_dependencies".split(
     " ",
   );
+class Throttled extends ProviderError {}
 const signedOut = "Codex is signed out. Sign in again on the server.";
 // Only fixed messages may leave the CLI wrapper. Never print provider text, URLs or account details.
-function failure(details: string) {
-  if (/not logged in|log in|\b401\b|unauthorized/i.test(details)) return signedOut;
+function failure(details: string): ProviderError {
+  if (/not logged in|log in|\b401\b|unauthorized/i.test(details)) return new ProviderError(signedOut);
   if (/unknown.?issuer|certificate|tls handshake/i.test(details))
-    return "Codex could not verify the TLS connection.";
-  if (/usage limit|rate limit|\b429\b/i.test(details)) return "Codex reached the account usage limit.";
+    return new ProviderError("Codex could not verify the TLS connection.");
+  if (/usage[ _-]limit|rate[ _-]limit|\b429\b/i.test(details))
+    return new Throttled("Codex reached the account usage limit.");
   if (/reconnect|network|connection|stream disconnected|error sending request/i.test(details))
-    return "Codex could not connect to the service.";
-  return "Codex did not finish.";
+    return new ProviderError("Codex could not connect to the service.");
+  return new ProviderError("Codex did not finish.");
 }
 
 export function parseOutput<K extends keyof Replies>(
@@ -73,7 +75,7 @@ export function parseOutput<K extends keyof Replies>(
     }
   }
   if (exitCode !== 0 || failed || !finished || typeof answer !== "string")
-    throw new ProviderError(failure(diagnostic + "\n" + stderr));
+    throw failure(diagnostic + "\n" + stderr);
   if (task === "extend" && !searched) throw new ProviderError("Codex did not confirm a web search.");
   let parsed: unknown;
   try {
@@ -87,6 +89,7 @@ export function parseOutput<K extends keyof Replies>(
 
 export class Codex {
   private running = false;
+  private retryAt = 0;
   private urgent = new Set<() => void>();
   private ordinary = new Set<() => void>();
 
@@ -129,6 +132,7 @@ export class Codex {
     await this.acquire(task === "answer", signal);
     try {
       signal.throwIfAborted();
+      if (this.retryAt > this.ledger.clock()) throw new Limit("Codex", this.retryAt);
       const spec = tasks[task],
         web = task === "extend";
       const dir = mkdtempSync(join(tmpdir(), "parallax-"));
@@ -206,6 +210,11 @@ export class Codex {
             this.signedOut = false;
             return result;
           } catch (e) {
+            if (e instanceof Throttled) {
+              // Apply provider backoff to every queue using this login before releasing the slot.
+              this.retryAt = this.ledger.clock() + 3600000;
+              throw new Limit("Codex", this.retryAt);
+            }
             if (e instanceof ProviderError && e.message === signedOut) this.signedOut = true;
             throw e;
           }

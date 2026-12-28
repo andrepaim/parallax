@@ -25,7 +25,7 @@ class Usage(private val calls: Calls, private val settings: () -> Settings, priv
         SOCIAL -> listOf(Limit(SOCIAL, HOUR, 45), Limit(SOCIAL, DAY, 180))
         SEARCH -> listOf(Limit(SEARCH, MINUTE, 25), Limit(SEARCH, HOUR, 400), Limit(SEARCH, DAY, settings().searches))
         PAGES -> listOf(Limit(PAGES, MINUTE, 120), Limit(PAGES, DAY, 800))
-        AI -> listOf(Limit(AI, DAY, settings().aiRequests))
+        AI -> emptyList()
         else -> error("Unknown limit $bucket")
     }
 
@@ -43,4 +43,4 @@ class Usage(private val calls: Calls, private val settings: () -> Settings, priv
     companion object { const val SOCIAL = "social"; const val SEARCH = "searches"; const val PAGES = "pages"; const val AI = "AI requests" }
 }
 
-data class Settings(val searches: Int = 200, val aiRequests: Int = 200)
+data class Settings(val searches: Int = 200)

@@ -482,13 +482,12 @@ const openSettings = attempt(async () => {
   const {limits, used, googleSignIn} = await api('settings');
   const status = versioned ? await api('status') : null;
   const sessions = versioned && googleSignIn ? (await api('devices')).devices : [];
-  const input = value => h('input', {type: 'number', min: 0, max: 2000, value});
-  const searches = input(limits.searches), ai = input(limits.aiRequests);
+  const searches = h('input', {type: 'number', min: 0, max: 2000, value: limits.searches});
   open('Settings', h('p', {class: 's', style: {marginTop: '10px'}}, 'Saving a story is the go-ahead for its searches and AI requests. When a limit is reached, stories wait and continue later. Parallax only uses free search routes.'),
     h('label', null, 'Searches in 24 hours', searches), h('small', {class: 'mute'}, `${used.searches} used`),
-    h('label', null, 'AI requests in 24 hours', ai), h('small', {class: 'mute'}, `${used.aiRequests} used, through Codex and your ChatGPT plan`),
+    h('p', {class: 's mute', style: {marginTop: '16px'}}, `AI requests in 24 hours: ${used.aiRequests}. Your ChatGPT plan limits apply.`),
     h('p', {class: 's mute', style: {marginTop: '16px'}}, `Reddit and X: ${used.social} of 180 calls used in 24 hours.`),
-    h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value, aiRequests: ai.value}); shut(); say('Settings saved.'); })}, 'Save limits')),
+    h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value}); shut(); say('Settings saved.'); })}, 'Save search limit')),
     status ? h('div', {class: 's', style: {marginTop: '18px'}},
       h('b', null, 'Server'),
       h('p', null, [status.codex === 'signed_out' ? 'Codex is signed out.' : '',

@@ -58,7 +58,7 @@ export class Mutations {
         throw new Problem(400, "invalid_limits", "Use a whole number from 0 to 2000.");
       return Number(v);
     };
-    const value = { searches: parse(data.searches), aiRequests: parse(data.aiRequests) };
+    const value = { searches: parse(data.searches) };
     this.store.db.prepare("INSERT OR REPLACE INTO setting VALUES('limits',?)").run(JSON.stringify(value));
   }
   ask(id: string, data: Input) {

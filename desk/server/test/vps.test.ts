@@ -6,85 +6,68 @@ import { report } from "../src/ledger.js";
 const empty = { minute: 0, hour: 0, day: 0 };
 function usage(day: number) {
   return report({
-    calls: { "AI requests": { ...empty, day }, searches: empty, pages: empty, social: empty },
-    limits: { searches: 200, aiRequests: 200 },
+    calls: {
+      "AI requests": { ...empty, day },
+      searches: empty,
+      pages: empty,
+      social: empty,
+    },
+    limits: { searches: 200 },
   });
 }
-test("combine independent rolling ledgers and reject missing or mixed snapshots", async () => {
-  assert.deepEqual(parseUsage(usage(138)), { used: 138, limit: 200 });
+
+test("reject missing or mixed snapshots and retain usage reporting across versions", () => {
   for (const invalid of ["", usage(1) + "\n" + usage(2), usage(1).replace("0/0/1", "2/3/1")])
     assert.throws(() => parseUsage(invalid));
   const log: string[] = [];
   const run = (op: string) => {
     if (op === "usage") return usage(138);
-    if (op === "preview-usage") return usage(62);
+    if (op === "preview-usage") return usage(62).replace("searches=200)", "searches=200, aiRequests=200)");
     throw new Error("Unexpected call");
   };
-  const host = () => ({ used: 4, limit: 200 });
-  await verify(
+  verify(
     run,
-    host,
-    "report",
-    0,
-    async () => {},
+    () => 4,
+    false,
     (line) => log.push(line),
   );
-  assert.match(log[0]!, /204\/200/);
-  await assert.rejects(
-    verify(
-      run,
-      host,
-      "run",
-      0,
-      async () => {},
-      () => {},
-    ),
-    /Insufficient/,
-  );
-  await assert.rejects(
-    verify(
-      run,
-      () => {
-        throw new Error("Missing ledger");
-      },
-      "run",
-      0,
-      async () => {},
-      () => {},
-    ),
+  assert.match(log[0]!, /204 \(worker 138, preview 62, host 4\)/);
+  assert.throws(
+    () =>
+      verify(
+        run,
+        () => {
+          throw new Error("Missing ledger");
+        },
+        true,
+        () => {},
+      ),
     /Missing ledger/,
   );
 });
-test("wait for the reserve, recount before web, and never repeat the first check", async () => {
-  let preview = 62,
-    worker = 138,
-    waits = 0;
+
+test("counts over 200 never gate live checks, and attempts are still reported", () => {
   const calls: string[] = [];
+  const log: string[] = [];
   const run = (op: string) => {
-    if (op === "usage") return usage(worker);
-    if (op === "preview-usage") return usage(preview);
+    if (op === "usage") return usage(205 + calls.length);
+    if (op === "preview-usage") return usage(62);
     if (op === "check") return "system CA bundle";
     if (op === "status") return "Logged in using ChatGPT";
     calls.push(op);
-    worker++;
-    preview++;
     return op === "ai" ? "PASS structured answer" : "PASS Codex web search";
   };
-  await verify(
+  verify(
     run,
-    () => ({ used: 4, limit: 200 }),
-    "wait",
-    11,
-    async () => {
-      assert(++waits <= 2);
-      preview = waits === 1 ? 45 : 35;
-    },
-    () => {},
+    () => 4,
+    true,
+    (line) => log.push(line),
   );
-  assert.equal(waits, 2);
   assert.deepEqual(calls, ["ai", "web"]);
+  assert.match(log.at(-1)!, /273 \(worker 207/);
 });
-test("reject a stale image or failed answer without starting another request", async () => {
+
+test("reject a stale image or failed answer without starting another request", () => {
   for (const ready of [false, true]) {
     const calls: string[] = [];
     const run = (op: string) => {
@@ -94,15 +77,11 @@ test("reject a stale image or failed answer without starting another request", a
       calls.push(op);
       return "failure";
     };
-    await assert.rejects(
+    assert.throws(() =>
       verify(
         run,
-        () => ({ used: 0, limit: 200 }),
-        "wait",
-        0,
-        async () => {
-          assert.fail();
-        },
+        () => 0,
+        true,
         () => {},
       ),
     );

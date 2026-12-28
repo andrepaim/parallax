@@ -110,7 +110,7 @@ Rules for steps 6 and 7:
 
 ### Limits
 
-Saving a story is the go-ahead for its searches and AI requests. Settings hold a daily limit for each. Monid's limits belong to each provider behind it. The one for X and Reddit allows 50 calls an hour and 200 a day on the routes used here. The one for search allows 30 searches a minute, 500 an hour, and 1,000 rendered pages a day. The desk counts its calls, stops before those limits and never switches to a paid route. The page shows when a limit has delayed an update.
+Saving a story is the go-ahead for its searches and AI requests. Settings show the last 24 hours of AI usage and let the reader set a daily search limit. Codex enforces account limits. Monid's limits belong to each provider behind it. The one for X and Reddit allows 50 calls an hour and 200 a day on the routes used here. The one for search allows 30 searches a minute, 500 an hour, and 1,000 rendered pages a day. The desk counts its calls, stops before those limits and never switches to a paid route. The page shows when a limit has delayed an update.
 
 ### Protecting the local server
 

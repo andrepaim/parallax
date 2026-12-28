@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { backup, restore } from "./backup.js";
 import { diagnostics } from "./diagnostics.js";
+import { Limit } from "./store.js";
 import { ProviderError } from "./worker.js";
 import { serve } from "./service.js";
 
@@ -28,7 +29,7 @@ try {
     process.exitCode = 2;
   }
 } catch (error) {
-  if ((mode === "phase0" || mode === "probe") && error instanceof ProviderError)
+  if ((mode === "phase0" || mode === "probe") && (error instanceof ProviderError || error instanceof Limit))
     console.error("Provider check failed. " + error.message);
   else
     console.error(

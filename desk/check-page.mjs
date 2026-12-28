@@ -176,9 +176,13 @@ try {
   await page.getByRole('link', {name: 'Desk'}).click(); await page.waitForSelector('.row'); await page.locator('.row a', {hasText: 'reddit.com'}).click(); await page.waitForSelector('textarea');
   assert.equal(await page.locator('textarea').inputValue(), 'A long text that must not be lost.', 'a draft survives redraws');
   await page.getByRole('link', {name: 'Desk'}).click(); await page.getByRole('button', {name: 'Settings'}).click();
-  await page.locator('#sheet input').first().fill('9999'); await page.getByRole('button', {name: 'Save limits'}).click();
+  await page.locator('#sheet input').fill('9999');
+  assert.match(await page.locator('#sheet').innerText(), /AI requests in 24 hours: \d+/);
+  await page.getByRole('button', {name: 'Save search limit'}).click();
   assert.match(await page.locator('#sheet [role=alert]').innerText(), /whole number from 0 to 2000/, 'errors show inside the panel');
-  await page.getByRole('button', {name: 'Close'}).click();
+  await page.locator('#sheet input').fill('201');
+  await page.getByRole('button', {name: 'Save search limit'}).click();
+  await page.waitForSelector('text=Settings saved.');
   await page.goto(base + '/#/story/missing'); await page.waitForSelector('text=no longer on the desk'); await page.waitForSelector('.row');
   const savedOnce = versioned && await dropFirst(page, 'save');
   await page.evaluate(() => { const data = new DataTransfer(); data.setData('text', 'Porto Claro voted to close its centre to cars. The rule starts in May next year.'); document.body.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); });

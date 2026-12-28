@@ -101,10 +101,13 @@ test("questions replay after forgetting, and seen advances only once", (t) => {
   assert.equal(store.get(id)?.seenAt, clock());
   assert.equal(store.get(id)?.unknown, "retained");
 });
-test("maximum usage is enforced before attempts and survives time boundaries", (t) => {
+test("AI attempts are counted without a cap while searches and social retain their limits", (t) => {
   const { store, api, advance, file, clock } = fixture(t);
   api.settings({ searches: "2", aiRequests: 0 });
-  assert.throws(() => store.take("AI requests"), Limit);
+  assert.deepEqual(readSnapshot(file, clock()).limits, { searches: 2 });
+  for (let i = 0; i < 205; i++) store.take("AI requests");
+  assert.equal(readSnapshot(file, clock()).calls["AI requests"].day, 205);
+  api.settings({ searches: 2 });
   store.take("searches");
   assert.throws(() => store.take("searches", 2), Limit);
   assert.equal(readSnapshot(file, clock()).calls.searches.day, 1);

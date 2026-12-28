@@ -47,11 +47,11 @@ export async function diagnostics(command: string[], file: string, config: strin
       const test = join(dirname(file), "check", "desk.db");
       const store = new Store(test);
       try {
-        new Mutations(store, () => {}).settings({ searches: 17, aiRequests: 23 });
+        new Mutations(store, () => {}).settings({ searches: 17 });
       } finally {
         store.close();
       }
-      assert.equal(readSnapshot(test).limits.aiRequests, 23);
+      assert.equal(readSnapshot(test).limits.searches, 17);
       console.log("PASS non-root, SQLite write/reopen, system CA bundle, Codex executable and serial mode");
       return;
     }

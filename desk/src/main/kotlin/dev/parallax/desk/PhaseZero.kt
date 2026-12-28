@@ -24,8 +24,8 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
             check(System.getProperty("user.name") != "root")
             check(ProcessBuilder("codex", "--version").inheritIO().start().waitFor() == 0)
             val file = dataFolder.resolve("check.db")
-            Store(file).use { it.save(Settings(17, 23)) }
-            Store(file).use { check(it.settings() == Settings(17, 23)) }
+            Store(file).use { it.save(Settings(17)) }
+            Store(file).use { check(it.settings() == Settings(17)) }
             println("PASS non-root, SQLite write/reopen, Codex executable and serial mode")
             return
         }

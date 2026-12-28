@@ -262,10 +262,10 @@ class EngineTest {
         assertThrows(IllegalArgumentException::class.java) { Store(file, readOnly = true) }
         assertFalse(Files.exists(file))
         Store(file).use { writer ->
-            writer.save(Settings(11, 22))
+            writer.save(Settings(11))
             writer.add(Usage.AI, time)
             Store(file, readOnly = true).use { snapshot ->
-                assertEquals(Settings(11, 22), snapshot.settings())
+                assertEquals(Settings(11), snapshot.settings())
                 writer.add(Usage.AI, time + 1)
                 assertEquals(1, snapshot.count(Usage.AI, 0))
                 assertThrows(java.sql.SQLException::class.java) { snapshot.add(Usage.AI, time) }
@@ -276,6 +276,8 @@ class EngineTest {
 
     @Test fun `limits stop before the call and say when to continue`() {
         val store = Store(null); val usage = Usage(store, store::settings) { time }
+        repeat(205) { usage.take(Usage.AI) }
+        assertEquals(205, usage.today(Usage.AI))
         repeat(45) { usage.take(Usage.SOCIAL) }
         val error = assertThrows(LimitReached::class.java) { usage.take(Usage.SOCIAL) }
         assertEquals(time + 3_600_000, error.retryAt)

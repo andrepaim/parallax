@@ -42,18 +42,18 @@ Use the same commands below, starting with usage and status. The same ledger and
 
 If the restricted `refresh` command is already enabled, an administrator can use `sudo /bin/bash deploy/install-phase0.sh --typescript-refresh` in place of `--typescript`. This also installs the reviewed server Dockerfile and selects the fixed `desk/server` context for future refreshes. It keeps the original Kotlin image even if the administrator has already run `--typescript`. No sudo rules change. From then on, `sudo -n /usr/local/sbin/parallax-phase0 refresh` builds the Node worker from main. The repository, commit selection and build recipe are outside the caller’s control. A change to the Dockerfile still needs administrator review and reinstallation. `--restore-worker` reverts both the runtime and the refresh recipe.
 
-### Check shared AI capacity on the VPS
+### Report shared AI usage on the VPS
 
-When the preview, TypeScript test worker and host diagnostics share one account, count all three ledgers before any live Codex test. Build the [server tools](server/README.md#build-and-test) on the VPS with Node 24. From the repository root, set `host_db` to the existing SQLite file used for host diagnostics.
+Build the [server tools](server/README.md#build-and-test) on the VPS with Node 24. From the repository root, set `host_db` to the existing SQLite file used for host diagnostics.
 
 ```bash
 node desk/server/dist/test/vps.js --host-db "$host_db"
-node desk/server/dist/test/vps.js --host-db "$host_db" --wait --reserve 11
+node desk/server/dist/test/vps.js --host-db "$host_db" --run
 ```
 
-The first command only reports usage. The second checks the current TypeScript worker and its login, then runs one structured answer and one web search when the smallest configured limit allows both. The example leaves 11 calls for the live desk. Choose the reserve according to expected traffic. The program recounts before each call and reports the final total. It checks capacity every 30 minutes for up to 26 hours. Use `--run` instead of `--wait` to exit immediately if capacity is insufficient. A failed test ends the run. Never run another diagnostic alongside it.
+The first command sums the independent worker, preview and host counts over the previous 24 hours. The second also verifies the isolated TypeScript worker and login, then runs one structured answer and one web search. It reports usage after each attempt and stops on failure. It never starts a load, a sequential probe or a deployment.
 
-These are independent snapshots. The preview can still spend capacity between readings. The check cannot enforce a global limit or include additional hosts. It never starts a load, a sequential probe or a deployment.
+AI attempts are counted without a daily cap. Existing `aiRequests` limits in SQLite and older client submissions are ignored. The page still displays `used.aiRequests`. If Codex reports a rate or usage limit, the running worker pauses both Codex queues for one hour. Story retries are scheduled in the database. Failed questions can be asked again. Keep checking the separate Monid limits before larger runs.
 
 ### Local refresh and live checks
 
@@ -86,7 +86,7 @@ desk/phase0.sh read ~/links.txt
 
 ## With accounts
 
-1. Stop the PC desk and leave it stopped during live runs. Check the PC, Phase 0 and any active preview ledgers before and after the run. On the PC use `desk/parallax phase0 usage`. On the VPS use `desk/phase0.sh usage` for the isolated test ledger and `desk/phase0.sh preview-usage` for the running preview. The latter reads a single SQLite snapshot with the preview volume mounted read-only and no network or credential mounts. It requires Docker access and the current Phase 0 image. Each ledger is independent. If recent usage cannot be reconciled, allow a full 24-hour quiet window before switching hosts. Confirm the daily limits match. A new ledger uses the defaults.
+1. Stop the PC desk and leave it stopped during live runs. Check the PC, Phase 0 and any active preview ledgers before and after the run. On the PC use `desk/parallax phase0 usage`. On the VPS use `desk/phase0.sh usage` for the isolated test ledger and `desk/phase0.sh preview-usage` for the running preview. The latter reads a single SQLite snapshot with the preview volume mounted read-only and no network or credential mounts. It requires Docker access and the current Phase 0 image. Each ledger is independent. If recent usage cannot be reconciled, allow a full 24-hour quiet window before switching hosts. Confirm the daily search limits match. A new ledger uses the defaults.
 2. Run `desk/phase0.sh login` interactively over a private terminal and complete device sign-in. Use the dedicated Docker volume. Never import the PC session. Run `desk/phase0.sh monid` and enter the key at the hidden prompt. It is written to a private configuration volume and mounted read-only during tests. Never paste credentials into Compose, a build or a log.
 3. Run the checks below. Each invocation creates a fresh container. The fixed container name prevents two script invocations from using the same credentials concurrently. The desktop defaults are unchanged.
 
