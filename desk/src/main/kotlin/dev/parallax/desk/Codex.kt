@@ -27,10 +27,12 @@ data class Task(val name: String, val instructions: String, val schema: String, 
 
 /** The Codex CLI signed in with the reader's own ChatGPT plan, started in an empty folder for one answer. */
 class Codex(private val usage: Usage, private val command: String = "codex", private val model: String = "gpt-6.3-astra",
-            private val quickModel: String = "gpt-6.2-sol", private val timeoutMs: Long = 240_000) : Ai {
-    private val slots = Semaphore(4)
-    /** The reader is watching for these, so they do not queue behind stories that are being built. */
-    private val urgent = Semaphore(2)
+            private val quickModel: String = "gpt-6.2-sol", private val timeoutMs: Long = 240_000,
+            serial: Boolean = System.getenv("PARALLAX_CODEX_SERIAL") == "1",
+            private val onStart: (Task, Long) -> Unit = { _, _ -> }) : Ai {
+    private val slots = Semaphore(if (serial) 1 else 4)
+    /** In the container, both queues must share one permit while the CLI can refresh its sign-in. */
+    private val urgent = if (serial) slots else Semaphore(2)
 
     override suspend fun ask(task: Task, input: String) = run(task, input, web = false)
     override suspend fun search(task: Task, input: String) = run(task, input, web = true)
@@ -45,12 +47,19 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
         add("-")
     }
 
-    private suspend fun run(task: Task, input: String, web: Boolean): JsonObject = (if (task.urgent) urgent else slots).withPermit {
-        // A request that was cancelled while it waited is neither counted nor sent.
-        currentCoroutineContext().ensureActive()
+    private suspend fun run(task: Task, input: String, web: Boolean): JsonObject {
+        val queued = System.nanoTime()
+        return (if (task.urgent) urgent else slots).withPermit {
+            currentCoroutineContext().ensureActive()
+            onStart(task, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - queued))
+            execute(task, input, web)
+        }
+    }
+
+    private suspend fun execute(task: Task, input: String, web: Boolean): JsonObject {
         usage.take(Usage.AI)
         val folder = Files.createTempDirectory("parallax-ai")
-        try {
+        return try {
             val schema = Files.createTempFile("parallax-schema", ".json")
             try {
                 Files.writeString(schema, task.schema)
@@ -71,7 +80,7 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
                     throw AiFailed("The AI took too long to answer.")
                 } finally {
                     process.descendants().forEach { it.destroyForcibly() }
-                    process.destroyForcibly().waitFor(2, TimeUnit.SECONDS)
+                    process.destroyForcibly().waitFor()
                 }
                 parseCodex(lines, web)
             } finally { Files.deleteIfExists(schema) }

@@ -1,0 +1,102 @@
+package dev.parallax.desk
+
+import kotlinx.coroutines.*
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+
+/** Manual diagnostics. Only the usage ledger is shared with probe and serve. */
+internal suspend fun phaseZero(args: List<String>, ledger: Store) {
+    val usage = Usage(ledger, ledger::settings)
+    fun report() {
+        val now = System.currentTimeMillis()
+        for (bucket in listOf(Usage.AI, Usage.SEARCH, Usage.PAGES, Usage.SOCIAL)) {
+            val totals = listOf(60_000L, 3_600_000L, DAY).map { ledger.count(bucket, now - it) }
+            println("$bucket minute/hour/day=" + totals.joinToString("/"))
+        }
+        println("Daily limits: ${ledger.settings()}")
+    }
+    report()
+    when (args) {
+        listOf("usage") -> return
+        listOf("check") -> {
+            check(System.getenv("PARALLAX_CODEX_SERIAL") == "1")
+            check(System.getProperty("user.name") != "root")
+            check(ProcessBuilder("codex", "--version").inheritIO().start().waitFor() == 0)
+            val file = dataFolder.resolve("check.db")
+            Store(file).use { it.save(Settings(17, 23)) }
+            Store(file).use { check(it.settings() == Settings(17, 23)) }
+            println("PASS non-root, SQLite write/reopen, Codex executable and serial mode")
+            return
+        }
+    }
+    require(System.getenv("PARALLAX_CODEX_SERIAL") == "1") { "Enable serial Codex access first." }
+    val ai = Codex(usage) { task, delayMs -> println("CLI task=${task.name} queue_ms=$delayMs") }
+    try {
+        if (args == listOf("ai")) {
+            check(readTopic(ai.ask(Tasks.name, "<data>NASA launched Artemis I on 16 November 2022.</data>")) != null)
+            check(ai.search(Tasks.extend, "Find NASA's launch announcement for Artemis I in 2022.")
+                .objects("pages").any { it.text("url").startsWith("https://") })
+            println("PASS structured answer and web search")
+        } else {
+            require(args.size == 3 && args[0] == "load" && args[2].matches(Regex("[a-zA-Z0-9_-]{1,48}"))) {
+                "Use phase0 load LINKS RUN_NAME"
+            }
+            val links = Files.readAllLines(Path.of(args[1])).map(String::trim)
+                .filter { it.isNotEmpty() && !it.startsWith("#") }.take(4).map(::parseLink)
+            require(links.distinctBy { it.key }.size == 4) { "Supply four distinct links." }
+            val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
+            check(monid.available) { "Mount retrieval.env before the load test." }
+            Store(dataFolder.resolve("load-${args[2]}.db")).use { loadStories(it, links, monid, ai) }
+        }
+    } finally {
+        report()
+    }
+}
+
+// Persist the six inputs before the engine starts. Reuse a run name only to resume an interrupted run.
+internal suspend fun loadStories(store: Store, links: List<Link>, monid: Monid, ai: Ai) = coroutineScope {
+    val now = System.currentTimeMillis()
+    val ids = links.mapIndexed { i, link ->
+        val id = "load$i"
+        val story = Story(id, now, Seed(link.site, link.url), following = false)
+        check(store.add(story, link.key, now).first.id == id) { "Use the original links in the same order." }
+        id
+    }
+    // The urgent requests need material immediately, even before the first link has opened.
+    val fixture = "questions"
+    if (store.get(fixture) == null) {
+        val source = Source(1, "https://example.com/transit", "Transit vote", "example", sentences =
+            listOf("The council approved a tram on Monday.", "The line will open in May."), state = SourceState.READ)
+        store.add(Story(fixture, now, sources = listOf(source), builtAt = now, following = false, nextId = 4,
+            asked = listOf(Question(2, "What did the council approve?", now), Question(3, "When will it open?", now))), null, now)
+    }
+    store.dropJob(fixture)
+    val engine = Engine(store, Readers(monid), monid, ai, this)
+    val started = System.nanoTime()
+    val finished = mutableSetOf<String>()
+    fun done(key: String) {
+        if (finished.add(key)) println("finished=$key elapsed_ms=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
+    }
+    val loop = engine.start()
+    try {
+        withTimeout(30 * 60_000L) {
+            while (finished.size < 6) {
+                for (id in ids) {
+                    val story = checkNotNull(store.get(id))
+                    check(!story.needsText && story.problem.isEmpty()) { "$id failed at ${store.job(id)?.step}" }
+                    if (story.builtAt > 0 && store.job(id) == null) done(id)
+                }
+                for (question in checkNotNull(store.get(fixture)).asked) {
+                    check(question.problem.isEmpty()) { "Question ${question.id} failed" }
+                    if (!question.waiting) done("question-${question.id}")
+                }
+                delay(200)
+            }
+        }
+        check(store.stories().size == 5 && store.get(fixture)!!.asked.size == 2)
+        println("PASS four stories and two urgent questions")
+    } finally {
+        loop.cancelAndJoin()
+    }
+}
