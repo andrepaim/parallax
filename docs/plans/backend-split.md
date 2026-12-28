@@ -1,12 +1,12 @@
-# Backend on a VPS, separate interfaces · Plan
+# TypeScript server and separate web client
 
-**28 December 2026 · Phase 0 in progress.** The owner confirmed Google sign-in and live AI answers in the bundled VPS preview over HTTPS. See the [measurements](#phase-0-results) before the remaining Phase 1 work. Follows the [desk plan](desk.md).
+**28 December 2026 · Migration reviewed.** Start [Phase 1](#phase-1-replace-the-server-in-typescript) offline. The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
 
 ## Goal
 
-The desk's server runs all day in Docker on a VPS. The web page becomes a separate client of it, and a future Android app is a second client. One reader, one server, one set of stories: what is read on the phone is read on the PC.
+Run the API, story engine, readers, provider integrations and administrative commands in TypeScript on Node.js. Remove Java and Gradle from the desk build and runtime after cutover. Keep the browser in HTML, CSS and JavaScript. A future Android client can use the same JSON API. Keep the existing VPS stories, questions, jobs, limits and provider accounts.
 
-Out of scope: several users, moving the legacy app's data, and building the Android app itself.
+Leave the legacy Android app, Pronto, the PC data and the single-owner model alone. Keep the existing local launch commands working through the transition.
 
 ## What the code allows today
 
@@ -25,21 +25,40 @@ Out of scope: several users, moving the legacy app's data, and building the Andr
 | A retry can duplicate text or a question. A link batch commits one story at a time | `Engine.save`, `Engine.ask`, `Store.add` |
 | Messages tell the reader to fix things "on this PC" | `desk.js`, `Codex.kt`, `Monid.kt` |
 | The build needs seven files from the Android folder | `desk/build.gradle.kts` |
-| Four ordinary and two urgent Codex processes can share one sign-in | `Codex.kt` |
+| Local defaults allow four ordinary and two urgent calls. The VPS must retain its shared serial permit | `Codex.kt` |
 
 ## Target
 
 ```text
 Browser ─┐                     VPS, Docker Compose
          ├─ HTTPS ─ Traefik ─┬─ /          web (static files)
-Android ─┘                   └─ /api/*     server (Kotlin) ─ stories · Codex · Monid
+Android ─┘                   └─ /api/*     server (TypeScript on Node.js) ─ stories · Codex · Monid
 ```
 
 - **Two images.** `web` can be updated without interrupting jobs in `server`.
 - **One address.** The page and API share an origin, so there is no CORS, and the event stream can use a cookie.
-- **No published application ports.** The existing Traefik instance terminates TLS and routes by hostname and path. The Kotlin server verifies sessions itself, including requests reaching it directly over a Docker network.
+- **No published application ports.** The existing Traefik instance terminates TLS and routes by hostname and path. The TypeScript server verifies sessions itself, including requests reaching it directly over a Docker network.
 - **The PC version still works.** `desk/parallax` serves the page folder itself, on `127.0.0.1`, without sign-in.
-- **The Kotlin server, SQLite and the job queue stay.** One reader does not need a framework, PostgreSQL or a separate worker.
+- **One worker owns the data.** Keep SQLite, the job queue and the API in one Node process. A separate web image serves public assets. Only the server sees credentials.
+- **Build once.** Use strict TypeScript, ES modules, a committed npm lockfile, Node 24, the built-in HTTP server, test runner and SQLite driver. Compile with `tsc` in CI. Ship JavaScript and production dependencies with the pinned Codex binary and matching code mode host. Pin and test runtime upgrades. Keep the existing Kotlin image available for rollback.
+
+## Migration review
+
+| Current owner | Compatibility requirement | Evidence needed before switching |
+| --- | --- | --- |
+| `Main.kt`, `Store.kt`, `Usage.kt` | Keep XDG paths, SQLite WAL, full synchronous commits, foreign keys, the four tables, bucket names and rolling windows. One reader can inspect committed usage during writes | Read the same Kotlin-created file, including WAL commits. Test boundary timestamps, missing data, settings and concurrent writers. Never initialize a missing ledger during a snapshot |
+| `Model.kt`, `View.kt`, `Dates.kt` | Stored Gson JSON differs from public replies. Handle omitted nulls, defaults, sets, enum names, millisecond clocks, date strings, stable IDs and unknown fields. Reject unsafe integers and unsupported job states before writes | Compare fixed-time JSON from both implementations, including provisional timelines, read marks, deleted stories, pending questions and failed jobs. Reopen a TypeScript-written copy in Kotlin |
+| `Server.kt`, `GoogleAuth.kt`, `desk.js` | Preserve owner-only Google login, callback URLs, cookies, host and origin rules, request size, response headers and server-sent events. Use a maintained Google token verifier and server-side configuration | Exercise the current browser against both servers on invented data. Verify login failure, cancellation, logout, expiry and stream revocation. Keep public binding disabled until these pass |
+| `Engine.kt`, `Analysis.kt` | Preserve all 13 job steps, scheduling, cancellation, progress, retry times, follow checks and answer priority. Keep prompts and output schemas versioned. A quote must resolve to a stored sentence from a usable source | Replay deterministic provider fixtures. Compare timelines, positions, discussion, conflicts, answers and citations. Kill a worker between provider response and commit and verify the ledger and resumed result |
+| `Links.kt`, `Readers.kt`, seven plain Kotlin files imported by the Gradle build | Port link keys, X, Reddit, Hacker News, extraction, publication dates, copy detection, pasted text and access limits. Preserve the public address check at connection time and on each redirect, HTTPS policy, timeout, HTML type and 2 MiB decoded size limit | Reuse the Android reader examples as offline fixtures. Cover private and mixed DNS answers, IPv6, changed addresses, redirect loops, paywalls, malformed HTML and cancellation before allowing live reads |
+| `Monid.kt`, `Codex.kt` | Retain free-route checks, stop on a charge or key refusal, count each attempt before sending, bound output and isolate CLI environment and scratch files. Pass arguments directly. Separate tool-free answers from topic-only web searches | Fake servers and CLI test refusal, partial output, timeouts, process cleanup, queue cancellation, sign-out and completed web search events. Recheck with real accounts in isolation |
+| Launchers, `PhaseZero.kt`, `Probe.kt`, Docker and `deploy/` | Preserve command arguments, report format, volume paths, UID 10001, non-root read-only runtime and resource limits. Keep secrets out of build contexts and logs | Test the candidate with networking disabled and disposable volumes before provider checks. The installed root helper pins its Dockerfile. Its refresh action cannot switch the preview or adopt a new build recipe |
+
+### Sequence and constraints
+
+Port one behavior at a time under `desk/server/`. Keep the current Kotlin build and web client usable as a reference. Generate fixtures from invented data and compare parsed replies and database contents. Do not mirror live writes, run a second scheduler, or send a second provider request to compare results. New features such as retry IDs and device management follow compatibility tests.
+
+SQLite work is synchronous. Keep transactions short, never await a network call inside one, measure API and heartbeat latency under load, and move expensive parsing or database work off the event loop if it stalls. Preserve unknown stored fields on updates. Refuse to run a writer without exclusive ownership. An ordinary lock file or a shell `flock` alone cannot be assumed to coordinate with the JVM file lock. Test actual cross-runtime exclusion on Linux before connecting a new writer to shared storage.
 
 ## Decisions
 
@@ -75,13 +94,13 @@ Every path below starts with `/api/v1`. Bodies are JSON, at most 200,000 bytes a
 
 - An error is `{"error": "English text", "code": "not_signed_in"}`. Codes are part of the contract and the text is not.
 - A story and a row gain `problemCode` and `retryAt` beside `problem`.
-- `/api/*` without a version is removed in the same change, because the page is its only client.
+- Keep current `/api/*` routes and response shapes through migration and rollback. Serve v1 alongside them before updating the page. Retire legacy paths only after old pages and the rollback window have expired.
 
 ### Retrying a save or question
 
 - Both clients generate one UUID per submission and reuse it after a lost reply, including offline retries. A deliberate second submission gets a new UUID. Without `requestId` there is no retry guarantee.
 - After authentication, look up the ID before checking whether the story still exists. For seven days, replay the original result for the same operation, target and input. A different fingerprint under the same ID returns `409 request_conflict`. Hash the route, target and normalized input, excluding the UUID. Expire records during normal operation.
-- Validate the whole batch first. In one SQLite transaction, check the unique request ID, apply all story and job writes or append the question, and store the result. Refactor the per-link transactions in `Store.add` so the batch owns the commit. Wake workers and notify screens only after commit.
+- Validate the whole batch first. In one SQLite transaction, check the unique request ID, apply all story and job writes or append the question, and store the result. Give the outer transaction control over all link inserts. Wake workers and notify screens only after commit.
 - Save the full ordered `saved` array, including every original `new` flag. Undo uses those flags to leave pre-existing stories alone. For `ask`, store both IDs. The page reloads the story and opens the returned question. Replays never recreate deleted stories or forgotten questions.
 - This guarantees one committed change per ID within the window. An interrupted worker can repeat a provider call before its result is committed. Count each attempt, including the separate quote check a successful answer may need.
 
@@ -111,7 +130,7 @@ For retries, add `request(id PRIMARY KEY, fingerprint, result, at)` if missing. 
 
 ## Order of work
 
-Each phase is one pull request or a few, and leaves the PC version working.
+Each milestone can merge independently with its tests. Phase 0 describes the Kotlin baseline. The remaining live checks gate promotion of the TypeScript server. Offline development can proceed while waiting for quota and natural credential renewal.
 
 ### Phase 0. Can the VPS run the desk reliably?
 
@@ -119,9 +138,9 @@ Run the [Phase 0 checks](../../desk/PHASE0.md) with `desk/phase0.sh`. `PhaseZero
 
 Measure page access, sign-in over time, capacity and account limits before committing to the VPS.
 
-1. Write `desk/Dockerfile`: build with a JDK, run on a slim JRE, and add a pinned Codex CLI (0.180.0 is the version in use). The build context is the repository root, because of the seven Android files. The ignore file admits only those and `desk/`. Provide a writable temporary directory for the SQLite native library and Codex scratch files on the read-only image.
+1. The reference image in `desk/Dockerfile` uses these steps. Build with a JDK, run on a slim JRE, and add a pinned Codex CLI (0.180.0 is the version in use). The build context is the repository root, because of the seven Android files. The ignore file admits only those and `desk/`. Provide a writable temporary directory for the SQLite native library and Codex scratch files on the read-only image.
 2. Sign in on the VPS and add the Monid key. For plan sign-in, serialize all `codex exec` calls across both queues, including web search. Acquire the shared permit before counting the call and starting its timeout. Release it only after the process exits.
-3. Stop the PC desk before making live requests. `Usage` tracks rolling limits in a local database. Stopping one machine does not transfer its counters. Account for calls on both machines, including probes, or wait for the longest window (24 hours) to clear before switching. Use the same limits on both.
+3. Sum the independent VPS ledgers for preview, worker and host diagnostics before and after live requests. Include active calls from any other installation using the same accounts if known. Report VPS-only totals separately.
 4. Run `probe` with the same ten links as step 0. It measures one story at a time. Run the separate load and sign-in tests below with the intended production settings.
 
 | Check | PC, 26 December | Continue if the VPS gets |
@@ -132,17 +151,23 @@ Measure page access, sign-in over time, capacity and account limits before commi
 | Codex answers and web search, inside the container | work | both work |
 | Sign-in across renewal and container recreation | not measured | a real request succeeds after each, without another login |
 | Four stories and two urgent requests submitted together | not measured | all finish within the VPS resource budget, with no out-of-memory kill or lost work |
-| Calls across both machines | counted locally | combined usage stays within every rolling limit |
+| Calls across active installations | counted locally | combined usage stays within every rolling limit |
 
-**If page reading fails**, keep the desk on the PC and repeat the checks there. **If sign-in or performance fails**, keep the PC setup while evaluating an approved API key or a lower workload. Repeat the checks with the chosen configuration. An unobserved renewal stays pending. Do not work around publishers’ refusals.
+**If page reading, sign-in or performance fails**, keep the existing preview running. Investigate the failing check on the isolated worker. Repeat the checks with the chosen configuration. An unobserved renewal stays pending. Do not work around publishers’ refusals.
 
-### Phase 1. A stable API with sign-in
+### Phase 1. Replace the server in TypeScript
 
-The hosted Google login endpoints already use the versioned prefix. The other operations still use `/api/*` until this phase migrates the server and page together.
+1. **Read-only diagnostics and HTTP.** Add the Node build, tests and CI. Implement `phase0 snapshot` and loopback-only health and settings reads from an existing ledger. Compare against Kotlin, including a live WAL. Reject hosted mode and all writes at this stage.
+2. **Story reads and contracts.** Generate invented story and job fixtures from the reference implementation. Port the data model, validation, desk rows and story views. Exercise the current and v1 GET routes with fixed clocks. Keep every provider off.
+3. **Authentication and events.** Port the Google flow and local access rules, session expiry, headers and event stream. Test both modes with a stub identity service. Add device revocation. Keep the candidate off public routes.
+4. **Writes and scheduling.** Implement exclusive ownership, migration checks, transactional usage reservations, saves, questions, read marks, undo, purging, settings and the resumable engine. Drive it with fake services. Test cancellation, interrupted commits and competing processes.
+5. **Readers and analysis.** Replace the seven Android imports and the Kotlin analysis functions using the fixtures and safety tests in the review. Preserve article, social and pasted-text behavior and verify citation provenance.
+6. **Providers and operational commands.** Add Monid and Codex, serial execution across both queues, retry accounting, status, probe, load, recovery and backup commands. Rehearse parity against an isolated copy. Confirm restart, resource use and real renewal on the candidate before switching.
+7. **Versioned API.** Complete the changes below on the TypeScript server. Keep the page on the existing API until the matching web release is ready.
 
-**Files:** `Server.kt`, `Main.kt`, `Store.kt`, `Engine.kt`, `View.kt`, `GoogleAuth.kt`, and `desk.js`.
+#### API changes after parity
 
-- **Version.** Move to `/api/v1`. Fields may be added but not renamed or removed. Clients ignore fields they do not know.
+- **Version.** Add `/api/v1` handlers. Fields may be added but not renamed or removed. Clients ignore unknown fields.
 - **One Google account.** Keep the server-side owner check on every sign-in. Extend session management so the owner can see and revoke other sessions in Settings.
 - **Addresses.** `PARALLAX_BIND` and `PARALLAX_ORIGIN`. The server refuses to start on anything but loopback without an origin, and sign-in is then always on.
 - **Safe repeats.** Implement the transaction and client retry rules above. Update `desk.js` to consume the new `ask` reply.
@@ -151,13 +176,13 @@ The hosted Google login endpoints already use the versioned prefix. The other op
 - **Status.** `/api/v1/health` says only that the server runs. `/api/v1/status`, behind sign-in, reports Codex signed out, a refused Monid key and overdue jobs. On a VPS nobody sees the terminal.
 - **Contract tests.** Save example replies as JSON files. The server tests must produce them, and each client's tests must read them.
 
-**Done when** protected routes reject missing and revoked tokens, sign-in state works only once, and foreign origins are refused. Existing `ServerTest` cases pass with only their paths changed and the PC version starts as before.
+**Done when** protected routes reject missing and revoked tokens, sign-in state works only once, and foreign origins are refused. The reference behavior passes in TypeScript, the current page still works and the local launcher starts as before.
 
 ### Phase 2. The page on its own
 
-**Files:** `desk/web/`, `desk/web/Dockerfile`, `Server.kt`, `desk/parallax`, `check-page.mjs`.
+**Files:** `desk/web/`, `desk/web/Dockerfile`, `desk/server/`, `desk/parallax`, `check-page.mjs`.
 
-- Move `desk/src/main/resources/web` to `desk/web`. The server serves a folder only when started with `--web`, which `desk/parallax` does.
+- Make `desk/web` the source for the web image. Keep the Kotlin build and its Docker allowlist working from the same assets until retirement. The server serves a folder only when started with `--web`, which `desk/parallax` does.
 - Serve static files from the web image. Configure compression and security headers at the proxy, leaving event streams unbuffered.
 - Keep the sign-in page and sign-out action. Add the session list and server status. Replace messages about “this PC”.
 - Run `check-page.mjs` against both the local version and the containers. Accept an HTTPS base URL and use two independent browser sessions for synchronization checks.
@@ -168,26 +193,25 @@ A story reply was 70 to 142 KB in the ten test stories, and 12 to 26 KB compress
 
 ### Phase 3. Deploy and move
 
-**Files:** `deploy/compose.yaml`, `deploy/README.md`, `Main.kt`, `Store.kt`, `.github/workflows/desk.yml`, `README.md`, `desk/README.md`.
+**Files:** `deploy/compose.yaml`, `deploy/README.md`, `desk/server/`, `.github/workflows/desk.yml`, `README.md`, `desk/README.md`.
 
 - Create `deploy/compose.yaml` with `server` and `web`. Leave the root Compose file to Pronto. Use the VPS’s existing Traefik instance and certificate resolver.
 - Run both containers as ordinary users with read-only root filesystems and no extra privileges. Only `server` receives the writable stories and Codex volumes and read-only Monid and Google configuration.
 - Route the exact hostname over HTTPS. Send `/api/*` to the server without stripping the prefix and the remaining requests to the static site. Preserve Host and Origin. Keep provider egress. Rate-limit sign-in, redact callback queries and cookies from logs, and keep application ports off the host.
-- Keep the writable temporary directory tested in phase 0. If it is mounted `noexec`, set `org.sqlite.tmpdir` to a writable directory that permits loading the SQLite library.
-- Add `parallax-desk backup FILE` using SQLite’s `VACUUM INTO`. Run it nightly, keep a copy off the VPS, and test a restore. Treat snapshots as private.
+- Keep the writable temporary directory tested in phase 0. Verify private CLI scratch space and writable SQLite sidecars in the data volume.
+- Schedule `parallax-desk backup FILE` using SQLite’s `VACUUM INTO`. Run it nightly, keep a copy off the VPS, and test a restore. Treat snapshots as private.
 - Add `parallax-desk restore FILE` for an empty data directory with the server stopped. Take `desk.lock`, check integrity on a staged copy before making it live. Fail closed if any step fails. Preserve stories, jobs, usage, settings and retry records. Account for provider calls since the snapshot before resuming jobs. Sign in with Google again after starting the server.
 - Build the images in GitHub Actions on `desk-v*` tags. Tags starting with `v` would trigger Pronto's deployment.
 
-Moving the stories:
+#### Rehearsal, switch and rollback
 
-1. Run `desk/parallax autostart off` and stop the desk on the PC. Account for any recent VPS test calls missing from the PC ledger as in phase 0.
-2. Make a copy with `backup`. Copying only `desk.db` can lose recent changes, because they sit in a second file until SQLite merges them.
-3. Run `restore` on the VPS, start, sign in with Google and compare story, source and question counts.
-4. Keep the PC copy, unused, for two weeks. Two running servers would check every story twice and pass the limits.
+1. Build immutable server and web images in CI. Test restore, authentication, the original page, new API, limits and crash recovery against disposable data. Repeat the Phase 0 workload on the TypeScript image within the provider budget. Record sample differences and compare latency, peak memory and concurrency with Kotlin. Keep the running preview on its existing image.
+2. Use a separate reviewed deployment command for promotion. The current passwordless refresh only rebuilds the isolated Kotlin image. Preserve the previous image digests, routes, launch configuration and persistent volumes. Confirm a tested rollback and healthy candidate before draining writes.
+3. Drain pending requests and stop the old scheduler. Take a final consistent SQLite backup including WAL, verify integrity and compare row counts, job steps, questions and recent usage. Preserve the latest Codex login on its dedicated volume. Transfer exclusive ownership and route the compatible API first. Require fresh Google sign-in. Switch the web image once the API is healthy.
+4. Check HTTPS, anonymous rejection, owner access, saved stories, search, event delivery, job resumption and usage before resuming normal traffic. If any check fails, stop the candidate, preserve its database and ledger, and return routing to the pinned Kotlin image with the latest compatible database. If validation fails, keep writes paused and reconcile post-backup writes and usage before any restore. Never silently discard new work or reset the counters.
+5. After a week of stable operation and a successful restore drill, retire the desk JVM sources, Gradle wrapper, Android source imports and JRE image stages. Update local launchers, CI, restricted helper installation, diagnostics, documentation and README prerequisites together. Leave Android’s build intact. Keep the rollback artifact and tested snapshots under the backup retention policy.
 
-**Done when** all stories have migrated, overdue checks run, a restart resumes unfinished work, and the owner can sign in over public HTTPS. No other account can read data or submit jobs.
-
-Then update the README. "Runs on your own PC", "no hosted service" and the data table will no longer be true for this setup.
+**Done when** the desk builds, tests and runs without Java or Gradle, the owner can sign in over HTTPS, existing data and work survive a restart, the browser checks pass and a rollback drill preserves writes and usage.
 
 ### Phase 4. Usable on the phone before any app exists
 
@@ -208,9 +232,9 @@ A new module, `android/client`, in Kotlin and Compose, with its own application 
 | Live updates | The event stream while the app is open. On return, load again |
 | Notifications | Ask the server every few hours with WorkManager. Stories are checked every six hours at most, so push and Google services are not needed |
 | Reading offline | Keep the last reply for each story, read-only |
-| Shared code | The reply types, moved to a small Kotlin module that both builds use |
+| Shared contract | Versioned JSON examples and schema checked by TypeScript and Kotlin tests |
 
-It needs no Codex, Monid or page-reading code. Move the seven shared files into `desk/` when the legacy app is retired, not before.
+It needs no Codex, Monid or page-reading code. Its build is independent of the server.
 
 ## Tests
 
@@ -218,12 +242,13 @@ Tests are written with the change they cover, and a phase is merged only when it
 
 | Level | Runs | With |
 | --- | --- | --- |
-| Unit and server | Every pull request | `cd desk && ./gradlew test` |
-| Page in a browser | Every pull request | `./gradlew demo` and `check-page.mjs` |
-| Containers | Every pull request | `deploy/check.sh`, new: builds both images and starts them with the invented story |
-| Real sites and accounts | By hand, on the VPS | `probe` and the lists below |
+| TypeScript | Each migration change | `cd desk/server && npm ci && npm test` |
+| Reference | During migration | `cd desk && ./gradlew test` plus comparisons against the Kotlin distribution |
+| Page in a browser | At API parity and on web changes | Run `check-page.mjs` against each implementation with the same invented story |
+| Containers | On image and deployment changes | Build with no private files and run the offline checks. Add `deploy/check.sh` for both images in Phase 2 |
+| Real sites and accounts | On the isolated VPS worker within budget | `probe` and the lists below |
 
-The branch-only `desk-phase0.yml` builds the image, runs the desk tests and checks the offline container. Replace it with `desk.yml` in phase 1 for the first two levels and add the two-image checks in phase 2. Real accounts stay off CI.
+Keep the existing `desk-phase0.yml` for the Kotlin baseline. Add `desk.yml` for TypeScript with read-only repository permissions. Run the cross-runtime comparison until retiring Kotlin, then retain the fixtures and assertions. Real accounts stay off CI.
 
 ### Phase 0, automated
 
@@ -243,13 +268,13 @@ The branch-only `desk-phase0.yml` builds the image, runs the desk tests and chec
 | 0.6 | Submit four stories and two urgent requests together, separately from `probe` | Record peak memory, CPU, queue delay, end-to-end latency and maximum simultaneous CLI processes. All six finish. Plan sign-in allows one active process |
 | 0.7 | Interrupt the loaded server and restart it with the same volumes | Pending work resumes, committed results remain unique, repeated provider attempts count against usage |
 | 0.8 | Run periodic real requests through a normal credential renewal, then recreate the container and repeat | Authentication continues without manual login. Confirm renewal without recording secrets. A fresh login alone cannot pass this check |
-| 0.9 | Compare usage before and after the run across both machines | Combined minute, hour and day totals respect the applicable limits. Include AI calls, searches, rendered pages and social requests |
+| 0.9 | Compare usage before and after the run across active installations | Combined minute, hour and day totals respect the applicable limits. Include AI calls, searches, rendered pages and social requests |
 
 Record configuration, resource limits, timings, usage totals and outcomes in this file. Omit links, page text and credentials. Compare latency under the selected concurrency policy with the sequential baseline.
 
 ### Phase 0 results
 
-28 December 2026 · [Initial VPS test revision](https://github.com/andrepaim/parallax/commit/099a7f3cd76becdc5b9610c556985ba57e272a00). Keep the remaining Phase 1 work and deployment on hold until the outstanding [live checks](#live-vps-measurements-28-december-2026) pass.
+28 December 2026 · [Initial VPS test revision](https://github.com/andrepaim/parallax/commit/099a7f3cd76becdc5b9610c556985ba57e272a00). The outstanding [live checks](#live-vps-measurements-28-december-2026) apply before cutover. These results describe the Kotlin server only.
 
 | Check | Observed |
 | --- | --- |
@@ -288,7 +313,7 @@ The test worker ran with 1.5 CPUs, 3 GiB of memory, a read-only root and serial 
 
 ### Phase 1, automated
 
-**`GoogleAuthTest.kt`**
+**TypeScript authentication tests derived from `GoogleAuthTest.kt`**
 
 - only the verified owner can sign in. Another account, aliases and a missing or unverified email fail
 - a missing or mismatched browser cookie, expired or repeated state, or incorrect nonce cannot create a session
@@ -298,7 +323,7 @@ The test worker ran with 1.5 CPUs, 3 GiB of memory, a read-only root and serial 
 - a browser never receives its token in the reply body
 - the cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and has the `__Host-` prefix
 
-**`ServerTest.kt`, added to the existing cases**
+**TypeScript HTTP tests derived from `ServerTest.kt`**
 
 - all data routes and the event stream require a session. Only static files, the Google login and callback, and the planned minimal health check are public
 - a cookie with a missing or foreign `Origin` changes nothing
@@ -309,7 +334,7 @@ The test worker ran with 1.5 CPUs, 3 GiB of memory, a read-only root and serial 
 - `/health` reveals nothing except that the server runs
 - keep provider credentials, hashes and session tokens out of response bodies
 
-**`EngineTest.kt` and `StoreTest.kt`, new cases**
+**TypeScript engine and SQLite tests**
 
 - the same text saved twice with one `requestId` gives one story, also after a restart
 - concurrent retries after a lost reply return the same story and question IDs. One question starts one answer workflow, with the optional quote check counted separately
@@ -322,7 +347,7 @@ The test worker ran with 1.5 CPUs, 3 GiB of memory, a read-only root and serial 
 - a database made by the current version opens with every story, job and setting intact. The file is made from the invented story
 - a reached limit gives `problemCode` and `retryAt` that match the text
 
-**`ContractTest.kt`, new**
+**TypeScript contract tests**
 
 - the desk, story, save, ask, settings, status and error replies for the invented story equal the files in `desk/contract/`, with times fixed
 - removing or renaming a field fails, and adding one asks only for new files
@@ -368,7 +393,7 @@ The test worker ran with 1.5 CPUs, 3 GiB of memory, a read-only root and serial 
 | --- | --- | --- |
 | 3.1 | Visit the public hostname and check the backend port externally | Trusted HTTPS works and the backend port is unreachable |
 | 3.2 | Try an anonymous request and a second Google account | Both are denied access to data and events. Only the verified owner gets a session |
-| 3.3 | Compare numbers of stories, sources and questions with the PC copy | Equal |
+| 3.3 | Compare stories, sources, questions, jobs and recent usage with the final preview snapshot | Equal |
 | 3.4 | Restart the VPS | Same HTTPS address, fresh Google sign-in, existing stories intact and overdue jobs resume |
 | 3.5 | Restore last night’s backup into an empty volume with live jobs stopped | Story, source and question counts match the snapshot. Old credentials fail. Sign in again before use |
 | 3.6 | Sign Codex out | The page says so. After signing in again, waiting stories continue |
@@ -377,7 +402,7 @@ The test worker ran with 1.5 CPUs, 3 GiB of memory, a read-only root and serial 
 
 ### Phase 4
 
-Automated, in `check-page.mjs`: the manifest is valid; a shared link fills the box and saves nothing until the tap; shared text that is not a link is offered as text; the page fits at 380 pixels.
+In `check-page.mjs`, verify the manifest and the 380 pixel layout. A shared link fills the box and saves nothing until the tap. Offer other shared text as text.
 
 By hand on the phone: install it, share from X, Reddit and a browser, read a story, ask a question, and see the read mark on the PC.
 
@@ -403,9 +428,11 @@ By hand on the phone: install it, share from X, Reddit and a browser, read a sto
 | A Codex update changes its options or output | Pinned version. Run the probe before changing it |
 | Codex's own sandbox does not start inside Docker | Its tools are already disabled, so it may not matter. Phase 0 shows it |
 | VPS compromise | Restrict SSH access, keep the system patched, revoke sessions and rotate Google, Codex and Monid credentials |
-| The PC and VPS share limits but keep separate counters | Run one server at a time and account for both ledgers during each switch |
+| Independent ledgers can hide combined usage | Sum preview, test and diagnostic calls for each rolling window before allowing a new live workload |
 
 ## Sources
+
+- [Node release schedule](https://nodejs.org/en/about/previous-releases) and [Node 24 SQLite API](https://nodejs.org/download/release/latest-v24.x/docs/api/sqlite.html)
 
 - [Codex sign-in](https://learn.chatgpt.com/docs/auth) and [Codex authentication for automation](https://learn.chatgpt.com/docs/auth/ci-cd-auth). Device sign-in is in beta and must be enabled in ChatGPT’s security settings. The automation guide covers token renewal and concurrent jobs.
 - [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [ID token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) and [Traefik Docker routing](https://doc.traefik.io/traefik/reference/routing-configuration/other-providers/docker/)
