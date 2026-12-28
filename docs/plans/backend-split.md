@@ -481,3 +481,13 @@ The [third release candidate](https://github.com/andrepaim/parallax/actions/runs
 For RC3 recovery, the helper interrupted the labeled recovery container after the first answer committed and while the second was running. The ledger counted both attempts. On restart the saved answer returned in 2 ms and the retried answer finished in 3.825 s. The four stories took 498.608, 525.501, 509.202 and 491.069 s in input order after restart. Replay returned all six results within 11 ms with unchanged counts.
 
 Including the interruption, the worker counted 47 AI attempts, 12 searches, 12 rendered pages and seven social calls. Its own AI ledger rose from 197 to 244 without stalling at 200. The resumed run used 272.8 MiB peak memory and 22.24 CPU seconds with no OOM kills. Across 829 samples, maximum Codex concurrency was one. Median queue delay was 27.902 s and the maximum was 59.087 s.
+
+#### Sequential test and timeline fix
+
+The RC3 worker opened all 10 replacement articles and read 145 of 203 additional pages (71.4%). Both access targets passed. Only three timelines reached three entries within 30 seconds, below the target of seven. The median first timeline took 33.593 s and the median completion took 193.878 s. The Kotlin baseline had nine early timelines and a 22.5 s median, though it lacked working Codex web search during its sequential run.
+
+The RC3 sample used 118 AI attempts, 42 searches, 16 rendered pages and 18 social calls. Peak memory was 288.6 MiB, CPU time was 48.87 s and there were zero OOM kills. The public preview stayed online. At 22:14 UTC the worker, preview and host together recorded 438 AI attempts, 178 searches, 67 rendered pages and 77 social calls in 24 hours.
+
+[PR #41](https://github.com/andrepaim/parallax/pull/41) changed the worker to commit completed pages as they arrive. Previously TypeScript waited for the full batch or its 18-second deadline. An offline regression test holds one page open and checks that the provisional timeline appears, reader actions survive and a restarted worker fetches only the unfinished page.
+
+The [fourth candidate](https://github.com/andrepaim/parallax/actions/runs/52396663836) passed the restricted refresh at `ff4f03f`. Structured output and web search worked after recreation without a new login. Both completed datasets replayed with unchanged counters. A fresh ten-article run is still required before promotion. The previous run used 42 searches and only 22 remained across the two Monid ledgers at the time of the refresh.
