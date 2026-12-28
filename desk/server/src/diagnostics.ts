@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -35,6 +36,12 @@ export async function diagnostics(command: string[], file: string, config: strin
     if (mode === "usage") return;
     if (mode === "check") {
       assert(process.env.PARALLAX_CODEX_SERIAL === "1" && process.getuid?.() !== 0);
+      const bundle = readFileSync(process.env.SSL_CERT_FILE || "/etc/ssl/certs/ca-certificates.crt", "utf8");
+      const roots = bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+      assert(
+        roots?.some((pem) => new X509Certificate(pem).ca),
+        "Missing system trust roots",
+      );
       execFileSync("codex", ["--version"], { stdio: "inherit" });
       execFileSync("codex-code-mode-host", ["--help"], { stdio: "ignore" });
       const test = join(dirname(file), "check", "desk.db");
@@ -45,7 +52,7 @@ export async function diagnostics(command: string[], file: string, config: strin
         store.close();
       }
       assert.equal(readSnapshot(test).limits.aiRequests, 23);
-      console.log("PASS non-root, SQLite write/reopen, Codex executable and serial mode");
+      console.log("PASS non-root, SQLite write/reopen, system CA bundle, Codex executable and serial mode");
       return;
     }
     if (mode === "search") {

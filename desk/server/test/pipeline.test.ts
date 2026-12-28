@@ -88,6 +88,24 @@ test("schema and completed search checks are separate from tool activity", () =>
   assert.throws(() => parseOutput("extend", output({ pages: [] })));
   assert.deepEqual(parseOutput("extend", search + output({ pages: [] })), { pages: [] });
 });
+test("Codex distinguishes a recovered connection from a failed turn without exposing diagnostics", () => {
+  const retry = '{"type":"error","message":"Reconnecting..."}\n';
+  const tls = '{"type":"turn.failed","error":{"message":"invalid certificate: UnknownIssuer private"}}\n';
+  assert.deepEqual(parseOutput("name", retry + output(topic)), topic);
+  assert.throws(() => parseOutput("name", retry.replace("Reconnecting", "Unexpected error") + output(topic)));
+  assert.throws(() => parseOutput("name", tls + output(topic)), {
+    message: "Codex could not verify the TLS connection.",
+  });
+  assert.throws(() => parseOutput("name", output(topic), "Error: Not logged in. private", 1), {
+    message: "Codex is signed out. Sign in again on the server.",
+  });
+  assert.throws(() => parseOutput("name", output(topic), "private", 1), { message: "Codex did not finish." });
+  assert.throws(() => parseOutput("name", retry), { message: "Codex could not connect to the service." });
+  assert.throws(() => parseOutput("name", "", "429 private", 1), {
+    message: "Codex reached the account usage limit.",
+  });
+});
+
 test("Codex runs one child, drains pipes, and ignores cancelled queue entries", async (t) => {
   const { folder, store } = fixture(t);
   const fake = join(folder, "cli");

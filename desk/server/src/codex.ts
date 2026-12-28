@@ -20,11 +20,28 @@ const disabled =
     " ",
   );
 const signedOut = "Codex is signed out. Sign in again on the server.";
-export function parseOutput<K extends keyof Replies>(task: K, raw: string, login = false): Replies[K] {
+// Only fixed messages may leave the CLI wrapper. Never print provider text, URLs or account details.
+function failure(details: string) {
+  if (/not logged in|log in|\b401\b|unauthorized/i.test(details)) return signedOut;
+  if (/unknown.?issuer|certificate|tls handshake/i.test(details))
+    return "Codex could not verify the TLS connection.";
+  if (/usage limit|rate limit|\b429\b/i.test(details)) return "Codex reached the account usage limit.";
+  if (/reconnect|network|connection|stream disconnected|error sending request/i.test(details))
+    return "Codex could not connect to the service.";
+  return "Codex did not finish.";
+}
+
+export function parseOutput<K extends keyof Replies>(
+  task: K,
+  raw: string,
+  stderr = "",
+  exitCode: number | null = 0,
+): Replies[K] {
   let answer,
     finished = false,
     searched = false,
-    failed = false;
+    failed = false,
+    diagnostic = "";
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue;
     let event;
@@ -34,8 +51,9 @@ export function parseOutput<K extends keyof Replies>(task: K, raw: string, login
       continue;
     }
     if (event.type === "turn.failed" || event.type === "error") {
-      failed = true;
-      login ||= /not logged in|log in|401|unauthorized/i.test(event.error?.message ?? event.message);
+      // A transport error may precede a successful reconnect. A failed turn is final.
+      diagnostic = String(event.error?.message ?? event.message ?? "").slice(0, 4096);
+      failed ||= event.type === "turn.failed" || !/^Reconnecting\b/i.test(diagnostic);
     }
     if (event.type === "turn.completed") finished = true;
     if (!["item.started", "item.updated", "item.completed"].includes(event.type)) continue;
@@ -54,10 +72,15 @@ export function parseOutput<K extends keyof Replies>(task: K, raw: string, login
       if (item.type === "agent_message") answer = item.text;
     }
   }
-  if (login) throw new ProviderError(signedOut);
-  if (!finished || failed || typeof answer !== "string" || (task === "extend" && !searched))
-    throw new ProviderError("The AI did not complete the requested task.");
-  const parsed: unknown = JSON.parse(answer);
+  if (exitCode !== 0 || failed || !finished || typeof answer !== "string")
+    throw new ProviderError(failure(diagnostic + "\n" + stderr));
+  if (task === "extend" && !searched) throw new ProviderError("Codex did not confirm a web search.");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(answer);
+  } catch {
+    throw new ProviderError("The AI returned unreadable JSON.");
+  }
   if (!ajv.validate(tasks[task].schema, parsed)) throw new ProviderError("The AI returned an invalid reply.");
   return parsed as Replies[K];
 }
@@ -178,10 +201,10 @@ export class Codex {
           });
           signal.throwIfAborted();
           if (aborted) throw new ProviderError("Codex exceeded its time or output limit.");
-          this.signedOut = /^Error: Not logged in\./m.test(err);
-          if (code !== 0 && !this.signedOut) throw new ProviderError("Codex did not finish.");
           try {
-            return parseOutput(task, out, this.signedOut);
+            const result = parseOutput(task, out, err, code);
+            this.signedOut = false;
+            return result;
           } catch (e) {
             if (e instanceof ProviderError && e.message === signedOut) this.signedOut = true;
             throw e;

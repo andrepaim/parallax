@@ -36,7 +36,11 @@ Changes to the host scripts or Dockerfile require another administrator review a
 
 From the repository root, an administrator can run `sudo /bin/bash deploy/install-phase0.sh --typescript`. It builds and rehearses both images offline with disposable data after downloading dependencies, checks the server through the installed launcher, preserves the current worker image and selects Node for the existing restricted commands. This does not modify sudo permissions, start a live request or switch the preview. It requires the existing helper installation. Never grant passwordless access to the installer.
 
-Use the same commands below, starting with usage and status. The same ledger and dedicated test credentials apply across worker versions. Node stores each load under a separate directory while Kotlin uses a sibling database file. Reconcile usage before any provider calls. The passwordless `refresh` still builds Kotlin, so avoid it during Node checks. To resume the old recovery test on its original image, run `sudo /bin/bash deploy/install-phase0.sh --restore-worker` first. Finish any running job before switching.
+Use the same commands below, starting with usage and status. The same ledger and dedicated test credentials apply across worker versions. Node stores each load under a separate directory while Kotlin uses a sibling database file. Reconcile usage before any provider calls. By default, `refresh` still builds Kotlin, so avoid it during Node checks unless you opt in below. To resume the old recovery test on its original image, run `sudo /bin/bash deploy/install-phase0.sh --restore-worker` first. Finish any running job before switching.
+
+#### Keep the restricted refresh on TypeScript
+
+If the restricted `refresh` command is already enabled, an administrator can use `sudo /bin/bash deploy/install-phase0.sh --typescript-refresh` in place of `--typescript`. This also installs the reviewed server Dockerfile and selects the fixed `desk/server` context for future refreshes. It keeps the original Kotlin image even if the administrator has already run `--typescript`. No sudo rules change. From then on, `sudo -n /usr/local/sbin/parallax-phase0 refresh` builds the Node worker from main. The repository, commit selection and build recipe are outside the caller’s control. A change to the Dockerfile still needs administrator review and reinstallation. `--restore-worker` reverts both the runtime and the refresh recipe.
 
 ### Local refresh and live checks
 
@@ -82,7 +86,7 @@ desk/phase0.sh load ~/links.txt trial1
 desk/phase0.sh usage
 ```
 
-`search` checks Monid alone with one fixed public query. It uses the normal price and quota checks and requires a usable result. `monid` only installs the key. `ai` checks a structured answer followed by a web search. Use `desk/phase0.sh web` to repeat just the Codex search. The image includes both the Codex CLI and its matching `codex-code-mode-host` executable. The desk requires a completed web search event before accepting search responses. The diagnostic also requires a usable page. If the CLI omits that event the search remains unverified. Neither diagnostic prints result URLs.
+`search` checks Monid alone with one fixed public query. It uses the normal price and quota checks and requires a usable result. `monid` only installs the key. On TypeScript, `ai` checks one structured answer and `web` separately verifies one web search. On Kotlin, `ai` runs both checks and `web` repeats only the search. The image includes both the Codex CLI and its matching `codex-code-mode-host` executable. The desk requires a completed web search event before accepting search responses. The diagnostic also requires a usable page. If the CLI omits that event the search remains unverified. Neither diagnostic prints result URLs.
 
 The sequential probe stores results under `/data/results-*` in `parallax-phase0-data`. It may print private details. Compare the original ten inputs against the [plan](../docs/plans/backend-split.md) only if available. Label any replacement sample separately. A direct read alone cannot pass the probe.
 

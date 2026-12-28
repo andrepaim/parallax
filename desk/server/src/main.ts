@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { backup, restore } from "./backup.js";
 import { diagnostics } from "./diagnostics.js";
+import { ProviderError } from "./worker.js";
 import { serve } from "./service.js";
 
 process.umask(0o077);
@@ -26,11 +27,14 @@ try {
     );
     process.exitCode = 2;
   }
-} catch {
-  console.error(
-    mode === "serve"
-      ? "Cannot start the desk. Check port, ownership, database and Google configuration."
-      : "Desk command failed. Verify the arguments, data, account status and available capacity.",
-  );
+} catch (error) {
+  if ((mode === "phase0" || mode === "probe") && error instanceof ProviderError)
+    console.error("Provider check failed. " + error.message);
+  else
+    console.error(
+      mode === "serve"
+        ? "Cannot start the desk. Check port, ownership, database and Google configuration."
+        : "Desk command failed. Verify the arguments, data, account status and available capacity.",
+    );
   process.exitCode = mode === "serve" ? 2 : 1;
 }
