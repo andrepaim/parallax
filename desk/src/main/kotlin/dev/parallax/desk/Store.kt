@@ -11,16 +11,25 @@ import java.sql.ResultSet
 data class Job(val story: String, val step: Step, val runAt: Long, val attempts: Int = 0)
 
 /** One SQLite file. A step's result and the job's next step are saved together, so a restart never repeats or skips one. */
-class Store(file: Path?) : Usage.Calls, AutoCloseable {
+class Store(file: Path?, readOnly: Boolean = false) : Usage.Calls, AutoCloseable {
     private val gson = Gson()
     private val db: Connection
 
     init {
+        db = if (readOnly) {
+            // Keep a consistent snapshot across all counters, including commits still in the WAL.
+            require(file != null && Files.isRegularFile(file)) { "No existing desk ledger." }
+            org.sqlite.SQLiteConfig().apply { setReadOnly(true) }.createConnection("jdbc:sqlite:$file")
+                .apply { autoCommit = false }
+        } else open(file)
+    }
+
+    private fun open(file: Path?): Connection {
         if (file != null) {
             Files.createDirectories(file.parent)
             runCatching { Files.setPosixFilePermissions(file.parent, PosixFilePermissions.fromString("rwx------")) }
         }
-        db = DriverManager.getConnection("jdbc:sqlite:" + (file ?: ":memory:"))
+        val db = DriverManager.getConnection("jdbc:sqlite:" + (file ?: ":memory:"))
         db.createStatement().use {
             it.execute("PRAGMA journal_mode=WAL")
             it.execute("PRAGMA synchronous=FULL")
@@ -33,6 +42,7 @@ class Store(file: Path?) : Usage.Calls, AutoCloseable {
             it.execute("PRAGMA foreign_keys=ON")
         }
         if (file != null) runCatching { Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------")) }
+        return db
     }
 
     private fun <T> query(sql: String, vararg values: Any?, read: (ResultSet) -> T): List<T> = db.prepareStatement(sql).use { statement ->

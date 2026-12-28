@@ -4,6 +4,10 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.*
 import kotlin.coroutines.ContinuationInterceptor
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.*
 import org.junit.*
 import org.junit.Assert.*
@@ -14,6 +18,7 @@ class EngineTest {
     @get:Rule val folder = TemporaryFolder()
     private val server = MockWebServer()
     private var time = java.time.Instant.parse("2026-12-26T12:00:00Z").toEpochMilli()
+    private var searchResults = "[]"
     private var charge = 0
     private var upstream = 200
     private val runs = mutableListOf<String>()
@@ -28,7 +33,7 @@ class EngineTest {
             val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
             if (path == "/v1/inspect") return MockResponse().setBody("""{"price":{"type":"PER_CALL","amount":{"value":0,"currency":"USD"}}}""")
             synchronized(runs) { runs.add(body.text("endpoint")) }
-            val output = if (body.text("endpoint") == "/free/search") """{"results":[]}""" else """{"posts":[]}"""
+            val output = if (body.text("endpoint") == "/free/search") """{"results":$searchResults}""" else """{"posts":[]}"""
             return MockResponse().setBody("""{"cost":{"value":$charge,"currency":"USD"},"status":"COMPLETED","providerResponse":{"httpStatus":$upstream},"output":$output}""")
         }
     }
@@ -43,6 +48,9 @@ class EngineTest {
             if (fail(task.name)) throw AiFailed("The AI did not finish its answer.")
             return JsonParser.parseString(when (task.name) {
                 "name" -> """{"name":"Quarry licence change","language":"en","searchLanguage":"en","country":"US","queries":["quarry licence"],"names":["Quarry"],"discussion":"quarry licence"}"""
+                "answer" -> if (input.endsWith("When will it open?"))
+                    """{"points":[{"text":"In May.","refs":["1.1"]}]}"""
+                else """{"points":[{"text":"A tram.","refs":["1.0"]}]}"""
                 "comments" -> """{"question":"Fair?","positions":[]}"""
                 else -> """{"pages":[]}"""
             }).asJsonObject
@@ -55,6 +63,72 @@ class EngineTest {
     }
     @get:Rule val limit: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(30)
     private suspend fun until(check: () -> Boolean) = withTimeout(10_000) { while (!check()) delay(20) }
+
+    // The parent owns the HTTP fixtures and kills this process during the second urgent call.
+    // All story state and usage must survive without finally blocks, shutdown hooks or Store.close().
+    object LoadWorker {
+        @JvmStatic fun main(args: Array<String>) = runBlocking {
+            val directory = Path.of(args[0])
+            val base = args[1].toHttpUrl()
+            val links = (70..73).map { parseLink("https://news.ycombinator.com/item?id=$it") }
+            Store(directory.resolve("ledger.db")).use { ledger ->
+                val usage = Usage(ledger, ledger::settings)
+                val monid = Monid({ "test-key" }, usage, base.resolve("/v1/")!!)
+                val ai = FakeAi { task ->
+                    usage.take(Usage.AI)
+                    if (task == "answer") ledger.add("answer attempts", System.currentTimeMillis())
+                    if (task == "answer" && args[2] == "interrupt" && ledger.count("answer attempts", 0) == 2) {
+                        Files.createFile(directory.resolve("in-flight"))
+                        java.lang.Thread.sleep(30_000)
+                    }
+                    false
+                }
+                Store(directory.resolve("load.db")).use { store ->
+                    loadStories(store, links, monid, ai, Readers(monid, base.resolve("/hn/")!!, okhttp3.OkHttpClient()))
+                }
+            }
+        }
+    }
+
+    @Test fun `a killed load worker retains the first answer and counts the interrupted attempt`() = runBlocking {
+        val directory = folder.root.toPath()
+        val classpath = System.getProperty("desk.test.classpath", System.getProperty("java.class.path"))
+        fun worker(mode: String) = ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            "-cp", classpath, LoadWorker::class.java.name, directory.toString(), server.url("/").toString(), mode)
+            .inheritIO().start()
+        fun calls(bucket: String = Usage.AI) = Store(directory.resolve("ledger.db")).use { it.count(bucket, 0) }
+        fun answers() = Store(directory.resolve("load.db")).use { it.get("questions")!!.asked }
+        val first = worker("interrupt")
+        try {
+            until { Files.exists(directory.resolve("in-flight")) || !first.isAlive }
+            assertTrue(first.isAlive)
+        } finally {
+            first.destroyForcibly()
+            check(first.waitFor(5, TimeUnit.SECONDS))
+        }
+        assertNotEquals(0, first.exitValue())
+        val committed = answers().single { !it.waiting }
+        assertEquals(2, answers().size)
+        assertEquals(2, calls("answer attempts"))
+        fun resume() {
+            val process = worker("resume")
+            try {
+                assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+                assertEquals(0, process.exitValue())
+            } finally { if (process.isAlive) process.destroyForcibly().waitFor() }
+        }
+        resume()
+        val completed = answers()
+        assertEquals(committed, completed.single { it.id == committed.id })
+        assertEquals(2, completed.count { it.points.size == 1 && !it.waiting })
+        val total = calls()
+        assertEquals(3, calls("answer attempts"))
+        val requests = server.requestCount
+        resume()
+        assertEquals(total, calls())
+        assertEquals(requests, server.requestCount)
+        assertEquals(completed, answers())
+    }
 
     @Test fun `phase zero resumes four stories and two urgent questions without resubmission`() = runBlocking {
         val file = folder.root.toPath().resolve("load.db")
@@ -109,6 +183,21 @@ class EngineTest {
         assertEquals("the post was not read again", 0, (0 until server.requestCount).count { server.takeRequest().path!!.startsWith("/hn/items") && it >= before })
         assertEquals("", store.get(id)!!.problem)
         loop.cancelAndJoin(); store.close()
+    }
+
+    @Test fun `Monid diagnostic requires a usable result and only charges the search ledger`() = runBlocking {
+        Store(null).use { store ->
+            val usage = Usage(store, store::settings)
+            val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
+            assertTrue(runCatching { checkMonidSearch(monid) }.exceptionOrNull() is IllegalStateException)
+            searchResults = """[{"url":"https://127.0.0.1/private"}]"""
+            assertTrue(runCatching { checkMonidSearch(monid) }.exceptionOrNull() is IllegalStateException)
+            searchResults = """[{"url":"https://www.nasa.gov/launch"}]"""
+            checkMonidSearch(monid)
+            assertEquals(List(3) { "/free/search" }, runs)
+            assertEquals(3, usage.today(Usage.SEARCH))
+            assertEquals(0, usage.today(Usage.AI))
+        }
     }
 
     @Test fun `a charge stops every later call`() = runBlocking {
@@ -166,6 +255,23 @@ class EngineTest {
         until { store.job("s")?.step == Step.READ_MORE }
         assertEquals(time + 60_000, store.job("s")!!.runAt)
         loop.cancelAndJoin()
+    }
+
+    @Test fun `a read-only usage snapshot sees committed WAL entries without disturbing the running desk`() {
+        val file = folder.root.toPath().resolve("desk.db")
+        assertThrows(IllegalArgumentException::class.java) { Store(file, readOnly = true) }
+        assertFalse(Files.exists(file))
+        Store(file).use { writer ->
+            writer.save(Settings(11, 22))
+            writer.add(Usage.AI, time)
+            Store(file, readOnly = true).use { snapshot ->
+                assertEquals(Settings(11, 22), snapshot.settings())
+                writer.add(Usage.AI, time + 1)
+                assertEquals(1, snapshot.count(Usage.AI, 0))
+                assertThrows(java.sql.SQLException::class.java) { snapshot.add(Usage.AI, time) }
+            }
+            assertEquals(2, writer.count(Usage.AI, 0))
+        }
     }
 
     @Test fun `limits stop before the call and say when to continue`() {

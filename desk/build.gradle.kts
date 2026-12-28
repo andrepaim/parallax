@@ -41,7 +41,11 @@ application {
     mainClass.set("dev.parallax.desk.MainKt")
     applicationName = "parallax-desk"
 }
-tasks.test { useJUnit() }
+tasks.test {
+    useJUnit()
+    // The crash test starts its own JVM so it can kill the worker without shutting down Gradle.
+    doFirst { systemProperty("desk.test.classpath", classpath.asPath) }
+}
 
 // Serves an invented story for check-page.mjs.
 tasks.register<JavaExec>("demo") {

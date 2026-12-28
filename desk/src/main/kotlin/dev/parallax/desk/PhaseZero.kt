@@ -18,7 +18,7 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
     }
     report()
     when (args) {
-        listOf("usage") -> return
+        listOf("usage"), listOf("snapshot") -> return
         listOf("check") -> {
             check(System.getenv("PARALLAX_CODEX_SERIAL") == "1")
             check(System.getProperty("user.name") != "root")
@@ -50,27 +50,42 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
         println("Direct article reads: $opened/10. No search, rendering or timeline measured.")
         return
     }
-    require(System.getenv("PARALLAX_CODEX_SERIAL") == "1") { "Enable serial Codex access first." }
-    val ai = Codex(usage) { task, delayMs -> println("CLI task=${task.name} queue_ms=$delayMs") }
     try {
-        if (args == listOf("ai")) {
-            check(readTopic(ai.ask(Tasks.name, "<data>NASA launched Artemis I on 16 November 2022.</data>")) != null)
+        val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
+        if (args == listOf("search")) {
+            checkMonidSearch(monid)
+            return
+        }
+        require(System.getenv("PARALLAX_CODEX_SERIAL") == "1") { "Enable serial Codex access first." }
+        val diagnostic = args == listOf("ai") || args == listOf("web")
+        val ai = Codex(usage, requireSearchEvent = diagnostic) { task, delayMs -> println("CLI task=${task.name} queue_ms=$delayMs") }
+        if (diagnostic) {
+            if (args.single() == "ai") {
+                check(readTopic(ai.ask(Tasks.name, "<data>NASA launched Artemis I on 16 November 2022.</data>")) != null)
+                println("PASS structured answer")
+            }
             check(ai.search(Tasks.extend, "Find NASA's launch announcement for Artemis I in 2022.")
-                .objects("pages").any { it.text("url").startsWith("https://") })
-            println("PASS structured answer and web search")
+                .objects("pages").any { readableResult(it.text("url")) != null }) { "Codex returned no usable page." }
+            println("PASS Codex web search")
         } else {
             require(args.size == 3 && args[0] == "load" && args[2].matches(Regex("[a-zA-Z0-9_-]{1,48}"))) {
                 "Use phase0 load LINKS RUN_NAME"
             }
             val links = inputs(args[1]).take(4)
             require(links.distinctBy { it.key }.size == 4) { "Supply four distinct links." }
-            val monid = Monid({ Monid.keyFrom(keyFile) }, usage)
             check(monid.available) { "Mount retrieval.env before the load test." }
             Store(dataFolder.resolve("load-${args[2]}.db")).use { loadStories(it, links, monid, ai) }
         }
     } finally {
         report()
     }
+}
+
+internal suspend fun checkMonidSearch(monid: Monid) {
+    check(monid.available) { "Mount retrieval.env before the Monid check." }
+    val hits = monid.search("NASA Artemis I launch November 2022", Topic(), news = false)
+    check(hits.any { readableResult(it.url) != null }) { "Monid returned no usable page." }
+    println("PASS Monid search")
 }
 
 private fun inputs(file: String) = Files.readAllLines(Path.of(file)).map(String::trim)
@@ -111,7 +126,10 @@ internal suspend fun loadStories(store: Store, links: List<Link>, monid: Monid, 
                 }
                 for (question in checkNotNull(store.get(fixture)).asked) {
                     check(question.problem.isEmpty()) { "Question ${question.id} failed" }
-                    if (!question.waiting) done("question-${question.id}")
+                    if (!question.waiting) {
+                        check(question.points.isNotEmpty()) { "Question ${question.id} returned no supported answer." }
+                        done("question-${question.id}")
+                    }
                 }
                 delay(200)
             }

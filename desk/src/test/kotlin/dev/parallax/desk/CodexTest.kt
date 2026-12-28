@@ -49,6 +49,15 @@ echo '{"type":"turn.completed"}'
         }
     }
 
+    @Test fun `web diagnostic needs a completed search even when the answer has URLs`() {
+        val answer = """{"type":"item.completed","item":{"type":"agent_message","text":"{\"pages\":[{\"url\":\"https://www.nasa.gov/launch\"}]}"}}"""
+        val reply = listOf(answer, """{"type":"turn.completed"}""")
+        fun verify(events: List<String>) = parseCodex(events + reply, web = true, requireSearchEvent = true)
+        assertThrows(AiFailed::class.java) { verify(emptyList()) }
+        assertThrows(AiFailed::class.java) { verify(listOf("""{"type":"item.started","item":{"type":"web_search"}}""")) }
+        assertEquals(1, verify(listOf("""{"type":"item.completed","item":{"type":"web_search"}}""")).objects("pages").size)
+    }
+
     @Test fun `one sign-in serializes ordinary calls web search and urgent answers`() = runBlocking {
         Store(null).use { store ->
             val usage = Usage(store, store::settings)
