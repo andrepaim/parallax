@@ -76,7 +76,7 @@ Open your HTTPS address and sign in with Google. You should see an empty desk. [
 
 **Before switching hosts**, stop the PC desk and [check recent usage](desk/PHASE0.md#with-accounts). Each installation counts requests independently. If you can’t reconcile the totals, leave both idle for 24 hours before starting live work.
 
-**Preview status.** Google sign-in over public HTTPS has been tested. Live searches and answers, credential renewal and load tests are still pending. The [backend plan](docs/plans/backend-split.md) tracks those checks and the work to separate the web interface from the server.
+**Preview status.** The owner confirmed that Google sign-in and live AI answers work on the VPS over HTTPS. The [backend plan](docs/plans/backend-split.md#phase-0-results) tracks the remaining search, credential renewal, load and restart tests.
 
 ## How it stays honest
 

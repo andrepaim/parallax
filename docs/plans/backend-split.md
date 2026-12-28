@@ -1,6 +1,6 @@
 # Backend on a VPS, separate interfaces · Plan
 
-**28 December 2026 · Phase 0 live-account checks pending.** The owner signed in to the bundled preview through Traefik over public HTTPS. See the [measurements](#phase-0-results) before the remaining Phase 1 work. Follows the [desk plan](desk.md).
+**28 December 2026 · Phase 0 in progress.** The owner confirmed Google sign-in and live AI answers in the bundled VPS preview over HTTPS. See the [measurements](#phase-0-results) before the remaining Phase 1 work. Follows the [desk plan](desk.md).
 
 ## Goal
 
@@ -262,7 +262,8 @@ Record configuration, resource limits, timings, usage totals and outcomes in thi
 | Resource usage | Whole VPS build, test and read container peaked at 1.87 GiB and used 117.1 CPU seconds. This includes compilation and tmpfs. Live load remains unmeasured |
 | Usage | The isolated run used zero AI, search, rendered-page and social calls. The PC desk was active. Reconcile the two ledgers before live testing |
 | Bundled preview | Traefik served a trusted certificate. The owner confirmed Google sign-in. Anonymous desk, settings and event requests returned 401. After the Monid setup and restart, the missing-key warning cleared in the startup log. The preview has its own usage ledger |
-| Still pending | Verify dedicated Codex sign-in across recreation and renewal, check a live Monid search, then run the full probe, timed concurrent load and forced restart. Record peak resources and combined account usage |
+| Live AI answers | The owner confirmed that the VPS preview returned answers after resolving the AI error |
+| Still pending | Check Monid search and Codex web search separately. Verify Codex sign-in across container recreation and credential renewal. Run the full probe, timed concurrent load and forced restart. Record peak resources and combined account usage, including the preview |
 
 ### Phase 1, automated
 
