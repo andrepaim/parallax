@@ -1,3 +1,32 @@
+# Deploy the TypeScript candidate
+
+The [preview](#google-sign-in-preview) still owns the VPS. Keep it running during rehearsal. The root Compose file belongs to Pronto.
+
+## Rehearse without accounts
+
+From a reviewed checkout, run `sudo /bin/bash deploy/rehearse.sh` on a Docker host. The build downloads dependencies. The checks use new disposable volumes, network-disabled containers, an invented Google client and no host ports. They exercise authentication rejection, health, a web restart, backup and restore. CI runs this same script. The existing passwordless helper remains scoped to the Kotlin worker.
+
+A release tag matching `desk-v*` runs the tests and pushes the tested images to GHCR. Use the full server and web references ending in `@sha256:…` from the workflow summary. Use only reviewed tags from main. The release workflow does not deploy anything. Configure read access to the packages on the Docker host if needed.
+
+## Before promotion
+
+1. Run the [Phase 0 workload](../desk/PHASE0.md) with the candidate image and a separate data volume. Use the dedicated test account volumes only after the Kotlin test worker is stopped. Keep its usage history and count the preview and diagnostic calls too. Verify renewal, restart, performance and recovery before promotion.
+2. Check the host Traefik configuration supports per-router access log exclusion and the Docker provider in host network mode. Disable any upstream logging of query parameters, cookies and authorization headers. Use the existing websecure entry point, letsencrypt resolver and registered Google hostname.
+3. Verify an encrypted off-site backup destination and retention policy. The network-isolated backup service creates one SQLite snapshot per UTC day in `parallax-backups` and checks integrity before publishing it. It neither deletes old snapshots nor exports them off this machine. Monitor disk space and snapshot age. Protect backup access like the original database. Back up credentials separately.
+4. Rehearse restoring to a fresh named volume. Use the pinned image, mount the backup volume read-only and pass `restore /backups/desk-YYYY-MM-DD.db`. Inspect with `phase0 usage` before starting any worker. Check the job list, questions, story count and recent calls. Reconcile every write and provider call after the snapshot before returning restored data to service.
+
+## Switch and rollback
+
+Only during the planned maintenance window, drain user activity and check the preview has no in-flight jobs. Record the old image ID, routes and configuration. Set the following variables to the hostname and both full image references. Validate with `bash deploy/switch.sh verify "$host" "$server" "$web"`. Recheck the digest pair before switching.
+
+```sh
+sudo /bin/bash deploy/switch.sh promote "$host" "$server" "$web"
+```
+
+The command pulls before stopping the preview, takes a final snapshot, starts the API with the existing volumes, then starts the web and backup services. Expect a brief interruption and fresh Google login. Keep the stopped preview container intact. Verify owner access, usage, story contents, queued work, sign-out and live updates. Updating only web later uses `docker compose -f deploy/compose.yaml up -d --no-deps --wait web` with the same PARALLAX_HOST and PARALLAX_SERVER and a new PARALLAX_WEB digest.
+
+On a failed switch after the new writer starts, keep traffic paused. Check database compatibility and preserve recent calls and writes. Run `sudo /bin/bash deploy/switch.sh rollback "$host" "$server" "$web"` with the deployed references to stop the candidate, snapshot its latest state and start the retained preview on the same volumes. If validation fails, leave both stopped and reconcile the database before resuming. Never run both schedulers. Keep the Kotlin fallback through a week of stable operation and a successful recovery drill.
+
 # Google sign-in preview
 
 This preview runs the current desk with its bundled UI, a separate persistent database and, by default, no Monid or Codex account. Use it to verify Google sign-in before migrating stories or testing provider accounts. It does not mount the PC or Phase 0 data.

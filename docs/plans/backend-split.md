@@ -1,6 +1,6 @@
 # TypeScript server and separate web client
 
-**28 December 2026 · Phase 1 in progress.** The [read-only TypeScript server](../../desk/server/README.md) now runs the API, worker, diagnostics and snapshot tools. Next comes [the separate web client](#phase-2-the-page-on-its-own). See [Phase 1](#phase-1-replace-the-server-in-typescript). The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
+**28 December 2026 · Candidate rehearsal.** The [TypeScript server](../../desk/server/README.md), standalone page, Android share target and [deployment tooling](../../deploy/README.md) are available for testing. The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
 
 ## Goal
 
@@ -8,7 +8,7 @@ Run the API, story engine, readers, provider integrations and administrative com
 
 Leave the legacy Android app, Pronto, the PC data and the single-owner model alone. Keep the existing local launch commands working through the transition.
 
-## What the code allows today
+## Kotlin baseline before migration
 
 | Already in place | Where |
 | --- | --- |
@@ -84,7 +84,7 @@ Every path below starts with `/api/v1`. Bodies are JSON, at most 200,000 bytes a
 | `GET /auth/google`, `GET /auth/google/callback` | Start and complete Google sign-in | Implemented |
 | `POST /auth/logout` | Revoke the current browser session | Implemented |
 | `GET /status` | Codex, Monid, overdue jobs, server version | New |
-| `GET /devices`, `POST /devices/{id}/remove` | List and revoke the owner’s other sessions | Planned |
+| `GET /devices`, `POST /devices/{id}/remove` | List and revoke the owner’s other sessions | Implemented |
 | `GET /desk`, `GET /story/{id}`, `GET /settings`, `POST /settings` | As today | Path only |
 | `GET /events` | Names the story that changed | Path only |
 | `POST /save` | Save links or text | Optional `requestId`, same `saved` array |
@@ -438,3 +438,10 @@ By hand on the phone: install it, share from X, Reddit and a browser, read a sto
 - [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [ID token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) and [Traefik Docker routing](https://doc.traefik.io/traefik/reference/routing-configuration/other-providers/docker/)
 - [Docker bridge networking and published ports](https://docs.docker.com/engine/network/port-publishing/)
 - Step 0 results, kept outside Git with the stories
+
+
+### TypeScript candidate measurements, 28 December 2026
+
+On the VPS host with a fresh test database, the TypeScript reader opened 9 of the 10 replacement articles directly. Successful reads took 59 to 13,447 ms with a median of 1,258 ms. This used no provider accounts. Both browser implementations passed the invented-story suite locally. The standalone page also passed a two-session read-mark test and repeated saves and questions after a lost response. A simulated phone viewport and a shared URL do not verify installation on an Android device.
+
+Pending before cutover are the live container workload, comparison with saved stories, renewal, recovery, off-site backups, the deployment drill and real sign-in on the new server. The approved Phase 0 refresh still uses the Kotlin build recipe. Keep the existing service and fallback until the [switch criteria](#rehearsal-switch-and-rollback) are met.
