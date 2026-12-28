@@ -20,7 +20,21 @@ sudo -n "$helper" preview-usage
 sudo -n "$helper" read
 ```
 
-To refresh the pinned image after reviewing a change, run `sudo /bin/bash deploy/install-phase0.sh --refresh-image`. This builds and smoke-tests the image before switching future checks. It keeps the same credentials, links, run IDs, usage history and sudo policy. It leaves the preview and any running sequential probe on their existing images. Finish load and recovery tests before refreshing.
+### Optional refresh from GitHub
+
+An administrator can grant the existing operator one more command. It trusts application code merged into the public `andrepaim/parallax` repository's `main` branch with the same data and credentials as the approved Phase 0 image. Enable it only if that branch is trusted. From a reviewed checkout run this once.
+
+```bash
+sudo /bin/bash deploy/install-phase0.sh --enable-refresh
+```
+
+Then run `sudo -n /usr/local/sbin/parallax-phase0 refresh` without arguments. It resolves the current main commit, builds from that exact GitHub revision using the root-owned Dockerfile and checks the candidate offline before switching the pin. No checkout files, caller-supplied addresses or arguments are accepted. Existing containers keep their image. The preview stays running. The command leaves the approved links, run IDs, account volumes and sudoers files alone.
+
+Changes to the host scripts or Dockerfile require another administrator review and the same enable command. To revoke only this grant, remove `/etc/sudoers.d/parallax-phase0-refresh` and run `sudo visudo -c`.
+
+### Local refresh and live checks
+
+To refresh the pinned image after reviewing a local change, run `sudo /bin/bash deploy/install-phase0.sh --refresh-image`. This builds and smoke-tests the image before switching future checks. It keeps the same credentials, links, run IDs, usage history and sudo policy. It leaves the preview and any running sequential probe on their existing images. Finish load and recovery tests before refreshing.
 
 Only the usage snapshot mounts preview data. Its mount is read-only and networking is disabled. The other commands use separate test volumes. Follow the account and usage instructions below before live work. For initial provisioning an administrator can run `sudo /bin/bash desk/phase0.sh login` and `sudo /bin/bash desk/phase0.sh monid` privately from the reviewed checkout. Neither command is in the passwordless policy.
 
@@ -33,7 +47,7 @@ After provisioning, use `sudo -n "$helper" ACTION` with one of these actions. No
 | `stats`, `top` | Sample resources, process IDs and names for the isolated worker |
 | `recovery`, `interrupt` | Start a separate load, interrupt only that recovery container from a second terminal, then repeat `recovery` to resume |
 
-Each installation has one load and one recovery run. Repeating a completed run verifies replay. To revoke access, remove only `/etc/sudoers.d/parallax-phase0` as administrator and run `sudo visudo -c`. For a fresh installation, also remove `/usr/local/sbin/parallax-phase0` and the private `/usr/local/libexec/parallax-phase0` directory after the worker exits. Keep the volumes so the account ledger survives.
+Each installation has one load and one recovery run. Repeating a completed run verifies replay. To revoke access, remove `/etc/sudoers.d/parallax-phase0-refresh` if enabled and `/etc/sudoers.d/parallax-phase0` as administrator and run `sudo visudo -c`. For a fresh installation, also remove `/usr/local/sbin/parallax-phase0` and the private `/usr/local/libexec/parallax-phase0` directory after the worker exits. Keep the volumes so the account ledger survives.
 
 ## Without accounts
 
