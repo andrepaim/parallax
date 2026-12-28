@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Codex, parseOutput, type Ask } from "../src/codex.js";
+import { source } from "../src/model.js";
 import { Monid } from "../src/monid.js";
 import { approved, extract, date, xPost } from "../src/readers.js";
 import { Mutations } from "../src/mutations.js";
@@ -277,5 +278,73 @@ test("all story stages, deduplication, citation filtering and answering use save
     assert.deepEqual(calls.slice(-2), ["answer", "quotes"]);
   } finally {
     await worker.stop();
+  }
+});
+
+test("dated pages appear before the slowest site, survive restart and preserve reader changes", async (t) => {
+  const { store } = fixture(t);
+  const api = new Mutations(store, () => {});
+  const id = api.save({ text: storyText }).saved[0]!.id;
+  const story = store.get(id)!;
+  story.sources = [1, 2, 3, 4].map((id) =>
+    source.parse({ id, publisher: "site" + id, url: "https://site" + id + ".example/item" }),
+  );
+  story.nextId = 5;
+  store.put(story);
+  store.schedule(id, "READ");
+  let slow = true;
+  const calls: string[] = [];
+  const pipeline = new Pipeline(
+    {
+      async open() {},
+      async search() {
+        return [];
+      },
+      async page(url, signal) {
+        calls.push(url);
+        if (slow && url.includes("site4")) await sleep(10000, undefined, { signal });
+        return {
+          url,
+          publisher: new URL(url).hostname,
+          title: "Report " + url,
+          sentences: ["Source " + url],
+          published: "2026-01-03",
+        };
+      },
+      async discuss() {},
+    },
+    async () => {
+      throw new Error("Unexpected model call");
+    },
+  );
+  let visible = 0;
+  const worker = new Worker(store, pipeline, () => {
+    const s = store.get(id)!;
+    visible = project(s).view(undefined, 0).events.length;
+    if (visible === 1 && s.following) api.change(id, "follow", { on: false });
+  });
+  worker.start();
+  try {
+    for (let i = 0; i < 100 && visible !== 3; i++) await sleep(10);
+    assert.equal(visible, 3);
+    assert.equal(store.jobs()[0]?.step, "READ");
+    assert.equal(store.get(id)?.following, false);
+  } finally {
+    await worker.stop();
+  }
+  assert.deepEqual(store.get(id)?.sources.map((s) => s.state), ["READ", "READ", "READ", "WAITING"]);
+  slow = false;
+  const resumed = new Worker(store, pipeline, () => {
+    if (store.jobs()[0]?.step === "GROUP") void resumed.stop();
+  });
+  resumed.start();
+  try {
+    for (let i = 0; i < 100 && store.jobs()[0]?.step === "READ"; i++) await sleep(10);
+    assert.equal(store.jobs()[0]?.step, "GROUP");
+    assert.equal(calls.length, 5);
+    assert.equal(calls.at(-1), story.sources[3]!.url);
+    assert.equal(project(store.get(id)!).view(undefined, 0).events.length, 4);
+  } finally {
+    await resumed.stop();
   }
 });

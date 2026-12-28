@@ -458,3 +458,26 @@ The replacement article sample opened 9 of 10 directly in the container. Success
 At 19:26 UTC the preceding 24 hours contained 138 AI attempts on the worker, 62 on the preview and four in host diagnostics. The former local AI check held diagnostics at 204 of 200. The three ledgers enforce limits independently. Search, rendered-page and social totals were 101, 31 and 41. The live AI and web checks were held. The daily AI cap was subsequently removed. The [VPS usage report](../../desk/PHASE0.md#report-shared-ai-usage-on-the-vps) continues counting all attempts.
 
 The second candidate passed both a structured Codex answer and a completed web search in fresh containers at 21:19 UTC. The account stayed signed in. This did not establish natural credential renewal.
+
+#### TypeScript load, recovery and third candidate
+
+The isolated VPS worker kept the same ten replacement articles, serial Codex queue, 1.5 CPUs and 3 GiB memory allowance. The public preview continued serving requests.
+
+| Load measurement | Kotlin reference | TypeScript RC2 |
+| --- | --- | --- |
+| First and second urgent answers | 4.006 and 8.040 s | 3.858 and 8.686 s |
+| Four stories in input order | 548.418, 523.797, 555.954, 551.471 s | 606.789, 556.635, 587.239, 545.195 s |
+| Wall time | 557.44 s | 607.78 s |
+| Peak memory and CPU time | 250.0 MiB, 33.84 s | 269.6 MiB, 28.76 s |
+| Peak sampled CPU and OOM kills | 54.75%, zero | 29.88%, zero |
+| Median and maximum queue delay | 60.031 and 112.184 s | 24.427 and 75.931 s |
+| Maximum simultaneous Codex processes | One in 881 samples | One in 937 samples |
+| AI, search, rendered page and social attempts | 50, 17, 7, 7 | 55, 20, 8, 7 |
+
+TypeScript took about 9% longer overall in this run and made five more AI requests. Live search and model responses vary between runs. All six results returned within 8 ms of replay with unchanged usage.
+
+The [third release candidate](https://github.com/andrepaim/parallax/actions/runs/52389527376) passed the restricted worker refresh at `c92706a`. The server and web image digests matched the release logs and passed Compose validation. The worker passed the structured answer and web search checks with the existing login in fresh containers. Combined VPS usage rose from 271 to 273 AI attempts in 24 hours. Reopening the RC2 workload on RC3 returned all six results within 10 ms and made no further calls.
+
+For RC3 recovery, the helper interrupted the labeled recovery container after the first answer committed and while the second was running. The ledger counted both attempts. On restart the saved answer returned in 2 ms and the retried answer finished in 3.825 s. The four stories took 498.608, 525.501, 509.202 and 491.069 s in input order after restart. Replay returned all six results within 11 ms with unchanged counts.
+
+Including the interruption, the worker counted 47 AI attempts, 12 searches, 12 rendered pages and seven social calls. Its own AI ledger rose from 197 to 244 without stalling at 200. The resumed run used 272.8 MiB peak memory and 22.24 CPU seconds with no OOM kills. Across 829 samples, maximum Codex concurrency was one. Median queue delay was 27.902 s and the maximum was 59.087 s.
