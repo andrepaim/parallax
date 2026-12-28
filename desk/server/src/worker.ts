@@ -1,11 +1,16 @@
-import type { Story, Job } from "./model.js";
+import type { Story, Job, Source } from "./model.js";
 import { nextCheck, waiting } from "./mutations.js";
 import { Limit, Store, type Task } from "./store.js";
 
 export class NeedsText extends Error {}
 export class ProviderError extends Error {}
 export type Processor = {
-  step(step: Job["step"], s: Story, signal: AbortSignal): Promise<Job["step"]>;
+  step(
+    step: Job["step"],
+    s: Story,
+    signal: AbortSignal,
+    publish: (page: Source) => void,
+  ): Promise<Job["step"]>;
   checkAnswer?(s: Story, q: Story["asked"][number], signal: AbortSignal): Promise<void>;
   answer(s: Story, q: Story["asked"][number], signal: AbortSignal): Promise<void>;
 };
@@ -130,8 +135,22 @@ export class Worker {
     if (!s || signal.aborted) return;
     let next: Job["step"] | undefined;
     let error: unknown;
+    // Each completed page can contribute to the provisional timeline while other sites are still loading.
+    // Keep the READ job in place so a restart will fetch only the remaining pages.
+    const publish = (page: Source) => {
+      if (signal.aborted) return;
+      const saved = this.store.transaction(() => {
+        const current = this.store.get(id);
+        const pending = current?.sources.find((p) => p.id === page.id && p.state === "WAITING");
+        if (!current || !pending) return false;
+        Object.assign(pending, page);
+        this.store.put(current);
+        return true;
+      });
+      if (saved) this.changed(id);
+    };
     try {
-      if (job.step !== "DONE") next = await this.work.step(job.step, s, signal);
+      if (job.step !== "DONE") next = await this.work.step(job.step, s, signal, publish);
     } catch (e) {
       error = e ?? new Error("Step failed");
     }

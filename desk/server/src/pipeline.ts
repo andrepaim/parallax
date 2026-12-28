@@ -130,7 +130,12 @@ export class Pipeline implements Processor {
       e.lookedAt = this.clock();
     }
   }
-  async step(step: Job["step"], s: Story, signal: AbortSignal): Promise<Job["step"]> {
+  async step(
+    step: Job["step"],
+    s: Story,
+    signal: AbortSignal,
+    publish: (page: Source) => void,
+  ): Promise<Job["step"]> {
     const now = this.clock(),
       topic = s.topic,
       update = s.builtAt > 0;
@@ -189,9 +194,15 @@ export class Pipeline implements Processor {
         const first = step === "READ";
         if (!first) s.pagesAt = 0;
         const deadline = first ? AbortSignal.any([signal, AbortSignal.timeout(18000)]) : signal;
-        await Promise.all(
-          s.sources.filter((p) => p.state === "WAITING").map((p) => this.read(s, p, deadline)),
+        const waiting = s.sources.filter((p) => p.state === "WAITING");
+        const results = await Promise.allSettled(
+          waiting.map(async (page) => {
+            await this.read(s, page, deadline);
+            if (page.state !== "WAITING") publish(page);
+          }),
         );
+        // Drain all callbacks before returning control of the story to the worker.
+        for (const result of results) if (result.status === "rejected") throw result.reason;
         return first ? "GROUP" : "GROUP_MORE";
       }
       case "GROUP":
