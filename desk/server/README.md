@@ -1,6 +1,6 @@
 # TypeScript desk server
 
-The [TypeScript server](../../docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) reads the desk, stories, settings and usage from an existing SQLite database. The Kotlin service still runs the desk and owns all writes. This build has no scheduler or story writes. Hosted mode requires the same Google owner configuration as Kotlin.
+The [TypeScript server](../../docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) runs the API, SQLite writer, jobs and providers. It is a migration candidate. The public VPS preview still runs Kotlin. Use separate data and credentials for the candidate. The writer requires Linux and excludes the Kotlin writer through the same POSIX file lock.
 
 ## Build and test
 
@@ -20,18 +20,18 @@ npm run test:reference
 
 The comparison creates a temporary desk through the Kotlin CLI, adds synthetic usage while the SQLite write-ahead log is open and compares both reports. The second comparison generates an invented Kotlin desk and checks the list and each story over HTTP at a fixed time. The test suite never opens the user's desk or calls a provider.
 
-## Inspect an existing desk
+## Run in isolation
 
-The path is `$XDG_DATA_HOME/parallax/desk.db`, defaulting to `~/.local/share/parallax/desk.db`. Run these commands after building. The second starts the local API on port 4748.
+From this folder, build with `npm run build` and run a private instance on loopback. Use a fresh folder for a rehearsal. Saving links or questions can use real providers once configured.
 
 ```sh
-node dist/src/main.js phase0 snapshot
+workspace=$(mktemp -d)
+export XDG_DATA_HOME="$workspace/data" XDG_CONFIG_HOME="$workspace/config" CODEX_HOME="$workspace/codex"
 node dist/src/main.js serve 4748
 ```
 
-- `GET /api/v1/health` returns only `{"ok":true}`.
-- `GET /api/settings` and `GET /api/v1/settings` return the configured limits and rolling daily counts. Search is disabled in this build.
-- `GET /api/desk` and `GET /api/story/{id}` return current rows and story views. Both are also available under `/api/v1`. The reader sees scheduled job steps but has no running jobs of its own.
-- A missing or unreadable ledger produces a failed snapshot and HTTP 503 for settings. The reader never initializes the desk.
+Run `node dist/src/main.js phase0 usage` on a stopped test desk. Use `phase0 snapshot` for a read-only report on a running one. The path is `$XDG_DATA_HOME/parallax/desk.db`, defaulting to `~/.local/share/parallax/desk.db`. The current and versioned API accept JSON. Use `/api/v1/health` for liveness and `/api/v1/status` for provider and job status. A public bind requires the [owner configuration](../README.md#google-sign-in-on-the-vps). Every Codex request uses the same serial queue.
 
-Local mode binds to loopback. Configure Google before any hosted test. The candidate stays off public routes until promotion. Use the existing [VPS preview](../../deploy/README.md) for live work.
+For a consistent copy run `node dist/src/main.js backup FILE`. This works while the server is running, including with a read-only data mount when its WAL and shared memory files are present. For a stopped desk let SQLite create its sidecars in a writable directory. Restore only to an empty data directory with `node dist/src/main.js restore FILE`. Existing files are never overwritten. A snapshot contains private content and usage history. Account for any later calls before resuming work.
+
+Run `phase0 check` in the non-root candidate image. The diagnostic commands `phase0 read LINKS`, `phase0 search`, `phase0 ai`, `phase0 web`, `phase0 load LINKS NAME` and `probe LINKS NEW_DIRECTORY` follow the [Phase 0 guide](../PHASE0.md). Test stories live separately in `load-NAME/desk.db`. A restart with the same name resumes that TypeScript run. Use separate test storage from the Kotlin worker. Never combine live credentials with an unreviewed image.

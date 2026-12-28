@@ -1,0 +1,2 @@
+#!/bin/sh
+exec node /opt/desk/dist/src/main.js "$@"
