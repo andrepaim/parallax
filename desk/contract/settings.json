@@ -1,7 +1,6 @@
 {
   "limits": {
-    "searches": 200,
-    "aiRequests": 200
+    "searches": 200
   },
   "used": {
     "searches": 0,

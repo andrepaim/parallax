@@ -141,7 +141,7 @@ internal class Server(private val store: Store, private val engine: () -> Engine
         if (path == "/api/save") return reply(exchange, 200, mapOf("saved" to engine().save(body.text("text")).map { (story, new) -> mapOf("id" to story.id, "new" to new) }))
         if (path == "/api/settings") {
             fun limit(key: String) = body.text(key).takeIf { Regex("""\d{1,4}""").matches(it) }?.toInt()?.takeIf { it <= 2000 } ?: throw Refused(400, "Use a whole number from 0 to 2000.")
-            store.save(Settings(limit("searches"), limit("aiRequests")))
+            store.save(Settings(limit("searches")))
             return reply(exchange, 200, settings())
         }
         val parts = path.removePrefix("/api/story/").split('/')

@@ -38,7 +38,7 @@ test("Kotlin and Node produce identical snapshots on a Kotlin desk including unc
   assert(statSync(file + "-wal").size > 0);
   const expected = reference("snapshot");
   assert.match(expected, /AI requests minute\/hour\/day=1\/1\/1/);
-  assert.match(expected, /searches=17, aiRequests=23/);
+  assert.match(expected, /searches=17\)/);
   assert.equal(snapshot(), expected);
 });
 

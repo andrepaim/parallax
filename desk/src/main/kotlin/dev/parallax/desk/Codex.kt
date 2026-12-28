@@ -30,6 +30,7 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
             private val quickModel: String = "gpt-6.2-sol", private val timeoutMs: Long = 240_000,
             serial: Boolean = System.getenv("PARALLAX_CODEX_SERIAL") == "1",
             private val onStart: (Task, Long) -> Unit = { _, _ -> }) : Ai {
+    @Volatile private var retryAt = 0L
     private val slots = Semaphore(if (serial) 1 else 4)
     /** In the container, both queues must share one permit while the CLI can refresh its sign-in. */
     private val urgent = if (serial) slots else Semaphore(2)
@@ -51,8 +52,15 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
         val queued = System.nanoTime()
         return (if (task.urgent) urgent else slots).withPermit {
             currentCoroutineContext().ensureActive()
+            val resume = retryAt
+            if (resume > System.currentTimeMillis()) throw LimitReached("Codex", resume)
             onStart(task, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - queued))
-            execute(task, input, web)
+            try {
+                execute(task, input, web)
+            } catch (error: LimitReached) {
+                retryAt = error.retryAt
+                throw error
+            }
         }
     }
 
@@ -70,27 +78,29 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
                 }
                 // Drain all three pipes independently. Only the wait is cancellable.
                 // A signed-out CLI can exit before any JSON. Never echo its diagnostics or treat them as answers.
-                val signedOut = CompletableDeferred<Boolean>()
+                val diagnostics = CompletableDeferred<Pair<Boolean, Boolean>>()
                 thread(isDaemon = true) {
-                    signedOut.complete(runCatching {
+                    diagnostics.complete(runCatching {
                         process.errorStream.bufferedReader().useLines { lines ->
-                            lines.fold(false) { found, line -> found || line.startsWith("Error: Not logged in.") }
+                            lines.fold(false to false) { (login, limited), line ->
+                                (login || line.startsWith("Error: Not logged in.")) to (limited || rateLimit.containsMatchIn(line))
+                            }
                         }
-                    }.getOrDefault(false))
+                    }.getOrDefault(false to false))
                 }
                 // Killing the process then ends the threads.
                 val output = CompletableDeferred<List<String>>()
                 thread(isDaemon = true) { runCatching { process.outputStream.bufferedWriter().use { it.write(task.instructions + "\n\n" + input) } } }
                 thread(isDaemon = true) { output.complete(runCatching { process.inputStream.bufferedReader().readLines() }.getOrDefault(emptyList())) }
-                val (lines, needsLogin) = try {
-                    withTimeout(timeoutMs) { output.await() to signedOut.await() }
+                val (lines, errors) = try {
+                    withTimeout(timeoutMs) { output.await() to diagnostics.await() }
                 } catch (_: TimeoutCancellationException) {
                     throw AiFailed("The AI took too long to answer.")
                 } finally {
                     process.descendants().forEach { it.destroyForcibly() }
                     process.destroyForcibly().waitFor()
                 }
-                parseCodex(lines, web, needsLogin)
+                parseCodex(lines, web, errors.first, errors.second)
             } finally { Files.deleteIfExists(schema) }
         } finally { folder.toFile().deleteRecursively() }
     }
@@ -102,11 +112,12 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
     }
 }
 
+private val rateLimit = Regex("""usage[ _-]limit|rate[ _-]limit|\b429\b""", RegexOption.IGNORE_CASE)
 private val answerItems = setOf("agent_message", "reasoning", "error")
 private val searchItems = answerItems + setOf("web_search", "tool_call")
 
 /** An answer counts only if Codex finished and used no tool beyond what the request allowed. */
-internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean = false): JsonObject {
+internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean = false, limited: Boolean = false): JsonObject {
     var searched = false
     var answer: String? = null
     var finished = false
@@ -127,7 +138,7 @@ internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean =
         }
     }
     if (!finished || answer == null) throw AiFailed(when {
-        "usage limit" in problem.lowercase() || "rate limit" in problem.lowercase() -> "Your ChatGPT plan’s usage limit has been reached."
+        limited || rateLimit.containsMatchIn(problem) -> throw LimitReached("Codex", System.currentTimeMillis() + 3_600_000)
         needsLogin || "not logged in" in problem.lowercase() || "log in" in problem.lowercase() ||
             "401" in problem || "unauthorized" in problem.lowercase() -> "Codex is signed out. Sign in to Codex on the machine running Parallax, then try again."
         else -> "The AI did not finish its answer."

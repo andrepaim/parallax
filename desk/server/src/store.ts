@@ -195,7 +195,7 @@ export class Store {
           [3600000, 400],
           [day, settings.searches],
         ],
-        "AI requests": [[day, settings.aiRequests]],
+        "AI requests": [],
         pages: [
           [60000, 120],
           [day, 800],

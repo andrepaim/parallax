@@ -19,6 +19,7 @@ cat >/dev/null
 echo "$$" >> starts
 if [ -e hold ]; then exec sleep 30; fi
 if [ -e fail ]; then exit 1; fi
+if [ -e limited ]; then echo 'HTTP 429 private' >&2; exit 1; fi
 if [ -e signed-out ]; then
     echo 'Error: Not logged in. Run `codex login` or set CODEX_API_KEY.' >&2
     echo 'private diagnostic' >&2
@@ -49,6 +50,19 @@ echo '{"type":"turn.completed"}'
             check(signedOut.delete())
             withTimeout(5000) { ai.ask(Tasks.name, "test") }
             Unit
+        }
+    }
+
+    @Test fun `Codex throttling pauses both queues without charging blocked attempts`() = runBlocking {
+        Store(null).use { store ->
+            val usage = Usage(store, store::settings)
+            val ai = Codex(usage, fake().path, serial = true)
+            folder.newFile("limited")
+            val first = runCatching { ai.ask(Tasks.name, "test") }.exceptionOrNull() as LimitReached
+            val next = runCatching { ai.ask(Tasks.answer, "test") }.exceptionOrNull() as LimitReached
+            assertEquals("Codex", first.bucket)
+            assertEquals(first.retryAt, next.retryAt)
+            assertEquals(1, usage.today(Usage.AI))
         }
     }
 

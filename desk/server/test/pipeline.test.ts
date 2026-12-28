@@ -8,16 +8,16 @@ import { Codex, parseOutput, type Ask } from "../src/codex.js";
 import { Monid } from "../src/monid.js";
 import { approved, extract, date, xPost } from "../src/readers.js";
 import { Mutations } from "../src/mutations.js";
-import { Store } from "../src/store.js";
+import { Limit, Store } from "../src/store.js";
 import { readSnapshot } from "../src/ledger.js";
 import { Worker, NeedsText } from "../src/worker.js";
 import { Pipeline } from "../src/pipeline.js";
 import { project } from "../src/view.js";
 import { articleUrl } from "../src/links.js";
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, clock = Date.now) {
   const folder = mkdtempSync(join(tmpdir(), "desk-providers-"));
-  const store = new Store(join(folder, "desk.db"));
+  const store = new Store(join(folder, "desk.db"), clock);
   t.after(() => {
     store.close();
     rmSync(folder, { recursive: true, force: true });
@@ -106,6 +106,26 @@ test("Codex distinguishes a recovered connection from a failed turn without expo
   });
 });
 
+test("a Codex throttle pauses both queues until the retry time without charging queued calls", async (t) => {
+  let now = Date.now();
+  const { folder, store } = fixture(t, () => now);
+  const fake = join(folder, "cli");
+  writeFileSync(fake, "#!/bin/sh\ncat >/dev/null\necho 'rate_limit_exceeded private' >&2\nexit 1\n", {
+    mode: 0o700,
+  });
+  const cli = new Codex(store, fake, 5000);
+  const blocked = (error: unknown) =>
+    error instanceof Limit && error.bucket === "Codex" && error.retryAt === now + 3600000;
+  await Promise.all([
+    assert.rejects(cli.ask("name", "a", signal), blocked),
+    assert.rejects(cli.ask("answer", "b", signal), blocked),
+  ]);
+  assert.equal(readSnapshot(store.file, now).calls["AI requests"].day, 1);
+  now += 3600000;
+  writeFileSync(fake, "#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n" + output(topic) + "EOF\n");
+  assert.deepEqual(await cli.ask("name", "a", signal), topic);
+  assert.equal(readSnapshot(store.file, now).calls["AI requests"].day, 2);
+});
 test("Codex runs one child, drains pipes, and ignores cancelled queue entries", async (t) => {
   const { folder, store } = fixture(t);
   const fake = join(folder, "cli");
