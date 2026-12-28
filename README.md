@@ -117,7 +117,7 @@ The [Android guide](android/README.md) covers installation, every feature, priva
 
 ## Develop
 
-The [TypeScript server](desk/server/README.md) is in development. It runs the API and story jobs in a separate test environment. The [migration plan](docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) covers replacement of the Kotlin server. The browser continues to use plain JavaScript, HTML and CSS.
+The [TypeScript server](desk/server/README.md) and standalone web image are ready for [isolated rehearsal](deploy/README.md#rehearse-without-accounts). The live preview still uses Kotlin. The [migration plan](docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) covers replacement of the Kotlin server. The browser continues to use plain JavaScript, HTML and CSS.
 
 ```bash
 cd desk/server && npm ci --ignore-scripts && npm test
@@ -133,7 +133,7 @@ The tests make no outside requests. The desk shares its article reader with the 
 
 | Folder | What it holds |
 | --- | --- |
-| [`desk/`](desk/README.md) | The Kotlin server, bundled web page and Docker image definition |
+| [`desk/`](desk/README.md) | The TypeScript server, standalone web page and Kotlin reference |
 | [`deploy/`](deploy/README.md) | Docker Compose, Traefik routing and the VPS preview script |
 | [`android/`](android/README.md) | The legacy Android app, and the article reader both use |
 | [`docs/`](docs) | The desk's [plan](docs/plans/desk.md) and [interface design](docs/design/desk.html), and earlier plans and release notes |

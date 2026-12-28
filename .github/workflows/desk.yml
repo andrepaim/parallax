@@ -1,7 +1,9 @@
 name: Desk TypeScript
 on:
+  push:
+    tags: ['desk-v*']
   pull_request:
-    paths: ['desk/**', 'android/app/src/**', '.github/workflows/desk.yml']
+    paths: ['desk/**', 'deploy/**', 'android/app/src/**', '.github/workflows/desk.yml']
 
 permissions:
   contents: read
@@ -56,7 +58,9 @@ jobs:
           persist-credentials: false
       - name: Build and exercise the Node image in isolation
         run: |
-          docker build -t parallax-server:test desk/server
+          bash -n deploy/switch.sh
+          bash deploy/switch.sh verify desk.invalid ghcr.io/andrepaim/parallax-server@sha256:$(printf "1%.0s" {1..64}) ghcr.io/andrepaim/parallax-web@sha256:$(printf "2%.0s" {1..64})
+          bash deploy/rehearse.sh
           opts=(--rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=256m)
           docker run "${opts[@]}" -v desk-ci:/data parallax-server:test phase0 check
           docker run "${opts[@]}" -d --name candidate -v desk-ci:/data parallax-server:test serve 4747
@@ -70,3 +74,40 @@ jobs:
           docker run "${opts[@]}" -v desk-ci:/data:ro -v desk-backups:/backups parallax-server:test backup /backups/desk.db
           docker run "${opts[@]}" -v desk-restore:/data -v desk-backups:/backups:ro parallax-server:test restore /backups/desk.db
           docker run "${opts[@]}" -v desk-restore:/data parallax-server:test phase0 usage
+
+      - name: Save tested images for release
+        if: github.event_name == 'push'
+        run: docker save parallax-server:test parallax-web:test | gzip > images.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: desk-images
+          path: images.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [server, runtime]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desk-images
+      - run: docker load -i images.tar.gz
+      - name: Push the tested images and record their immutable references
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^desk-v[0-9][0-9a-zA-Z._-]*$ ]]
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in server web; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component:$GITHUB_REF_NAME"
+            docker tag "parallax-$component:test" "$image"
+            docker push "$image"
+            docker image inspect --format '{{index .RepoDigests 0}}' "$image" >> "$GITHUB_STEP_SUMMARY"
+          done
