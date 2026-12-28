@@ -4,7 +4,7 @@ The [preview](#google-sign-in-preview) still owns the VPS. Keep it running durin
 
 ## Rehearse without accounts
 
-From a reviewed checkout, run `sudo /bin/bash deploy/rehearse.sh` on a Docker host. The build downloads dependencies. The checks use new disposable volumes, network-disabled containers, an invented Google client and no host ports. They exercise authentication rejection, health, a web restart, backup and restore. CI runs this same script. The existing passwordless helper remains scoped to the Kotlin worker.
+From a reviewed checkout, run `sudo /bin/bash deploy/rehearse.sh` on a Docker host. The build downloads dependencies. The checks use new disposable volumes, network-disabled containers, an invented Google client and no host ports. They exercise authentication rejection, health, a web restart, backup and restore. CI runs this same script. The passwordless [Phase 0 helper](../desk/PHASE0.md#keep-the-restricted-refresh-on-typescript) can refresh the isolated worker selected by the administrator. It cannot promote a release.
 
 A release tag matching `desk-v*` runs the tests and pushes the tested images to GHCR. Use the full server and web references ending in `@sha256:…` from the workflow summary. Use only reviewed tags from main. The release workflow does not deploy anything. Configure read access to the packages on the Docker host if needed.
 
