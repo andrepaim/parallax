@@ -8,7 +8,30 @@ cd "$(dirname "$0")/.."
 helper=/usr/local/sbin/parallax-phase0
 bundle=/usr/local/libexec/parallax-phase0
 rule=/etc/sudoers.d/parallax-phase0
-# Rebuild only with administrator authentication. No passwordless operation can change the pin.
+# Opt in separately. Only the administrator can install or replace host scripts and the build recipe.
+if [[ ${1:-} == --enable-refresh ]]; then
+    user=${2:-${SUDO_USER:-}}
+    [[ $# -le 2 && $user =~ ^[a-z_][a-z0-9_-]*$ && $(id -u "$user") -gt 0 ]] || exit 2
+    [[ -f $bundle/image && -x $helper && -f $rule ]] || { echo "Install the helper first." >&2; exit 1; }
+    grep -Fqx "$user ALL=(root) NOPASSWD: NOSETENV: $helper check" "$rule" || exit 1
+    visudo -c
+    policy=$(mktemp /etc/sudoers.d/.phase0-refresh.XXXXXXXXXX)
+    trap 'rm -f -- "$policy"' EXIT
+    printf '%s ALL=(root) NOPASSWD: NOSETENV: %s refresh\n' "$user" "$helper" > "$policy"
+    chmod 0440 "$policy"
+    visudo -cf "$policy"
+    install -m 0600 desk/Dockerfile "$bundle/Dockerfile"
+    install -m 0600 deploy/phase0-refresh "$bundle/refresh"
+    install -m 0600 desk/phase0.sh "$bundle/runner"
+    install -m 0755 deploy/phase0-helper "$helper"
+    mv -T "$policy" "$rule-refresh"
+    trap - EXIT
+    visudo -c
+    echo "Enabled $helper refresh for $user."
+    exit 0
+fi
+
+# A local build from a reviewed checkout still requires administrator authentication.
 build_image() {
     docker build -f desk/Dockerfile -t parallax-desk:phase0 . </dev/null
     image=$(docker image inspect --format '{{.Id}}' parallax-desk:phase0)
