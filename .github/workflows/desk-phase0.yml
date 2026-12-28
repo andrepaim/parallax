@@ -14,4 +14,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Build, run desk tests and check the read-only container
-        run: bash desk/phase0.sh check
+        run: |
+          bash -n desk/phase0.sh
+          bash desk/phase0.sh check
+          bash desk/phase0.sh usage
+          printf 'local-fixture-only\n' | bash desk/phase0.sh monid
+          docker run --rm --network none --read-only -v parallax-phase0-config:/config/parallax:ro \
+            --entrypoint sh parallax-desk:phase0 -ec 'grep -qx "MONID_API_KEY=local-fixture-only" /config/parallax/retrieval.env'
