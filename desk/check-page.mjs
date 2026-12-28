@@ -1,29 +1,30 @@
 // Checks the page in a real browser against an invented story. Start it first with: ./gradlew demo -Pport=4799
 // Usage: PLAYWRIGHT=/path/to/node_modules/playwright-core CHROME=/path/to/chrome node check-page.mjs [port] [screenshot folder]
+import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright-core');
 const base = process.env.PARALLAX_TEST_URL || `http://127.0.0.1:${process.argv[2] || 4799}`, shots = process.argv[3];
 const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {});
 const problems = [];
+const rehearsal = base === 'https://127.0.0.1:4843';
+const example = name => JSON.parse(readFileSync(new URL('./contract/' + name + '.json', import.meta.url)));
 
 async function open(options) {
-  const context = await browser.newContext({viewport: {width: 1280, height: 900}, ...options});
+  const context = await browser.newContext({ignoreHTTPSErrors: rehearsal, viewport: {width: 1280, height: 900}, ...options});
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => problems.push(String(e)));
-  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|status of 40[04]/.test(m.text())) problems.push(m.text()); });
-  // CI uses a separate web container. Keep the API on the same browser origin.
-  if (process.env.PARALLAX_TEST_ASSETS) {
-    await page.route(base + '/**', async route => {
-      const url = new URL(route.request().url());
-      if (url.pathname.startsWith('/api/')) return route.continue();
-      const response = await route.fetch({url: process.env.PARALLAX_TEST_ASSETS + url.pathname + url.search});
-      await route.fulfill({response});
-    });
-  }
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|status of 40[014]/.test(m.text())) problems.push(m.text()); });
   if (!shots) await page.route('https://fonts.googleapis.com/**', route => route.abort());
-  await page.goto(base); await page.waitForSelector('.row');
+  if (rehearsal) {
+    await page.goto(base + '/sign-in.html');
+    await page.getByRole('link', {name: 'Sign in with Google'}).click();
+    await page.waitForSelector('.row');
+  } else {
+    await page.goto(base);
+    await page.waitForSelector('.row');
+  }
   return page;
 }
 const shot = (page, name) => shots ? page.screenshot({path: `${shots}/${name}.png`, fullPage: true}) : null;
@@ -50,6 +51,9 @@ try {
     assert.ok(await wide(page) <= 0, `${name}: the desk scrolls sideways`);
     let other;
     if (name === 'light' && await page.locator('html[data-api=v1]').count()) {
+      const rows = (await (await page.request.get(base + '/api/v1/desk')).json()).rows;
+      const sample = example('desk').rows[0];
+      assert.equal(rows.find(r => r.id === sample.id).headline, sample.headline);
       other = await open({viewport: {width: 380, height: 800}});
       await other.goto(base + '/?url=https%3A%2F%2Fexample.org%2Fshare');
       await other.waitForSelector('.row .fresh');
@@ -71,7 +75,6 @@ try {
 
     if (other) {
       await other.locator('.row .fresh').waitFor({state: 'detached'});
-      await other.context().close();
     }
     await page.locator('.pv').nth(1).click(); await page.locator('.pv').nth(1).and(page.locator('[aria-pressed=true]')).waitFor();
     assert.equal(await page.locator('.spine > .dim').count(), 3, 'following a position dims the rest');
@@ -105,6 +108,17 @@ try {
     await page.locator('main summary').click();
     assert.match(await page.locator('.list').innerText(), /Build Weekly/);
     await shot(page, `${name}-timeline`);
+    if (other) {
+      if (rehearsal) {
+        await page.goto(base);
+        await page.getByRole('button', {name: 'Settings'}).click();
+        await page.getByText(/Codex is signed out.*Monid refused/).waitFor();
+        await page.getByRole('button', {name: 'Sign out', exact: true}).click();
+        await other.waitForURL('**/sign-in.html', {timeout: 10000});
+        await page.getByRole('button', {name: 'Close'}).click();
+      }
+      await other.context().close();
+    }
     await page.context().close();
   }
 
@@ -190,6 +204,12 @@ try {
   await page.waitForSelector('text=Paste the link to one X post');
   await page.goto(base + '/#/story/closed'); await page.waitForSelector('textarea'); await shot(page, 'closed');
   assert.match(await page.locator('main').innerText(), /Reddit didn’t let Parallax open this thread/);
+  if (rehearsal) {
+    await page.goto(base);
+    await page.getByRole('button', {name: 'Settings'}).click();
+    await page.getByRole('button', {name: 'Sign out of Parallax'}).click();
+    await page.waitForURL('**/sign-in.html');
+  }
   assert.deepEqual(problems, []);
   console.log('Page checks passed.');
 } finally { await browser.close(); }

@@ -1,0 +1,558 @@
+{
+  "id": "quarry",
+  "headline": "Quarry left open source. A fork now has a foundation behind it.",
+  "savedAt": 1799481600000,
+  "doing": "",
+  "problem": "",
+  "needsText": false,
+  "following": true,
+  "fresh": 2,
+  "waiting": 0,
+  "summary": {
+    "text": "Quarry Labs moved its database to a licence that blocks competing cloud services.",
+    "passages": [
+      {
+        "source": 1,
+        "title": "A new licence",
+        "url": "https://quarrylabs.example/1",
+        "publisher": "quarrylabs",
+        "date": "2026-12-08",
+        "before": "We are changing how Quarry is licensed.",
+        "quote": "Starting with version 5, Quarry may not be offered as a competing hosted service.",
+        "after": "We can’t fund a team while others resell its work.",
+        "dated": false,
+        "passing": false
+      }
+    ]
+  },
+  "seed": {
+    "site": "X",
+    "social": true,
+    "url": "https://x.com/tomasreyk/status/2063381",
+    "title": "",
+    "author": "@tomasreyk",
+    "published": "2026-12-09",
+    "text": "Nine years of my commits are in Quarry. Today I learned they belong to a pricing strategy.",
+    "pasted": false
+  },
+  "stage": "SEARCH",
+  "checkedAt": 1799998800000,
+  "nextCheck": 1800086400000,
+  "seenAt": 1799827200000,
+  "builtAt": 1799654400000,
+  "provisional": false,
+  "events": [
+    {
+      "id": 4,
+      "date": "2027-01-15",
+      "stated": true,
+      "planned": true,
+      "title": "Quarry 5 is due",
+      "text": "The first version under the new licence.",
+      "at": 1799568000000,
+      "saved": false,
+      "sayings": [],
+      "passages": [
+        {
+          "source": 1,
+          "title": "A new licence",
+          "url": "https://quarrylabs.example/1",
+          "publisher": "quarrylabs",
+          "date": "2026-12-08",
+          "before": "We are changing how Quarry is licensed.",
+          "quote": "Starting with version 5, Quarry may not be offered as a competing hosted service.",
+          "after": "We can’t fund a team while others resell its work.",
+          "dated": false,
+          "passing": true
+        }
+      ],
+      "read": [
+        {
+          "title": "Quarry 5 release plan <b>",
+          "url": "https://quarrylabs.example/plan",
+          "publisher": "quarrylabs",
+          "date": "2026-12-10",
+          "official": true,
+          "found": true
+        }
+      ],
+      "looked": true,
+      "related": true
+    },
+    {
+      "id": 3,
+      "date": "2026-12-23",
+      "stated": true,
+      "planned": false,
+      "title": "A foundation adopts the fork",
+      "text": "OpenQuarry gets neutral ownership.",
+      "at": 1799996400000,
+      "saved": false,
+      "sayings": [
+        {
+          "id": 23,
+          "position": 13,
+          "passage": {
+            "source": 3,
+            "title": "Commons Foundation",
+            "url": "https://commons.example/3",
+            "publisher": "commons",
+            "date": "2026-12-23",
+            "before": "OpenQuarry joins the Commons Foundation as an incubating project.",
+            "quote": "No member can change the licence alone, and that includes us.",
+            "after": "<img src=x onerror=\"document.title='broken'\"> is not markup.",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Ada Lindqvist, Commons Foundation",
+          "count": 1,
+          "at": 1799996400000
+        }
+      ],
+      "passages": [
+        {
+          "source": 3,
+          "title": "Commons Foundation",
+          "url": "https://commons.example/3",
+          "publisher": "commons",
+          "date": "2026-12-23",
+          "before": "The board voted on 23 December.",
+          "quote": "OpenQuarry joins the Commons Foundation as an incubating project.",
+          "after": "No member can change the licence alone, and that includes us.",
+          "dated": false,
+          "passing": false
+        },
+        {
+          "source": 3,
+          "title": "Commons Foundation",
+          "url": "https://commons.example/3",
+          "publisher": "commons",
+          "date": "2026-12-23",
+          "before": "No member can change the licence alone, and that includes us.",
+          "quote": "<img src=x onerror=\"document.title='broken'\"> is not markup.",
+          "after": "",
+          "dated": false,
+          "passing": false
+        },
+        {
+          "source": 2,
+          "title": "Open letter",
+          "url": "https://openletter.example/2",
+          "publisher": "openletter",
+          "date": "2026-12-09",
+          "before": "",
+          "quote": "To the board of Quarry Labs.",
+          "after": "We, 212 contributors, ask you to reverse this decision.",
+          "dated": true,
+          "passing": true
+        }
+      ],
+      "read": [
+        {
+          "title": "Commons Foundation",
+          "url": "https://commons.example/3",
+          "publisher": "commons",
+          "date": "2026-12-23",
+          "official": false,
+          "found": false
+        }
+      ],
+      "looked": false,
+      "relation": {
+        "text": "Tomas Reyk, who wrote the post, signed the letter that asked for a neutral owner. The foundation now is one.",
+        "passages": [
+          {
+            "source": 2,
+            "title": "Open letter",
+            "url": "https://openletter.example/2",
+            "publisher": "openletter",
+            "date": "2026-12-09",
+            "before": "To the board of Quarry Labs.",
+            "quote": "We, 212 contributors, ask you to reverse this decision.",
+            "after": "I gave my work to a commons, not to a company.",
+            "dated": false,
+            "passing": false
+          },
+          {
+            "source": 3,
+            "title": "Commons Foundation",
+            "url": "https://commons.example/3",
+            "publisher": "commons",
+            "date": "2026-12-23",
+            "before": "OpenQuarry joins the Commons Foundation as an incubating project.",
+            "quote": "No member can change the licence alone, and that includes us.",
+            "after": "<img src=x onerror=\"document.title='broken'\"> is not markup.",
+            "dated": false,
+            "passing": false
+          }
+        ]
+      },
+      "related": true
+    },
+    {
+      "id": 2,
+      "date": "2026-12-09",
+      "stated": false,
+      "planned": false,
+      "title": "Contributors publish an open letter",
+      "text": "212 people ask for the change to be reversed.",
+      "at": 1799568000000,
+      "saved": true,
+      "sayings": [
+        {
+          "id": 22,
+          "position": 12,
+          "passage": {
+            "source": 2,
+            "title": "Open letter",
+            "url": "https://openletter.example/2",
+            "publisher": "openletter",
+            "date": "2026-12-09",
+            "before": "We, 212 contributors, ask you to reverse this decision.",
+            "quote": "I gave my work to a commons, not to a company.",
+            "after": "About 40% of commits came from outside the company.",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Tomas Reyk, former maintainer",
+          "count": 1,
+          "at": 1799568000000
+        }
+      ],
+      "passages": [
+        {
+          "source": 2,
+          "title": "Open letter",
+          "url": "https://openletter.example/2",
+          "publisher": "openletter",
+          "date": "2026-12-09",
+          "before": "To the board of Quarry Labs.",
+          "quote": "We, 212 contributors, ask you to reverse this decision.",
+          "after": "I gave my work to a commons, not to a company.",
+          "dated": false,
+          "passing": false
+        }
+      ],
+      "read": [
+        {
+          "title": "Open letter",
+          "url": "https://openletter.example/2",
+          "publisher": "openletter",
+          "date": "2026-12-09",
+          "official": false,
+          "found": false
+        }
+      ],
+      "looked": false,
+      "related": false
+    },
+    {
+      "id": 1,
+      "date": "2026-12-08",
+      "stated": true,
+      "planned": false,
+      "title": "Quarry changes its licence",
+      "text": "Version 5 will forbid competing hosted services.",
+      "at": 1799568000000,
+      "saved": false,
+      "sayings": [
+        {
+          "id": 21,
+          "position": 11,
+          "passage": {
+            "source": 1,
+            "title": "A new licence",
+            "url": "https://quarrylabs.example/1",
+            "publisher": "quarrylabs",
+            "date": "2026-12-08",
+            "before": "Starting with version 5, Quarry may not be offered as a competing hosted service.",
+            "quote": "We can’t fund a team while others resell its work.",
+            "after": "About 12% of the current code came from outside.",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Ines Calder, Quarry Labs",
+          "count": 1,
+          "at": 1799568000000
+        },
+        {
+          "id": -1,
+          "position": 11,
+          "passage": {
+            "title": "Quarry changes its licence",
+            "url": "https://news.ycombinator.com/item?id=11",
+            "publisher": "Hacker News",
+            "date": "",
+            "before": "",
+            "quote": "If you sell it, you should help pay for it.",
+            "after": "",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Commenter on Hacker News",
+          "count": 2,
+          "site": "Hacker News",
+          "at": 1799568000000
+        }
+      ],
+      "passages": [
+        {
+          "source": 1,
+          "title": "A new licence",
+          "url": "https://quarrylabs.example/1",
+          "publisher": "quarrylabs",
+          "date": "2026-12-08",
+          "before": "We are changing how Quarry is licensed.",
+          "quote": "Starting with version 5, Quarry may not be offered as a competing hosted service.",
+          "after": "We can’t fund a team while others resell its work.",
+          "dated": false,
+          "passing": false
+        }
+      ],
+      "read": [
+        {
+          "title": "A new licence",
+          "url": "https://quarrylabs.example/1",
+          "publisher": "quarrylabs",
+          "date": "2026-12-08",
+          "official": false,
+          "found": false
+        }
+      ],
+      "looked": false,
+      "related": false
+    }
+  ],
+  "question": "Was it fair for Quarry Labs to change the licence?",
+  "positions": [
+    {
+      "id": 11,
+      "name": "The company has to earn from it",
+      "summary": "Cloud providers sold Quarry without paying for its development.",
+      "sources": 1,
+      "comments": 2,
+      "holders": "Ines Calder, Quarry Labs",
+      "sayings": [
+        {
+          "id": 21,
+          "position": 11,
+          "passage": {
+            "source": 1,
+            "title": "A new licence",
+            "url": "https://quarrylabs.example/1",
+            "publisher": "quarrylabs",
+            "date": "2026-12-08",
+            "before": "Starting with version 5, Quarry may not be offered as a competing hosted service.",
+            "quote": "We can’t fund a team while others resell its work.",
+            "after": "About 12% of the current code came from outside.",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Ines Calder, Quarry Labs",
+          "count": 1,
+          "at": 1799568000000
+        },
+        {
+          "id": -1,
+          "position": 11,
+          "passage": {
+            "title": "Quarry changes its licence",
+            "url": "https://news.ycombinator.com/item?id=11",
+            "publisher": "Hacker News",
+            "date": "",
+            "before": "",
+            "quote": "If you sell it, you should help pay for it.",
+            "after": "",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Commenter on Hacker News",
+          "count": 2,
+          "site": "Hacker News",
+          "at": 1799568000000
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Contributors were promised open source",
+      "summary": "People gave their work under terms the company then changed.",
+      "sources": 1,
+      "comments": 0,
+      "holders": "Tomas Reyk, former maintainer",
+      "sayings": [
+        {
+          "id": 22,
+          "position": 12,
+          "passage": {
+            "source": 2,
+            "title": "Open letter",
+            "url": "https://openletter.example/2",
+            "publisher": "openletter",
+            "date": "2026-12-09",
+            "before": "We, 212 contributors, ask you to reverse this decision.",
+            "quote": "I gave my work to a commons, not to a company.",
+            "after": "About 40% of commits came from outside the company.",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Tomas Reyk, former maintainer",
+          "count": 1,
+          "at": 1799568000000
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Who governs it matters more than the licence",
+      "summary": "A single owner can always change the terms.",
+      "sources": 1,
+      "comments": 0,
+      "holders": "Ada Lindqvist, Commons Foundation",
+      "sayings": [
+        {
+          "id": 23,
+          "position": 13,
+          "passage": {
+            "source": 3,
+            "title": "Commons Foundation",
+            "url": "https://commons.example/3",
+            "publisher": "commons",
+            "date": "2026-12-23",
+            "before": "OpenQuarry joins the Commons Foundation as an incubating project.",
+            "quote": "No member can change the licence alone, and that includes us.",
+            "after": "<img src=x onerror=\"document.title='broken'\"> is not markup.",
+            "dated": false,
+            "passing": false
+          },
+          "by": "Ada Lindqvist, Commons Foundation",
+          "count": 1,
+          "at": 1799996400000
+        }
+      ]
+    }
+  ],
+  "agreed": [
+    {
+      "text": "Versions up to 4.8 stay open.",
+      "passages": [
+        {
+          "source": 1,
+          "title": "A new licence",
+          "url": "https://quarrylabs.example/1",
+          "publisher": "quarrylabs",
+          "date": "2026-12-08",
+          "before": "We are changing how Quarry is licensed.",
+          "quote": "Starting with version 5, Quarry may not be offered as a competing hosted service.",
+          "after": "We can’t fund a team while others resell its work.",
+          "dated": false,
+          "passing": false
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "text": "Whether large customers will move to the fork.",
+      "passages": [
+        {
+          "source": 3,
+          "title": "Commons Foundation",
+          "url": "https://commons.example/3",
+          "publisher": "commons",
+          "date": "2026-12-23",
+          "before": "The board voted on 23 December.",
+          "quote": "OpenQuarry joins the Commons Foundation as an incubating project.",
+          "after": "No member can change the licence alone, and that includes us.",
+          "dated": false,
+          "passing": false
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "about": "Share of outside work",
+      "first": "12%",
+      "firstPassage": {
+        "source": 1,
+        "title": "A new licence",
+        "url": "https://quarrylabs.example/1",
+        "publisher": "quarrylabs",
+        "date": "2026-12-08",
+        "before": "We can’t fund a team while others resell its work.",
+        "quote": "About 12% of the current code came from outside.",
+        "after": "",
+        "dated": false,
+        "passing": false
+      },
+      "second": "40%",
+      "secondPassage": {
+        "source": 2,
+        "title": "Open letter",
+        "url": "https://openletter.example/2",
+        "publisher": "openletter",
+        "date": "2026-12-09",
+        "before": "I gave my work to a commons, not to a company.",
+        "quote": "About 40% of commits came from outside the company.",
+        "after": "",
+        "dated": false,
+        "passing": false
+      },
+      "note": "One counts surviving code and the other counts commits."
+    }
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "A new licence",
+      "url": "https://quarrylabs.example/1",
+      "publisher": "quarrylabs",
+      "date": "2026-12-08",
+      "state": "READ",
+      "reason": "",
+      "origin": "SEARCH"
+    },
+    {
+      "id": 2,
+      "title": "Open letter",
+      "url": "https://openletter.example/2",
+      "publisher": "openletter",
+      "date": "2026-12-09",
+      "state": "READ",
+      "reason": "",
+      "origin": "SEARCH"
+    },
+    {
+      "id": 3,
+      "title": "Commons Foundation",
+      "url": "https://commons.example/3",
+      "publisher": "commons",
+      "date": "2026-12-23",
+      "state": "READ",
+      "reason": "",
+      "origin": "SEARCH"
+    },
+    {
+      "id": 4,
+      "title": "Build Weekly",
+      "url": "https://weekly.example/4",
+      "publisher": "weekly",
+      "date": "",
+      "state": "LIMITED",
+      "reason": "This page needs a subscription or sign-in.",
+      "origin": "SEARCH"
+    }
+  ],
+  "threads": [
+    {
+      "title": "Quarry changes its licence",
+      "url": "https://news.ycombinator.com/item?id=1",
+      "site": "Hacker News",
+      "read": 2,
+      "total": 80
+    }
+  ],
+  "asked": [],
+  "at": 1800000000000
+}

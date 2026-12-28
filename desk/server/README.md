@@ -39,3 +39,7 @@ Run `phase0 check` in the non-root candidate image. The diagnostic commands `pha
 For the local page, add `--web ../web` after the port or use `PARALLAX_RUNTIME=typescript ../parallax serve 4748` with the temporary paths above. The launcher builds the candidate before starting it. Its default stays on Kotlin during the transition. Build the independent static site from the repository root with `docker build -f desk/web/Dockerfile desk`. It contains only the public assets and their HTTP handler. The share target fills in the field and waits for Save.
 
 After generating the reference fixture, run `node dist/test/demo.js 4801` for the browser checks. It copies the invented desk into a temporary directory and uses fake answers. Run `node ../check-page.mjs 4801` with `PLAYWRIGHT` and `CHROME` set as in CI. The suite adds and deletes stories. Only point `PARALLAX_TEST_URL` at a fresh disposable demo.
+
+The [public JSON examples](../contract) use the Kotlin Quarry story with a fixed clock. After `readContract`, use `npm run test:reference` to check the examples or `UPDATE_DESK_CONTRACT=1 npm run test:reference` to regenerate them after an intentional API change. Review the JSON diff before merging.
+
+CI also runs `deploy/check.sh` with a disposable Traefik instance, local TLS and a simulated Google exchange. The mock login exists only in the mounted demo file. Never mount that file into a deployed server.

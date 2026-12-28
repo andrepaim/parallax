@@ -53,19 +53,9 @@ jobs:
         run: |
           docker build -t parallax-server:test .
           docker build -t parallax-web:test -f ../web/Dockerfile ..
-          chmod 644 ../build/read-contract/demo.db dist/test/demo.js
           export PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright-core"
           export CHROME="$(command -v google-chrome)"
-          export PARALLAX_TEST_ASSETS=http://127.0.0.1:4802
-          # Reuse the built JS demo and invented fixture without installing test code in the release image.
-          docker run -d --rm --read-only --cap-drop ALL --name demo-assets -p 127.0.0.1:4802:8080 parallax-web:test
-          trap 'docker stop demo-api demo-assets || true' EXIT
-          docker run -d --rm --read-only --cap-drop ALL --network host --name demo-api --tmpfs /tmp \
-            -e DEMO_API_ONLY=1 -v "$PWD/../build/read-contract/demo.db:/opt/build/read-contract/demo.db:ro" \
-            -v "$PWD/dist/test/demo.js:/opt/desk/dist/test/demo.js:ro" \
-            --entrypoint node parallax-server:test dist/test/demo.js 4801
-          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4801/api/v1/health
-          node ../check-page.mjs 4801
+          bash ../../deploy/check.sh
 
   runtime:
     runs-on: ubuntu-latest
