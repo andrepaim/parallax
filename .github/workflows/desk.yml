@@ -29,5 +29,5 @@ jobs:
           java-version: '21'
       - name: Build the Kotlin reference
         working-directory: desk
-        run: ./gradlew --no-daemon --max-workers=2 test installDist
+        run: ./gradlew --no-daemon --max-workers=2 test installDist readContract
       - run: npm run test:reference

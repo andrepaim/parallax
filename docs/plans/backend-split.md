@@ -1,6 +1,6 @@
 # TypeScript server and separate web client
 
-**28 December 2026 · Phase 1 in progress.** The [read-only TypeScript server](../../desk/server/README.md) implements item 1. Next come [story reads and contracts](#phase-1-replace-the-server-in-typescript). The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
+**28 December 2026 · Phase 1 in progress.** The [read-only TypeScript server](../../desk/server/README.md) implements items 1 and 2. Next come [authentication and events](#phase-1-replace-the-server-in-typescript). The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
 
 ## Goal
 
@@ -243,7 +243,7 @@ Tests are written with the change they cover, and a phase is merged only when it
 | Level | Runs | With |
 | --- | --- | --- |
 | TypeScript | Each migration change | `cd desk/server && npm ci && npm test` |
-| Reference | During migration | `cd desk && ./gradlew test` plus comparisons against the Kotlin distribution |
+| Reference | During migration | `cd desk && ./gradlew test installDist readContract` then `cd server && npm run test:reference` |
 | Page in a browser | At API parity and on web changes | Run `check-page.mjs` against each implementation with the same invented story |
 | Containers | On image and deployment changes | Build with no private files and run the offline checks. Add `deploy/check.sh` for both images in Phase 2 |
 | Real sites and accounts | On the isolated VPS worker within budget | `probe` and the lists below |

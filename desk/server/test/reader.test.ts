@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { readDesk } from "../src/database.js";
 import { readSnapshot, report } from "../src/ledger.js";
 import { listenLocal } from "../src/server.js";
 
@@ -126,7 +127,7 @@ test("refuse foreign hosts, origins, writes and unimplemented paths", async t =>
     assert.equal((await fetch(url, { headers: { origin } })).status, 403);
   }
   assert.equal((await fetch(url, { method: "POST", headers: { origin: base } })).status, 405);
-  assert.equal((await fetch(base + "/api/desk")).status, 404);
+  assert.equal((await fetch(base + "/api/events")).status, 404);
   assert.equal((await fetch(base + "/desk.db")).status, 404);
 });
 
@@ -143,4 +144,37 @@ test("CLI refuses hosted mode and bad ports and never creates a missing ledger",
   assert.equal(failed.stdout, "");
   assert(!failed.stderr.includes(home));
   assert(!existsSync(join(home, "parallax")));
+});
+
+test("desk and story reads hide deleted rows and reject corrupt records without echoing them", async t => {
+  const { file, writer } = fixture(t);
+  const base = await local(t, file);
+  writer.exec(`
+    CREATE TABLE story(id TEXT PRIMARY KEY, saved_at INTEGER, deleted_at INTEGER, body TEXT);
+    CREATE TABLE job(story TEXT PRIMARY KEY, step TEXT, run_at INTEGER);
+    INSERT INTO story VALUES ('deleted', 0, 1, 'unreadable private value');
+    INSERT INTO story VALUES ('only', 0, NULL, '{"id":"only","savedAt":0,"private":"secret"}');
+  `);
+  const list = await fetch(base + "/api/v1/desk");
+  assert.equal(list.status, 200);
+  const result = await list.text();
+  assert(!result.includes("secret"));
+  assert.deepEqual(JSON.parse(result).rows.map((row: { id: string }) => row.id), ["only"]);
+  assert.equal((await fetch(base + "/api/story/deleted")).status, 404);
+  const url = base + "/api/story/only";
+  writer.exec("INSERT INTO job VALUES ('only', 'UNKNOWN', 123)");
+  assert.equal((await fetch(url)).status, 503);
+  writer.exec("DELETE FROM job");
+  for (const body of ["bad JSON", '{"id":"another","savedAt":1}', '{"id":"only","savedAt":9007199254740992}',
+    '{"id":"only","savedAt":0,"sources":[{"id":1,"state":"secret"}]}']) {
+    writer.prepare("UPDATE story SET body=? WHERE id='only'").run(body);
+    const failed = await fetch(url);
+    assert.equal(failed.status, 503);
+    assert.deepEqual(await failed.json(), { error: "Cannot read stories.", code: "stories_unavailable" });
+  }
+});
+
+test("the reader opens the database read-only, even when the process can write", t => {
+  const { file } = fixture(t);
+  assert.throws(() => readDesk(file, db => db.exec("DELETE FROM call")), /readonly/i);
 });

@@ -10,7 +10,8 @@ object Demo {
     private fun source(id: Int, publisher: String, title: String, date: String, vararg sentences: String) =
         Source(id, "https://$publisher.example/$id", title, publisher, date, sentences.toList(), state = SourceState.READ, grouped = true, placed = true)
 
-    val quarry = Story("quarry", now - 6 * DAY, Seed(Site.X, "https://x.com/tomasreyk/status/2063381", "", "@tomasreyk", "2026-12-09",
+    val quarry = quarryAt(now)
+    fun quarryAt(now: Long) = Story("quarry", now - 6 * DAY, Seed(Site.X, "https://x.com/tomasreyk/status/2063381", "", "@tomasreyk", "2026-12-09",
         listOf("Nine years of my commits are in Quarry.", "Today I learned they belong to a pricing strategy.")), Topic("Quarry changes its licence"),
         "Quarry left open source. A fork now has a foundation behind it.",
         Note("Quarry Labs moved its database to a licence that blocks competing cloud services.", listOf(Ref(1, 1))),

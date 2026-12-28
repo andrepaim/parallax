@@ -53,3 +53,10 @@ tasks.register<JavaExec>("demo") {
     mainClass.set("dev.parallax.desk.Demo")
     args(providers.gradleProperty("port").getOrElse("4799"))
 }
+
+// Compare the read-only TypeScript API with Kotlin on a disposable desk.
+tasks.register<JavaExec>("readContract") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.parallax.desk.ReadContract")
+    args(layout.buildDirectory.dir("read-contract").get().asFile.absolutePath)
+}

@@ -1,4 +1,5 @@
 import { createServer, type ServerResponse } from "node:http";
+import { desk, story } from "./stories.js";
 import { readSnapshot } from "./ledger.js";
 
 function json(response: ServerResponse, status: number, body: unknown) {
@@ -15,7 +16,7 @@ function json(response: ServerResponse, status: number, body: unknown) {
 }
 
 // This reader has no authentication or provider credentials. Always bind locally.
-export function listenLocal(file: string, port: number) {
+export function listenLocal(file: string, port: number, clock = Date.now) {
   const server = createServer((request, response) => {
     const headers = request.headersDistinct;
     const host = headers.host?.[0]?.toLowerCase();
@@ -29,7 +30,8 @@ export function listenLocal(file: string, port: number) {
       return json(response, 405, { error: "Read-only server.", code: "method_not_allowed" });
     }
 
-    switch (request.url?.split("?", 1)[0]) {
+    const path = request.url?.split("?", 1)[0] ?? "";
+    switch (path) {
       case "/api/v1/health":
         return json(response, 200, { ok: true });
       case "/api/settings":
@@ -46,8 +48,20 @@ export function listenLocal(file: string, port: number) {
           return json(response, 503, { error: "Cannot read desk usage.", code: "ledger_unavailable" });
         }
       }
-      default:
-        return json(response, 404, { error: "Nothing here.", code: "not_found" });
+      default: {
+        try {
+          if (path === "/api/desk" || path === "/api/v1/desk") return json(response, 200, desk(file));
+          const id = /^\/api\/(?:v1\/)?story\/([A-Za-z0-9_-]+)$/.exec(path)?.[1];
+          if (id) {
+            const view = story(file, id, clock());
+            if (view) return json(response, 200, view);
+            return json(response, 404, { error: "This story is no longer on the desk.", code: "story_not_found" });
+          }
+          return json(response, 404, { error: "Nothing here.", code: "not_found" });
+        } catch {
+          return json(response, 503, { error: "Cannot read stories.", code: "stories_unavailable" });
+        }
+      }
     }
   });
   return server.listen(port, "127.0.0.1");
