@@ -16,7 +16,7 @@ type Input = Record<string, unknown>;
 export class Mutations {
   constructor(
     private store: Store,
-    private notify: (id: string, cancel?: boolean) => void,
+    private notify: (id: string, cancel?: "story" | number) => void,
     private busy = (id: string) => false,
   ) {}
   save(data: Input) {
@@ -139,6 +139,7 @@ export class Mutations {
           break;
         }
         case "forget":
+          if (typeof data.question !== "number" || !s.asked.some((q) => q.id === data.question)) return false;
           s.asked = s.asked.filter((q) => q.id !== data.question);
           break;
         case "refresh": {
@@ -199,7 +200,15 @@ export class Mutations {
       store.put(s);
       return true;
     });
-    if (changed) this.notify(id, ["delete", "text", "forget"].includes(action));
+    if (changed)
+      this.notify(
+        id,
+        action === "forget" && typeof data.question === "number"
+          ? data.question
+          : action === "delete" || action === "text"
+            ? "story"
+            : undefined,
+      );
   }
 }
 export function waiting(q: Story["asked"][number]) {

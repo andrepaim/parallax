@@ -17,6 +17,9 @@ export class Pipeline implements Processor {
   async answer(s: Story, q: Story["asked"][number], signal: AbortSignal) {
     await answer(s, q, this.ask, signal);
   }
+  async checkAnswer(s: Story, q: Story["asked"][number], signal: AbortSignal) {
+    await quotes(s, q.points, this.ask, signal, "en");
+  }
   private async read(s: Story, p: Source, deadline: AbortSignal) {
     const domain = p.publisher;
     while (this.reading.has(domain) || this.reading.size >= 8) {

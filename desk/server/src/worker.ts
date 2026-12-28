@@ -6,6 +6,7 @@ export class NeedsText extends Error {}
 export class ProviderError extends Error {}
 export type Processor = {
   step(step: Job["step"], s: Story, signal: AbortSignal): Promise<Job["step"]>;
+  checkAnswer?(s: Story, q: Story["asked"][number], signal: AbortSignal): Promise<void>;
   answer(s: Story, q: Story["asked"][number], signal: AbortSignal): Promise<void>;
 };
 
@@ -29,7 +30,11 @@ export class Worker {
     clearTimeout(this.timer);
     if (!this.stopped) this.timer = setTimeout(() => this.pump(), 0);
   }
-  cancel(id: string) {
+  cancel(id: string, question?: number) {
+    if (question !== undefined) {
+      this.active.get(id + "/" + question)?.stop.abort();
+      return;
+    }
     for (const [key, job] of this.active) if (key === id || key.startsWith(id + "/")) job.stop.abort();
   }
   async stop() {
@@ -94,11 +99,28 @@ export class Worker {
         e instanceof Limit || e instanceof ProviderError ? e.message : "The answer failed. Try again.";
     }
     if (signal.aborted) return;
-    this.store.transaction(() => {
+    const saved = this.store.transaction(() => {
       const current = this.store.get(id);
       const item = current?.asked.find((a) => a.id === qid);
       if (!current || !item || item.askedAt !== q.askedAt || !waiting(item)) return;
       Object.assign(item, q);
+      this.store.put(current);
+      return true;
+    });
+    if (!saved || q.problem || !this.work.checkAnswer || !q.points.some((p) => p.refs.length)) return;
+    // Publish first. A failed optional quote check must never lose a useful answer.
+    this.changed(id);
+    try {
+      await this.work.checkAnswer(s, q, signal);
+    } catch {
+      return;
+    }
+    if (signal.aborted) return;
+    this.store.transaction(() => {
+      const current = this.store.get(id);
+      const item = current?.asked.find((a) => a.id === qid);
+      if (!current || !item || item.askedAt !== q.askedAt || item.answeredAt !== q.answeredAt) return;
+      item.points = q.points;
       this.store.put(current);
     });
   }

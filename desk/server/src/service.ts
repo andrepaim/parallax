@@ -29,7 +29,7 @@ export function serve(file: string, config: string, port: number, processor?: Pr
   const actions = new Mutations(
     store,
     (id, cancel) => {
-      if (cancel) worker.cancel(id);
+      if (cancel !== undefined) worker.cancel(id, cancel === "story" ? undefined : cancel);
       events.changed(id);
       worker.wake();
     },

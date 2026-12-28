@@ -181,3 +181,58 @@ test("HTTP validates writes and concurrent versioned retries create a single sto
   assert.equal((await post("bad")).status, 400);
   assert.equal((await post("x".repeat(200001))).status, 413);
 });
+test("answers survive a failed quote check and forgetting cancels only that question", async (t) => {
+  const { store, api } = fixture(t);
+  const id = api.save({ text }).saved[0]!.id;
+  const s = store.get(id)!;
+  s.sources.push(source.parse({ id: 1, state: "READ", sentences: ["An actual quotation."] }));
+  s.nextId = 2;
+  store.put(s);
+  const first = api.ask(id, { question: "What was said?" });
+  const second = api.ask(id, { question: "Why?" });
+  const checked: number[] = [];
+  let running: AbortSignal | undefined;
+  let cancelled: AbortSignal | undefined;
+  const worker = new Worker(
+    store,
+    {
+      async step(_, s, signal) {
+        running = signal;
+        await once(signal, "abort");
+        return "NAME";
+      },
+      async answer(_, q) {
+        q.points = [
+          { text: "A statement", refs: [{ source: 1, sentence: 0 }], comments: [], passing: [], dated: [] },
+        ];
+      },
+      async checkAnswer(_, q, signal) {
+        checked.push(q.id);
+        if (q.id === first.questionId) {
+          cancelled = signal;
+          await once(signal, "abort");
+        } else throw new Error("No capacity");
+      },
+    },
+    () => {},
+  );
+  const client = new Mutations(store, (id, cancel) => {
+    if (cancel !== undefined) worker.cancel(id, cancel === "story" ? undefined : cancel);
+    worker.wake();
+  });
+  worker.start();
+  try {
+    for (let i = 0; i < 100 && checked.length < 2; i++) await sleep(10);
+    assert.equal(checked.length, 2);
+    assert(store.get(id)!.asked.every((q) => q.answeredAt && q.points.length && !q.problem));
+    client.change(id, "forget", { question: first.questionId });
+    assert.equal(cancelled?.aborted, true);
+    assert.equal(running?.aborted, false);
+    assert.deepEqual(
+      store.get(id)!.asked.map((q) => q.id),
+      [second.questionId],
+    );
+  } finally {
+    await worker.stop();
+  }
+});

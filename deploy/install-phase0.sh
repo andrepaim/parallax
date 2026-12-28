@@ -31,6 +31,39 @@ if [[ ${1:-} == --enable-refresh ]]; then
     exit 0
 fi
 
+# The same restricted commands can temporarily target the Node candidate.
+# Keep the exact previous image available to finish the original recovery run.
+if [[ $# == 1 && ( $1 == --typescript || $1 == --restore-worker ) ]]; then
+    [[ -f $bundle/image && -f $rule && -x $helper ]] || { echo "Install the helper first." >&2; exit 1; }
+    exec 8>"$bundle/refresh.lock"
+    flock -n 8
+    previous=$(<"$bundle/image")
+    [[ $previous =~ ^sha256:[a-f0-9]{64}$ ]]
+    if [[ $1 == --typescript ]]; then
+        /bin/bash deploy/rehearse.sh
+        image=$(docker image inspect --format '{{.Id}}' parallax-server:test)
+    else
+        image=$(<"$bundle/before-typescript")
+    fi
+    [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
+    PARALLAX_PHASE0_IMAGE="$image" /bin/bash "$bundle/runner" smoke
+    exec 9>"$bundle/load.lock"
+    flock -n 9
+    [[ -z $(docker ps -q --filter 'name=^/parallax-phase0-run$') ]] || { echo "Wait for the worker to exit." >&2; exit 1; }
+    if [[ $1 == --typescript && ! -f $bundle/before-typescript ]]; then
+        ln "$bundle/image" "$bundle/before-typescript"
+        docker tag "$previous" parallax-desk:before-typescript
+    fi
+    pin=$(mktemp "$bundle/.image.XXXXXXXXXX")
+    trap 'rm -f -- "$pin"' EXIT
+    printf '%s\n' "$image" > "$pin"
+    mv -T "$pin" "$bundle/image"
+    trap - EXIT
+    if [[ $1 == --restore-worker ]]; then rm "$bundle/before-typescript"; fi
+    echo "Phase 0 checks now use $image. Preview unchanged."
+    exit 0
+fi
+
 # A local build from a reviewed checkout still requires administrator authentication.
 build_image() {
     docker build -f desk/Dockerfile -t parallax-desk:phase0 . </dev/null
