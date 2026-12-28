@@ -13,32 +13,33 @@ Out of scope: several users, moving the legacy app's data, and building the Andr
 | Already in place | Where |
 | --- | --- |
 | The page uses only JSON calls and one event stream | `desk.js`, `/api/*` |
-| Jobs resume after a restart, from the last finished step | `Store.kt`, `Engine.kt` |
+| Jobs resume from the last committed step. An interrupted step can repeat an outside call | `Store.kt`, `Engine.kt` |
 | Data and key folders can be moved with `XDG_DATA_HOME` and `XDG_CONFIG_HOME` | `Main.kt` |
 | Page reading refuses private addresses, which covers Docker's and Tailscale's IPv4 networks | `PublicWeb.kt` |
-| "Seen" is stored on the server, by the server's clock | `Engine.seen` |
+| The server stores the version seen, but `Engine.seen` sends no event to other screens | `Engine.kt` |
 
 | In the way | Where |
 | --- | --- |
 | No sign-in. Safety comes from listening only on `127.0.0.1` | `Server.kt` |
 | `Host` and `Origin` must be the local address, over plain HTTP | `Server.kt` |
 | The page is packed inside the server | `src/main/resources/web` |
-| Sending pasted text or a question twice creates it twice. Links are safe | `Engine.save`, `Engine.ask` |
+| A retry can duplicate text or a question. A link batch commits one story at a time | `Engine.save`, `Engine.ask`, `Store.add` |
 | Messages tell the reader to fix things "on this PC" | `desk.js`, `Codex.kt`, `Monid.kt` |
 | The build needs seven files from the Android folder | `desk/build.gradle.kts` |
+| Four ordinary and two urgent Codex processes can share one sign-in | `Codex.kt` |
 
 ## Target
 
 ```text
-Browser ─┐                         VPS, Docker Compose
-         ├─ HTTPS ─ Tailscale ─┬─ web     Caddy: page files, passes /api on
-Android ─┘   (or a domain)     └─ server  Kotlin: API, jobs, Codex CLI
-                                    └─ volumes: stories · Codex sign-in · Monid key
+Browser ─┐                     VPS, Docker Compose
+         ├─ HTTPS ─ Tailscale Serve ─ web (Caddy) ─ /api/* ─ server (Kotlin)
+Android ─┘                │                                     │
+                      node state                    stories · Codex · Monid
 ```
 
 - **Two images.** `web` can be updated without interrupting jobs in `server`.
 - **One address.** The page and API share an origin, so there is no CORS, and the event stream can use a cookie.
-- **`server` publishes no port.** Only `web` can reach it.
+- **`server` publishes no port.** Only `web` proxies API requests. The Docker host and peers on the backend bridge can reach the container directly, so the API checks credentials itself.
 - **The PC version still works.** `desk/parallax` serves the page folder itself, on `127.0.0.1`, without sign-in.
 - **The Kotlin server, SQLite and the job queue stay.** One reader does not need a framework, PostgreSQL or a separate worker.
 
@@ -47,12 +48,12 @@ Android ─┘   (or a domain)     └─ server  Kotlin: API, jobs, Codex CLI
 | Question | Proposal | Why, and the alternative |
 | --- | --- | --- |
 | Who can reach it | **Tailscale only**, plus sign-in | The API can spend the ChatGPT plan and holds reading history. A public domain also works with the same images: Caddy gets the certificate, and ports 80 and 443 open. The phone then needs no Tailscale app |
-| How AI requests sign in | **ChatGPT plan, with its own `codex login --device-auth` on the VPS** | No extra cost. OpenAI recommends an API key for automation and treats plan sign-in as an advanced option for trusted private machines. An API key is billed per use |
+| How AI requests sign in | **A separate `codex login --device-auth` on the VPS, with one Codex process at a time** | Conditional on phase 0. An API key is the recommended choice for automation and is billed per use. Get approval before switching |
 | Android | **A new thin client**, installed beside the legacy app | The legacy app does its own searching and AI work on the phone, which the server now does |
 
-Never copy the PC's `auth.json` to the VPS. OpenAI says to use one file per machine, because one machine renewing it can sign the other out.
+Give the VPS its own sign-in. OpenAI warns that concurrent jobs or machines sharing `auth.json` can race when refreshing it. Keep the refreshed file on a writable volume. Never seed it again on restart.
 
-The rest of this plan assumes the three proposals. Changing the first affects only `deploy/` and the exposure tests. Changing the second affects only the sign-in command on the VPS.
+The rest of the plan assumes these proposals. Revisit access controls before public exposure. If Codex authentication changes, retest model access, web search, concurrency, latency and cost.
 
 ## Interface details
 
@@ -68,14 +69,22 @@ Every path below starts with `/api/v1`. Bodies are JSON, at most 200,000 bytes a
 | `GET /devices`, `POST /devices/{id}/remove` | List and remove devices | New |
 | `GET /desk`, `GET /story/{id}`, `GET /settings`, `POST /settings` | As today | Path only |
 | `GET /events` | Names the story that changed | Path only |
-| `POST /save` | Save links or text | Optional `requestId` |
-| `POST /story/{id}/ask` | Ask a question | Optional `requestId` |
-| `POST /story/{id}/{seen,refresh,follow,move,text,again,forget,delete,restore}` | As today | Path only |
+| `POST /save` | Save links or text | Optional `requestId`, same `saved` array |
+| `POST /story/{id}/ask` | Ask a question | Optional `requestId`, returns `{storyId, questionId}` |
+| `POST /story/{id}/seen` | Mark the displayed version read | Notify other screens when `seenAt` advances |
+| `POST /story/{id}/{refresh,follow,move,text,again,forget,delete,restore}` | As today | Path only |
 
 - An error is `{"error": "English text", "code": "not_signed_in"}`. Codes are part of the contract and the text is not.
 - A story and a row gain `problemCode` and `retryAt` beside `problem`.
-- `requestId` is a UUID. The server keeps it for seven days with the reply's story or question ID, saved in the same transaction. A repeat returns that ID.
 - `/api/*` without a version is removed in the same change, because the page is its only client.
+
+### Retrying a save or question
+
+- Both clients generate one UUID per submission and reuse it after a lost reply, including offline retries. A deliberate second submission gets a new UUID. Without `requestId` there is no retry guarantee.
+- After authentication, look up the ID before checking whether the story still exists. For seven days, replay the original result for the same operation, target and input. A different fingerprint under the same ID returns `409 request_conflict`. Hash the route, target and normalized input, excluding the UUID. Expire records during normal operation.
+- Validate the whole batch first. In one SQLite transaction, check the unique request ID, apply all story and job writes or append the question, and store the result. Refactor the per-link transactions in `Store.add` so the batch owns the commit. Wake workers and notify screens only after commit.
+- Save the full ordered `saved` array, including every original `new` flag. Undo uses those flags to leave pre-existing stories alone. For `ask`, store both IDs. The page reloads the story and opens the returned question. Replays never recreate deleted stories or forgotten questions.
+- This guarantees one committed change per ID within the window. An interrupted worker can repeat a provider call before its result is committed. Count each attempt, including the separate quote check a successful answer may need.
 
 ### Sign-in
 
@@ -89,7 +98,7 @@ Every path below starts with `/api/v1`. Bodies are JSON, at most 200,000 bytes a
 | Removed device | Its next request gets 401, and its open event stream closes |
 | Local mode | On loopback without `PARALLAX_ORIGIN`, no sign-in, and today's `Host` and `Origin` rules apply |
 
-Three new tables, created if missing, so an existing `desk.db` opens unchanged: `device(id, name, token_hash, created_at, seen_at)`, `pairing(code_hash, name, expires_at)` and `request(id, result, at)`. `pair` and `backup` run as a second process beside the server, so they must not take `desk.lock`.
+Three new tables, created if missing, so an existing `desk.db` opens unchanged: `device(id, name, token_hash, created_at, seen_at)`, `pairing(code_hash, name, expires_at)` and `request(id PRIMARY KEY, fingerprint, result, at)`. `pair` and `backup` run as a second process beside the server, so they must not take `desk.lock`.
 
 ### Settings of the server
 
@@ -98,22 +107,23 @@ Three new tables, created if missing, so an existing `desk.db` opens unchanged: 
 | `PARALLAX_BIND` | `127.0.0.1` | Address to listen on. The container uses `0.0.0.0` |
 | `PARALLAX_ORIGIN` | none | The public address, such as `https://parallax.example.ts.net`. Turns sign-in on |
 | `XDG_DATA_HOME`, `XDG_CONFIG_HOME` | as today | Stories, and the Monid key |
-| `CODEX_HOME` | `~/.codex` | Codex sign-in |
+| `CODEX_HOME` | `~/.codex` | Persistent sign-in dedicated to this server |
+| `PARALLAX_CODEX_SERIAL` | `0` on PC, `1` in Docker | Both queues share one permit when enabled. Keep it enabled for VPS plan sign-in |
 
 ## Order of work
 
 Each phase is one pull request or a few, and leaves the PC version working.
 
-### Phase 0. Can a VPS read the news?
+### Phase 0. Can the VPS run the desk reliably?
 
-**Files:** `desk/Dockerfile`, `desk/Dockerfile.dockerignore`. No application code.
+**Files:** `desk/Dockerfile`, `desk/Dockerfile.dockerignore`, `Codex.kt`, `CodexTest.kt` and a manual load test under `desk/`. Keep the existing PC defaults and the sequential `probe`.
 
-This comes first because it can stop the plan. The desk plan already warns that sites answer cloud servers differently.
+Measure page access, sign-in over time, capacity and account limits before committing to the VPS.
 
-1. Write `desk/Dockerfile`: build with a JDK, run on a slim JRE, and add a pinned Codex CLI (0.180.0 is the version in use). The build context is the repository root, because of the seven Android files. The ignore file admits only those and `desk/`.
-2. Sign in to Codex on the VPS and add the Monid key.
-3. Stop the desk on the PC, because both count towards the same Monid limits.
-4. Run the existing `probe` command with the same ten links as step 0.
+1. Write `desk/Dockerfile`: build with a JDK, run on a slim JRE, and add a pinned Codex CLI (0.180.0 is the version in use). The build context is the repository root, because of the seven Android files. The ignore file admits only those and `desk/`. Provide a writable temporary directory for the SQLite native library and Codex scratch files on the read-only image.
+2. Sign in on the VPS and add the Monid key. For plan sign-in, serialize all `codex exec` calls across both queues, including web search. Acquire the shared permit before counting the call and starting its timeout. Release it only after the process exits.
+3. Stop the PC desk before making live requests. `Usage` tracks rolling limits in a local database. Stopping one machine does not transfer its counters. Account for calls on both machines, including probes, or wait for the longest window (24 hours) to clear before switching. Use the same limits on both.
+4. Run `probe` with the same ten links as step 0. It measures one story at a time. Run the separate load and sign-in tests below with the intended production settings.
 
 | Check | PC, 26 December | Continue if the VPS gets |
 | --- | --- | --- |
@@ -121,27 +131,30 @@ This comes first because it can stop the plan. The desk plan already warns that 
 | Pages read, of those found | 167 of 202 (83%) | at least 70% |
 | First timeline within 30 seconds | 10 of 10 | at least 7 |
 | Codex answers and web search, inside the container | work | both work |
-| Memory at the peak, with up to six Codex processes | not measured | fits the VPS |
+| Sign-in across renewal and container recreation | not measured | a real request succeeds after each, without another login |
+| Four stories and two urgent requests submitted together | not measured | all finish within the VPS resource budget, with no out-of-memory kill or lost work |
+| Calls across both machines | counted locally | combined usage stays within every rolling limit |
 
-**If page reading fails:** run the same containers on a computer at home and reach them through Tailscale. Phases 1 to 4 do not change. Do not work around publishers' refusals.
+**If page reading fails**, run the same containers at home through Tailscale. **If sign-in or performance fails**, keep the PC setup while evaluating an approved API key or a lower workload. Repeat the checks with the chosen configuration. An unobserved renewal stays pending. Do not work around publishers’ refusals.
 
 ### Phase 1. A stable API with sign-in
 
 This is what both interfaces depend on.
 
-**Files:** `Server.kt`, `Main.kt`, `Store.kt`, `Engine.kt`, `View.kt`, new `Auth.kt`, and the paths in `desk.js`.
+**Files:** `Server.kt`, `Main.kt`, `Store.kt`, `Engine.kt`, `View.kt`, new `Auth.kt`, and `desk.js`.
 
 - **Version.** Move to `/api/v1`. Fields may be added but not renamed or removed. Clients ignore fields they do not know.
 - **Sign-in per device.** `parallax-desk pair "Phone"` prints a link and QR code, valid once for ten minutes. The device exchanges it for a random token, and the server stores only its hash. Settings lists devices and can remove them.
   - Browser: `HttpOnly`, `Secure`, `SameSite=Strict` cookie. The `Origin` check stays.
   - Android: the same kind of token in an `Authorization` header.
 - **Addresses.** `PARALLAX_BIND` and `PARALLAX_ORIGIN`. The server refuses to start on anything but loopback without an origin, and sign-in is then always on.
-- **Safe repeats.** `save` and `ask` accept an ID made by the client, so a retry on a poor connection adds nothing twice.
+- **Safe repeats.** Implement the transaction and client retry rules above. Update `desk.js` to consume the new `ask` reply.
+- **Read marks.** Keep the existing server clock and monotonic `seenAt`. Emit `changed(id)` after a committed advance. Other screens reload through `/events`. Older or repeated marks must not cause an event loop.
 - **Machine-readable problems.** Keep the English text and add a code and `retryAt`. The page currently finds times inside sentences with a pattern.
 - **Status.** `/api/v1/health` says only that the server runs. `/api/v1/status`, behind sign-in, reports Codex signed out, a refused Monid key and overdue jobs. On a VPS nobody sees the terminal.
 - **Contract tests.** Save example replies as JSON files. The server tests must produce them, and each client's tests must read them.
 
-**Done when** requests without a token, with a removed device's token, a reused pairing code or another site's `Origin` are refused; the existing `ServerTest` cases pass with only their paths changed; and the PC version starts as before.
+**Done when** protected routes reject missing and revoked tokens, pairing codes work only once, and foreign origins are refused. Existing `ServerTest` cases pass with only their paths changed and the PC version starts as before.
 
 ### Phase 2. The page on its own
 
@@ -150,7 +163,7 @@ This is what both interfaces depend on.
 - Move `desk/src/main/resources/web` to `desk/web`. The server serves a folder only when started with `--web`, which `desk/parallax` does.
 - Add the `web` image: Caddy, the page files, compression, and the security headers the server sends today.
 - Add the pairing screen, the device list and server status. Replace the messages about "this PC".
-- Run `check-page.mjs` against both the local version and the containers.
+- Run `check-page.mjs` against both the local version and the containers. Accept an HTTPS base URL and use two independent browser sessions for synchronization checks.
 
 A story reply was 70 to 142 KB in the ten test stories, and 12 to 26 KB compressed. Compression is enough, so partial updates are not needed.
 
@@ -161,19 +174,21 @@ A story reply was 70 to 142 KB in the ten test stories, and 12 to 26 KB compress
 **Files:** `deploy/compose.yaml`, `deploy/README.md`, `Main.kt`, `Store.kt`, `.github/workflows/desk.yml`, `README.md`, `desk/README.md`.
 
 - `deploy/compose.yaml` with `server`, `web` and `tailscale`. Not the root `compose.yaml`, which Pronto generates.
-- Containers run as an ordinary user with a read-only filesystem and no extra privileges. Three volumes: stories, Codex sign-in (writable, because it renews itself) and the Monid key (read-only).
-- Allow programs to run from the server's temporary folder, or point `org.sqlite.tmpdir` elsewhere. SQLite unpacks its library there, and Docker blocks that by default.
-- Add `parallax-desk backup FILE`, using SQLite's `VACUUM INTO`. Run it nightly, keep a copy off the VPS, and test a restore.
+- Run containers as ordinary users with read-only root filesystems and no extra privileges. Mount four volumes, each only where needed. `server` gets stories, writable Codex state and a read-only Monid key. `tailscale` gets its own writable `TS_STATE_DIR=/var/lib/tailscale` so recreating it preserves the node identity.
+- Use Tailscale Serve for private HTTPS to `web`. Attach only `web` and `server` to the backend bridge. Keep outbound access for retrieval. Publish no backend port.
+- Keep the writable temporary directory tested in phase 0. If it is mounted `noexec`, set `org.sqlite.tmpdir` to a writable directory that permits loading the SQLite library.
+- Add `parallax-desk backup FILE` using SQLite’s `VACUUM INTO`. Run it nightly, keep a copy off the VPS, and test a restore. Treat snapshots as private.
+- Add `parallax-desk restore FILE` for an empty data directory with the server stopped. Take `desk.lock`, check integrity on a staged copy and clear `device` and `pairing` in a transaction before making it live. Fail closed if any step fails. Preserve stories, jobs, usage, settings and retry records. Account for provider calls since the snapshot before resuming jobs. Pair devices again. A normal restart keeps device access.
 - Build the images in GitHub Actions on `desk-v*` tags. Tags starting with `v` would trigger Pronto's deployment.
 
 Moving the stories:
 
-1. Run `desk/parallax autostart off` and stop the desk on the PC.
+1. Run `desk/parallax autostart off` and stop the desk on the PC. Account for any recent VPS test calls missing from the PC ledger as in phase 0.
 2. Make a copy with `backup`. Copying only `desk.db` can lose recent changes, because they sit in a second file until SQLite merges them.
-3. Restore it on the VPS, start, and compare the number of stories.
+3. Run `restore` on the VPS, start, pair again and compare story, source and question counts.
 4. Keep the PC copy, unused, for two weeks. Two running servers would check every story twice and pass the limits.
 
-**Done when** every story is there, one overdue check has finished, a restart mid-story continues it, a backup restores, and a port scan of the VPS's public address finds no Parallax port.
+**Done when** every story is there, one overdue check has finished, a restart mid-story resumes it, a restore requires fresh pairing, and only the private HTTPS endpoint is reachable by clients.
 
 Then update the README. "Runs on your own PC", "no hosted service" and the data table will no longer be true for this setup.
 
@@ -192,7 +207,7 @@ A new module, `android/client`, in Kotlin and Compose, with its own application 
 | Need | Approach |
 | --- | --- |
 | Sign in | Scan the pairing QR code. Keep the token encrypted with a key from Android Keystore |
-| Share a link | Send `save` with its own ID. Queue it with WorkManager when offline |
+| Share a link | Persist the submission and UUID together in WorkManager. Retry with the same ID for up to seven days, then ask before resubmitting |
 | Live updates | The event stream while the app is open. On return, load again |
 | Notifications | Ask the server every few hours with WorkManager. Stories are checked every six hours at most, so push and Google services are not needed |
 | Reading offline | Keep the last reply for each story, read-only |
@@ -213,6 +228,12 @@ Tests are written with the change they cover, and a phase is merged only when it
 
 No workflow runs the desk's tests today. `.github/workflows/desk.yml` is added in phase 1 with the first two levels, and gains the third in phase 2. Docker is not enabled in the WSL distribution used for development, so container tests run in GitHub Actions until it is.
 
+### Phase 0, automated
+
+**`CodexTest.kt`**
+
+- with a fake CLI and serialization enabled, ordinary and urgent requests never overlap. Cancelling a queued call consumes no quota. Failure or cancellation releases the permit once the process exits
+
 ### Phase 0, by hand on the VPS
 
 | # | Test | Expected |
@@ -222,9 +243,12 @@ No workflow runs the desk's tests today. `.github/workflows/desk.yml` is added i
 | 0.3 | `codex login status` after recreating the container | Still signed in |
 | 0.4 | One AI request without tools, and one with web search | Both return an answer that `parseCodex` accepts |
 | 0.5 | `probe` with the ten step 0 links | The limits in the phase 0 table |
-| 0.6 | Watch `docker stats` during 0.5 | Peak memory recorded, and nothing is stopped for lack of memory |
+| 0.6 | Submit four stories and two urgent requests together, separately from `probe` | Record peak memory, CPU, queue delay, end-to-end latency and maximum simultaneous CLI processes. All six finish. Plan sign-in allows one active process |
+| 0.7 | Interrupt the loaded server and restart it with the same volumes | Pending work resumes, committed results remain unique, repeated provider attempts count against usage |
+| 0.8 | Run periodic real requests through a normal credential renewal, then recreate the container and repeat | Authentication continues without manual login. Confirm renewal without recording secrets. A fresh login alone cannot pass this check |
+| 0.9 | Compare usage before and after the run across both machines | Combined minute, hour and day totals respect the applicable limits. Include AI calls, searches, rendered pages and social requests |
 
-Record the results in this file, without links or page text.
+Record configuration, resource limits, timings, usage totals and outcomes in this file. Omit links, page text and credentials. Compare latency under the selected concurrency policy with the sequential baseline.
 
 ### Phase 1, automated
 
@@ -248,20 +272,24 @@ Record the results in this file, without links or page text.
 - the server does not start on `0.0.0.0` without `PARALLAX_ORIGIN`
 - on loopback without an origin, everything works without sign-in, as today
 - `/health` reveals nothing except that the server runs
-- the Monid key, tokens and hashes appear in no reply
+- no reply exposes the Monid key or stored hashes. Only a successful app pairing returns a raw device token in JSON
 
 **`EngineTest.kt` and `StoreTest.kt`, new cases**
 
 - the same text saved twice with one `requestId` gives one story, also after a restart
-- the same question sent twice with one `requestId` is asked once and counts as one AI request
+- concurrent retries after a lost reply return the same story and question IDs. One question starts one answer workflow, with the optional quote check counted separately
+- a batch with a new link and an existing link replays the same ordered IDs and `new` flags. Undo removes only the new story
+- interrupt a batch before commit and check that no partial stories, jobs or request record remain. Retry after commit and restart without repeating writes
+- reuse an ID with a different route, story or input and expect `409 request_conflict`. Verify expiry after seven days with a controlled clock
 - the same text with two IDs gives two stories, as today
-- a repeat of a save whose story was deleted does not bring it back
+- replay after deletion or forgetting a question returns the original result without restoring anything
+- a newer read mark emits one story event after commit. Equal and older marks emit none and leave the newer mark intact
 - a database made by the current version opens with every story, job and setting intact. The file is made from the invented story
 - a reached limit gives `problemCode` and `retryAt` that match the text
 
 **`ContractTest.kt`, new**
 
-- the desk, story, settings, status and error replies for the invented story equal the files in `desk/contract/`, with times fixed
+- the desk, story, save, ask, settings, status and error replies for the invented story equal the files in `desk/contract/`, with times fixed
 - removing or renaming a field fails, and adding one asks only for new files
 
 ### Phase 2, automated
@@ -275,6 +303,8 @@ Record the results in this file, without links or page text.
 - a lost connection says the server cannot be reached, and the page recovers by itself when it returns
 - status shows Codex signed out and a refused Monid key
 - text from other sites still appears as text, never as HTML
+- drop the first save and ask replies after commit. The browser retries with the original IDs, offers the correct Undo and opens the question once
+- with the desk visible on the PC, read an updated story in a second session. Its unread badge clears over the event stream within two seconds without polling. A stale tab cannot reverse the mark
 
 **`deploy/check.sh`**
 
@@ -282,31 +312,33 @@ Record the results in this file, without links or page text.
 - replies are compressed, and the event stream is not held back by it
 - the page has the same security headers as today, compared by value
 - paths outside the page folder, such as `/../` and `/Caddyfile`, answer 404
-- the `server` container cannot be reached from the host
+- inspect the container port bindings and verify `server` publishes none. Check that an unrelated container on a separate network cannot reach it and that a direct request to `/api/v1/desk` with the correct host and no token returns 401. The Docker host can reach bridge addresses
 - recreating `web` while a story is being built leaves its job and result untouched
 
 ### Phase 3, automated
 
-- a backup taken while stories are being written opens, passes `PRAGMA integrity_check` and has every finished change
+- a backup taken while stories are being written opens, passes `PRAGMA integrity_check` and contains every change committed before the snapshot began
 - a backup includes changes that are still in the `-wal` file
 - `backup` refuses to replace an existing file
 - `pair` and `backup` work while the server runs
-- killing the `server` container in the middle of a story and starting it again finishes that story once
-- both containers run as an ordinary user with a read-only filesystem
+- killing the `server` container in the middle of a story and starting it again produces one committed result. Simulate a crash after a provider responds but before commit and account for the repeated call
+- pair a device and issue another code, take a backup, then revoke the device. Restore that backup before the code expires. The old token and code both fail, fresh pairing succeeds and a normal restart retains the new device
+- a corrupt snapshot leaves the destination unused. Restore refuses a running server or an existing database
+- `server` and `web` run as ordinary users with read-only root filesystems
 - a `desk-v*` tag publishes images, and pull requests publish nothing
 
 ### Phase 3, by hand on the VPS
 
 | # | Test | Expected |
 | --- | --- | --- |
-| 3.1 | Scan the public address from outside the tailnet | No Parallax port. SSH only |
+| 3.1 | Check the public address from outside the tailnet and the backend port from a tailnet client | No public Parallax service and no direct backend access. Private HTTPS works from an authorized client |
 | 3.2 | Open the address from a device outside the tailnet | No connection |
 | 3.3 | Compare numbers of stories, sources and questions with the PC copy | Equal |
-| 3.4 | Restart the VPS | Everything starts by itself, and overdue stories are checked |
-| 3.5 | Restore last night's backup into an empty volume | The same stories |
+| 3.4 | Recreate `tailscale` with its volume, then restart the VPS | Same node identity and HTTPS address, no duplicate node, existing devices still work and overdue stories resume |
+| 3.5 | Restore last night’s backup into an empty volume with live jobs stopped | Story, source and question counts match the snapshot. Old credentials fail. Pair again before use |
 | 3.6 | Sign Codex out | The page says so. After signing in again, waiting stories continue |
 | 3.7 | Save one link each from X, Reddit, Hacker News and a news site | Four complete stories |
-| 3.8 | Leave it running for a week | No missed check, no passed limit, stable memory |
+| 3.8 | Leave it running for a week | No missed check, no exceeded limit, stable memory and no unexpected sign-out |
 
 ### Phase 4
 
@@ -317,7 +349,7 @@ By hand on the phone: install it, share from X, Reddit and a browser, read a sto
 ### Later, the Android app
 
 - The replies in `desk/contract/` are read by the app's own tests, including one with an unknown field.
-- Unit tests with MockWebServer: sign-in, 401 after removal, a lost reply followed by a retry with the same `requestId`, and a dropped event stream.
+- Unit tests with MockWebServer: sign-in, 401 after removal, a lost reply followed by a retry with the same `requestId` across a process restart, confirmation after the retry window, and a dropped event stream.
 - Device tests on Android 10 and 15, as for the legacy app: pairing, sharing, sharing while offline, rotation, dark theme and large text.
 - An update from the server appears as one notification, and none appears for a story already read on the PC.
 
@@ -331,14 +363,16 @@ By hand on the phone: install it, share from X, Reddit and a browser, read a sto
 | Risk | Answer |
 | --- | --- |
 | Publishers refuse the VPS | Phase 0 measures it before anything else is built |
-| Codex signs out, and stories stop quietly | Server status on the page. Sign in again with one command |
+| Concurrent Codex jobs race during sign-in renewal | Serialize plan-authenticated calls. Test renewal in phase 0 and surface sign-out in server status |
+| Restoring an old backup could authorize a removed device | Clear all device and pairing records before serving a restored database |
 | A Codex update changes its options or output | Pinned version. Run the probe before changing it |
 | Codex's own sandbox does not start inside Docker | Its tools are already disabled, so it may not matter. Phase 0 shows it |
 | Someone gets into the VPS | They get the stories, the Codex sign-in and the Monid key. Only SSH with keys, automatic security updates, and removing both credentials from their accounts |
-| The limits are shared with the PC | Only one server runs at a time |
+| The PC and VPS share limits but keep separate counters | Run one server at a time and account for both ledgers during each switch |
 
 ## Sources
 
-- [Codex sign-in](https://learn.chatgpt.com/docs/auth) and [Codex sign-in for automation](https://learn.chatgpt.com/docs/auth/ci-cd-auth). Device sign-in is in beta and must be enabled in ChatGPT's security settings. Read through a summary, so check the wording before phase 0.
-- [Tailscale with Docker](https://tailscale.com/docs/solutions/host-private-server-docker)
+- [Codex sign-in](https://learn.chatgpt.com/docs/auth) and [Codex authentication for automation](https://learn.chatgpt.com/docs/auth/ci-cd-auth). Device sign-in is in beta and must be enabled in ChatGPT’s security settings. The automation guide covers token renewal and concurrent jobs.
+- [Tailscale with Docker](https://tailscale.com/docs/solutions/host-private-server-docker) and [persistent node state](https://tailscale.com/docs/features/containers/docker/docker-params)
+- [Docker bridge networking and published ports](https://docs.docker.com/engine/network/port-publishing/)
 - Step 0 results, kept outside Git with the stories
