@@ -1,0 +1,49 @@
+{
+  "rows": [
+    {
+      "id": "quarry",
+      "headline": "Quarry left open source. A fork now has a foundation behind it.",
+      "savedAt": 1799481600000,
+      "doing": "",
+      "problem": "",
+      "needsText": false,
+      "following": true,
+      "fresh": 2,
+      "waiting": 0,
+      "origin": "From a post by @tomasreyk on X",
+      "site": "X",
+      "marks": [
+        {
+          "date": "2027-01-15",
+          "new": false,
+          "planned": true
+        },
+        {
+          "date": "2026-12-23",
+          "new": true,
+          "planned": false
+        },
+        {
+          "date": "2026-12-09",
+          "new": false,
+          "planned": false
+        },
+        {
+          "date": "2026-12-08",
+          "new": false,
+          "planned": false
+        }
+      ],
+      "split": [
+        1,
+        1,
+        1
+      ],
+      "seenAt": 1799827200000,
+      "sources": 3,
+      "events": 4,
+      "newsAt": 1799996400000
+    }
+  ],
+  "search": false
+}
