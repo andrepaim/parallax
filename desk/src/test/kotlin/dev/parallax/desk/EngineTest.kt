@@ -14,6 +14,7 @@ class EngineTest {
     @get:Rule val folder = TemporaryFolder()
     private val server = MockWebServer()
     private var time = java.time.Instant.parse("2026-12-26T12:00:00Z").toEpochMilli()
+    private var searchResults = "[]"
     private var charge = 0
     private var upstream = 200
     private val runs = mutableListOf<String>()
@@ -28,7 +29,7 @@ class EngineTest {
             val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
             if (path == "/v1/inspect") return MockResponse().setBody("""{"price":{"type":"PER_CALL","amount":{"value":0,"currency":"USD"}}}""")
             synchronized(runs) { runs.add(body.text("endpoint")) }
-            val output = if (body.text("endpoint") == "/free/search") """{"results":[]}""" else """{"posts":[]}"""
+            val output = if (body.text("endpoint") == "/free/search") """{"results":$searchResults}""" else """{"posts":[]}"""
             return MockResponse().setBody("""{"cost":{"value":$charge,"currency":"USD"},"status":"COMPLETED","providerResponse":{"httpStatus":$upstream},"output":$output}""")
         }
     }
@@ -109,6 +110,21 @@ class EngineTest {
         assertEquals("the post was not read again", 0, (0 until server.requestCount).count { server.takeRequest().path!!.startsWith("/hn/items") && it >= before })
         assertEquals("", store.get(id)!!.problem)
         loop.cancelAndJoin(); store.close()
+    }
+
+    @Test fun `Monid diagnostic requires a usable result and only charges the search ledger`() = runBlocking {
+        Store(null).use { store ->
+            val usage = Usage(store, store::settings)
+            val monid = Monid({ "test-key" }, usage, server.url("/v1/"))
+            assertTrue(runCatching { checkMonidSearch(monid) }.exceptionOrNull() is IllegalStateException)
+            searchResults = """[{"url":"https://127.0.0.1/private"}]"""
+            assertTrue(runCatching { checkMonidSearch(monid) }.exceptionOrNull() is IllegalStateException)
+            searchResults = """[{"url":"https://www.nasa.gov/launch"}]"""
+            checkMonidSearch(monid)
+            assertEquals(List(3) { "/free/search" }, runs)
+            assertEquals(3, usage.today(Usage.SEARCH))
+            assertEquals(0, usage.today(Usage.AI))
+        }
     }
 
     @Test fun `a charge stops every later call`() = runBlocking {

@@ -29,6 +29,7 @@ data class Task(val name: String, val instructions: String, val schema: String, 
 class Codex(private val usage: Usage, private val command: String = "codex", private val model: String = "gpt-6.3-astra",
             private val quickModel: String = "gpt-6.2-sol", private val timeoutMs: Long = 240_000,
             serial: Boolean = System.getenv("PARALLAX_CODEX_SERIAL") == "1",
+            private val requireSearchEvent: Boolean = false,
             private val onStart: (Task, Long) -> Unit = { _, _ -> }) : Ai {
     private val slots = Semaphore(if (serial) 1 else 4)
     /** In the container, both queues must share one permit while the CLI can refresh its sign-in. */
@@ -90,7 +91,7 @@ class Codex(private val usage: Usage, private val command: String = "codex", pri
                     process.descendants().forEach { it.destroyForcibly() }
                     process.destroyForcibly().waitFor()
                 }
-                parseCodex(lines, web, needsLogin)
+                parseCodex(lines, web, needsLogin, requireSearchEvent)
             } finally { Files.deleteIfExists(schema) }
         } finally { folder.toFile().deleteRecursively() }
     }
@@ -106,7 +107,8 @@ private val answerItems = setOf("agent_message", "reasoning", "error")
 private val searchItems = answerItems + setOf("web_search", "tool_call")
 
 /** An answer counts only if Codex finished and used no tool beyond what the request allowed. */
-internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean = false): JsonObject {
+internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean = false, requireSearchEvent: Boolean = false): JsonObject {
+    var searched = false
     var answer: String? = null
     var finished = false
     var problem = ""
@@ -118,6 +120,7 @@ internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean =
                 val type = item.text("type")
                 if (type !in (if (web) searchItems else answerItems) || type == "tool_call" && item.text("tool") !in setOf("exec", "wait"))
                     throw AiFailed("The AI tried to use a tool, so its answer was discarded.")
+                if (type == "web_search" && event.text("type") == "item.completed") searched = true
                 if (type == "agent_message" && event.text("type") == "item.completed") answer = item.text("text")
             }
             "turn.completed" -> finished = true
@@ -130,5 +133,6 @@ internal fun parseCodex(lines: List<String>, web: Boolean, needsLogin: Boolean =
             "401" in problem || "unauthorized" in problem.lowercase() -> "Codex is signed out. Sign in to Codex on the machine running Parallax, then try again."
         else -> "The AI did not finish its answer."
     })
+    if (web && requireSearchEvent && !searched) throw AiFailed("The CLI did not confirm a completed web search.")
     return try { JsonParser.parseString(answer).asJsonObject } catch (_: RuntimeException) { throw AiFailed("The AI returned an unreadable answer.") }
 }

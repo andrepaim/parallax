@@ -67,6 +67,6 @@ private fun serve(port: Int) {
     Runtime.getRuntime().addShutdownHook(thread(start = false) { server.close(); runBlocking { withTimeoutOrNull(3000) { scope.coroutineContext.job.cancelAndJoin() } }; store.close() })
 }
 private fun usage(): Nothing {
-    System.err.println("Usage: parallax-desk [serve [PORT]]\n       parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER\n       parallax-desk phase0 check|usage|ai|read LINKS|load LINKS RUN_NAME")
+    System.err.println("Usage: parallax-desk [serve [PORT]]\n       parallax-desk probe LINKS_FILE NEW_RESULTS_FOLDER\n       parallax-desk phase0 check|usage|search|ai|web|read LINKS|load LINKS RUN_NAME")
     exitProcess(2)
 }

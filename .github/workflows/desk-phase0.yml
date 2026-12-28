@@ -1,7 +1,7 @@
 name: Desk Phase 0
 on:
   push:
-    branches: [desk/backend-split]
+    branches: ['desk/**']
     paths: ['desk/**', 'android/app/src/**', '.github/workflows/desk-phase0.yml']
 permissions:
   contents: read

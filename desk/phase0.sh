@@ -3,7 +3,7 @@
 set -euo pipefail
 image=parallax-desk:phase0
 opts=(--read-only --cap-drop=ALL --security-opt=no-new-privileges
-      --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m,mode=1777 --pids-limit=256)
+      --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m,mode=1777 --pids-limit=256 --cpus=1.5 --memory=3g)
 scratch=uid=10001,gid=10001,mode=0700
 name=parallax-phase0-run
 run=(docker run --rm --name "$name" "${opts[@]}" -v parallax-phase0-data:/data)
@@ -30,21 +30,25 @@ case ${1:-} in
   usage)
     "${run[@]}" --network none "$image" phase0 usage
     ;;
-  read|probe|load|ai)
+  read|probe|load|ai|web|search)
     args=()
     case $1 in
       read) args=(phase0 read /tmp/links) ;;
       probe) args=(probe /tmp/links "/data/results-$(date -u +%Y%m%dT%H%M%SZ)") ;;
       load) args=(phase0 load /tmp/links "${3:?Supply a run name}") ;;
-      ai) args=(phase0 ai) ;;
+      ai|web|search) args=(phase0 "$1") ;;
     esac
     if [[ $1 == read ]]; then
       run+=(--tmpfs "/codex:$scratch")
+    elif [[ $1 == search ]]; then
+      run+=(-v "$config:ro" --tmpfs "/codex:$scratch")
+    elif [[ $1 == ai || $1 == web ]]; then
+      run+=(-v "$auth")
     else
       run+=(-v "$auth" -v "$config:ro")
     fi
     input=/dev/null
-    if [[ $1 != ai ]]; then input=${2:?Supply a links file}; fi
+    case $1 in read|probe|load) input=${2:?Supply a links file} ;; esac
     "${run[@]}" -i --entrypoint sh "$image" -ec '
       umask 077
       cat > /tmp/links
@@ -57,5 +61,5 @@ case ${1:-} in
       /opt/desk/bin/parallax-desk "$@"
     ' phase0 "${args[@]}" < "$input"
     ;;
-  *) echo 'Usage: phase0.sh check|login|status|monid|usage|ai|read LINKS|probe LINKS|load LINKS RUN_NAME' >&2; exit 2 ;;
+  *) echo 'Usage: phase0.sh check|login|status|monid|usage|search|ai|web|read LINKS|probe LINKS|load LINKS RUN_NAME' >&2; exit 2 ;;
 esac
