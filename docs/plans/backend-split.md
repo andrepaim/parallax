@@ -1,6 +1,6 @@
 # Backend on a VPS, separate interfaces · Plan
 
-**Status: proposed on 28 December 2026. Nothing is built, and the three [decisions](#decisions) are open.** Follows the [desk plan](desk.md).
+**28 December 2026 · Phase 0 implemented, live-account checks pending.** See the [measurements](#phase-0-results) before starting phase 1. The three [decisions](#decisions) remain proposals. Follows the [desk plan](desk.md).
 
 ## Goal
 
@@ -116,7 +116,7 @@ Each phase is one pull request or a few, and leaves the PC version working.
 
 ### Phase 0. Can the VPS run the desk reliably?
 
-**Files:** `desk/Dockerfile`, `desk/Dockerfile.dockerignore`, `Codex.kt`, `CodexTest.kt` and a manual load test under `desk/`. Keep the existing PC defaults and the sequential `probe`.
+Run the [Phase 0 checks](../../desk/PHASE0.md) with `desk/phase0.sh`. `PhaseZero.kt` runs the manual diagnostics separately from the unchanged sequential `probe`. The existing PC defaults still apply.
 
 Measure page access, sign-in over time, capacity and account limits before committing to the VPS.
 
@@ -226,7 +226,7 @@ Tests are written with the change they cover, and a phase is merged only when it
 | Containers | Every pull request | `deploy/check.sh`, new: builds both images and starts them with the invented story |
 | Real sites and accounts | By hand, on the VPS | `probe` and the lists below |
 
-No workflow runs the desk's tests today. `.github/workflows/desk.yml` is added in phase 1 with the first two levels, and gains the third in phase 2. Docker is not enabled in the WSL distribution used for development, so container tests run in GitHub Actions until it is.
+The branch-only `desk-phase0.yml` builds the image, runs the desk tests and checks the offline container. Replace it with `desk.yml` in phase 1 for the first two levels and add the two-image checks in phase 2. Real accounts stay off CI.
 
 ### Phase 0, automated
 
@@ -249,6 +249,21 @@ No workflow runs the desk's tests today. `.github/workflows/desk.yml` is added i
 | 0.9 | Compare usage before and after the run across both machines | Combined minute, hour and day totals respect the applicable limits. Include AI calls, searches, rendered pages and social requests |
 
 Record configuration, resource limits, timings, usage totals and outcomes in this file. Omit links, page text and credentials. Compare latency under the selected concurrency policy with the sequential baseline.
+
+### Phase 0 results
+
+28 December 2026 · [VPS test revision](https://github.com/andrepaim/parallax/commit/099a7f3cd76becdc5b9610c556985ba57e272a00). Keep phase 1 on hold pending the live measurements.
+
+| Check | Observed |
+| --- | --- |
+| Image and offline startup | [GitHub Actions](https://github.com/andrepaim/parallax/actions/runs/52291514063) built the JRE image, ran the desk tests and checked startup with a read-only root and no network. A disposable test value verified the private Monid configuration mount |
+| VPS environment | Docker Manager skipped the Compose build. Used a temporary Temurin 21 JDK container on the VPS with the same source revision, UID 10001, 1.5 CPUs, 3 GiB memory, read-only root, writable tmpfs, no capabilities or published ports |
+| VPS full checkout | Gradle 8.13 built the distribution in 78 s including 76 tests across eight suites. Zero failures, errors or skips. The tests include simulated CLI contention and an interrupted four-story, two-question run with local fixtures |
+| VPS runtime check | Codex CLI 0.180.0 archive checksum and version verified. Serial mode enabled. SQLite wrote and reopened the database |
+| Direct publisher access | 9 of 10 new public articles opened, one needed pasted text. Successful reads took 110 to 5,736 ms, median 1,375 ms. This sample differs from the PC baseline and uses no search or remote rendering |
+| Resource usage | Whole VPS build, test and read container peaked at 1.87 GiB and used 117.1 CPU seconds. This includes compilation and tmpfs. Live load remains unmeasured |
+| Usage | The isolated run used zero AI, search, rendered-page and social calls. The PC desk was active. Reconcile the two ledgers before live testing |
+| Still pending | Run the final JRE image on the VPS, verify dedicated Codex sign-in across recreation and renewal, check Monid, then run the full probe, timed concurrent load and forced restart. Record peak resources and combined account usage |
 
 ### Phase 1, automated
 
