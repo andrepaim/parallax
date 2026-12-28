@@ -1,6 +1,6 @@
 # Parallax desk
 
-A web app that runs on your PC. Paste a link to a post or an article and carry on reading. Parallax builds a timeline of the story, shows the distinct points of view in their own words, and keeps both up to date.
+Run the desk on your PC or try the [VPS preview](../deploy/README.md). Paste a link to a post or an article and carry on reading. Parallax builds a timeline of the story, shows the distinct points of view in their own words, and keeps both up to date.
 
 ## Start it
 
@@ -35,7 +35,7 @@ The local default remains `127.0.0.1`. Set `PARALLAX_ORIGIN` to the exact public
 
 The server [verifies the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) and checks the verified email. It trusts no identity headers from the proxy. Select **Settings → Sign out of Parallax** to end the current session. Sessions expire after 12 hours or when the server restarts. Restart after changing the owner. Google sign-in is independent of the Codex and Monid accounts.
 
-## What leaves the PC
+## What leaves the desk
 
 | To | What |
 | --- | --- |
@@ -43,9 +43,10 @@ The server [verifies the Google ID token](https://developers.google.com/identity
 | Codex | Text, titles and dates of the pages, comments and pasted text it compares, and the questions you ask. Web search receives only the topic and its search phrases |
 | Publishers and X | Requests for their public pages and posts |
 | Algolia, which runs Hacker News search | Search words and thread numbers |
+| Google sign-in (VPS only) | A request to verify your identity and email address. No story text is sent for sign-in |
 | Google Fonts | A request for the two typefaces |
 
-By default, stories are stored in `~/.local/share/parallax/desk.db`, which only your account can read.
+The PC stores stories in `~/.local/share/parallax/desk.db` by default. The VPS preview uses a separate Docker volume. Stories and usage counts do not sync between the two installations.
 
 ## How it stays honest
 

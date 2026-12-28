@@ -2,10 +2,10 @@
   <img src="docs/icon.svg" width="96" height="96" alt="Two overlapping squares in Parallax blue">
   <h1>Parallax</h1>
   <p><strong>Paste a link. See how the story unfolded and who sees it differently.</strong></p>
-  <p>An open-source web app that runs on your own PC. It turns a post or an article into a timeline with the distinct points of view, and keeps it up to date.</p>
+  <p>Parallax turns a post or an article into a timeline, groups different points of view and keeps the story up to date. Run it on your PC or try the self-hosted preview on your own VPS.</p>
   <p>
-    <img src="https://img.shields.io/badge/runs_on-your_PC-2346A3" alt="Runs on your PC">
-    <img src="https://img.shields.io/badge/JDK-17_to_23-2346A3" alt="JDK 17 to 23">
+    <a href="#on-your-pc"><img src="https://img.shields.io/badge/PC-JDK_17_to_23-2346A3" alt="PC with JDK 17 to 23"></a>
+    <a href="#on-your-own-vps-preview"><img src="https://img.shields.io/badge/VPS-Docker_preview-2346A3" alt="VPS preview with Docker"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-2346A3" alt="GPL 3.0 only"></a>
   </p>
   <p><a href="#start-it"><strong>Start&nbsp;it</strong></a> · <a href="#what-you-can-do">What&nbsp;you&nbsp;can&nbsp;do</a> · <a href="#your-data">Your&nbsp;data</a> · <a href="desk/README.md">Desk&nbsp;guide</a> · <a href="#android-app-legacy">Android&nbsp;(legacy)</a></p>
@@ -36,11 +36,13 @@ The story in these pictures is invented.
 - **Look up a word.** Text can be selected everywhere, so a dictionary extension works on quotes, summaries and answers.
 - **Come back to what changed.** Parallax checks each story again every six hours for three days, then daily, then weekly once it goes quiet. New items are yellow, and changed stories come first.
 
-In a test with ten real links, the first timeline appeared within 30 seconds each time. A complete story takes two to three minutes.
+In a PC test with ten real links, the first timeline appeared within 30 seconds each time. A complete story took two to three minutes.
 
 ## Start it
 
-You need:
+### On your PC
+
+The local desk listens on `127.0.0.1` and opens without Google sign-in. You’ll need the following to build stories.
 
 - a JDK, version 17 to 23
 - the [Codex CLI](https://github.com/openai/codex), signed in with `codex login`. It uses your ChatGPT plan
@@ -48,15 +50,33 @@ You need:
 
 ```bash
 git clone https://github.com/andrepaim/parallax.git
-```
-
-```bash
-parallax/desk/parallax
+cd parallax
+desk/parallax
 ```
 
 Open <http://127.0.0.1:4747> and paste a link anywhere on the page. The first start builds the app. Stories update while it runs, and overdue ones are checked at the next start. Inside WSL, `desk/parallax autostart` starts it whenever you sign in to Windows.
 
 It has been tested on Linux inside WSL 2, with the browser on Windows. The [desk guide](desk/README.md) covers other ports, checks and measurements.
+
+### On your own VPS (preview)
+
+Use a phone or another computer to reach your VPS desk over HTTPS. Traefik forwards requests to one Docker container that serves both the web page and the API. Parallax grants access only to the verified Gmail address you configure.
+
+1. Point a hostname at your VPS. The [deployment guide](deploy/README.md) assumes Docker Compose and an existing Traefik instance running in host network mode with the Docker provider enabled.
+2. [Set up Google sign-in](desk/README.md#google-sign-in-on-the-vps) with your hostname and owner address. Keep the OAuth client file and owner address outside the repository.
+3. From the repository root on the VPS, replace the example hostname and run the preview.
+
+   ```bash
+   host=desk.example.com
+   bash deploy/preview.sh "$host" validate
+   bash deploy/preview.sh "$host" up
+   ```
+
+Open your HTTPS address and sign in with Google. You should see an empty desk. [Connect Monid for search and Codex for AI answers](deploy/README.md#connect-monid-after-testing-google-sign-in) separately.
+
+**Before switching hosts**, stop the PC desk and [check recent usage](desk/PHASE0.md#with-accounts). Each installation counts requests independently. If you can’t reconcile the totals, leave both idle for 24 hours before starting live work.
+
+**Preview status.** Google sign-in over public HTTPS has been tested. Live searches and answers, credential renewal and load tests are still pending. The [backend plan](docs/plans/backend-split.md) tracks those checks and the work to separate the web interface from the server.
 
 ## How it stays honest
 
@@ -69,7 +89,14 @@ The headline, summaries, event descriptions and grouping are written by AI and c
 
 ## Your data
 
-Parallax has no hosted service. Stories stay in `~/.local/share/parallax/desk.db`, which only your account can read, and the page is served only to your PC.
+Stories stay on the machine running the desk. The PC and VPS databases do not sync.
+
+| Where you run Parallax | Where stories are stored |
+| --- | --- |
+| PC | `~/.local/share/parallax/desk.db` by default |
+| VPS preview | `/data/parallax/desk.db` in the `parallax-preview_data` Docker volume, which survives `preview.sh down` |
+
+Parallax contacts these services as you use it.
 
 | To | What is sent |
 | --- | --- |
@@ -77,6 +104,7 @@ Parallax has no hosted service. Stories stay in `~/.local/share/parallax/desk.db
 | OpenAI, through Codex | Text, titles and dates of the pages, comments and pasted text being compared, and the questions you ask. Web search receives only the topic and its search phrases |
 | Publishers and X | Requests for their public pages and posts |
 | Algolia, which runs Hacker News search | Search words and thread numbers |
+| Google sign-in (VPS only) | A request to verify your identity and email address. No story text is sent for sign-in |
 | Google Fonts | A request for the two typefaces |
 
 Daily limits for searches and AI requests are under **Settings**.
@@ -97,7 +125,8 @@ The tests make no outside requests. The desk shares its article reader with the 
 
 | Folder | What it holds |
 | --- | --- |
-| [`desk/`](desk/README.md) | The web app: a Kotlin server and a page without a framework |
+| [`desk/`](desk/README.md) | The Kotlin server, bundled web page and Docker image definition |
+| [`deploy/`](deploy/README.md) | Docker Compose, Traefik routing and the VPS preview script |
 | [`android/`](android/README.md) | The legacy Android app, and the article reader both use |
 | [`docs/`](docs) | The desk's [plan](docs/plans/desk.md) and [interface design](docs/design/desk.html), and earlier plans and release notes |
 | Repository root | The [Pronto reference reader](android/README.md#pronto-reference-reader) for the original Android design |
