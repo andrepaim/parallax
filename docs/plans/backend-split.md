@@ -206,7 +206,7 @@ A story reply was 70 to 142 KB in the ten test stories, and 12 to 26 KB compress
 #### Rehearsal, switch and rollback
 
 1. Build immutable server and web images in CI. Test restore, authentication, the original page, new API, limits and crash recovery against disposable data. Repeat the Phase 0 workload on the TypeScript image within the provider budget. Record sample differences and compare latency, peak memory and concurrency with Kotlin. Keep the running preview on its existing image.
-2. Use a separate reviewed deployment command for promotion. The current passwordless refresh only rebuilds the isolated Kotlin image. Preserve the previous image digests, routes, launch configuration and persistent volumes. Confirm a tested rollback and healthy candidate before draining writes.
+2. Use a separate reviewed deployment command for promotion. The passwordless refresh only rebuilds the isolated worker using the runtime selected by the administrator. Preserve the previous image digests, routes, launch configuration and persistent volumes. Confirm a tested rollback and healthy candidate before draining writes.
 3. Drain pending requests and stop the old scheduler. Take a final consistent SQLite backup including WAL, verify integrity and compare row counts, job steps, questions and recent usage. Preserve the latest Codex login on its dedicated volume. Transfer exclusive ownership and route the compatible API first. Require fresh Google sign-in. Switch the web image once the API is healthy.
 4. Check HTTPS, anonymous rejection, owner access, saved stories, search, event delivery, job resumption and usage before resuming normal traffic. If any check fails, stop the candidate, preserve its database and ledger, and return routing to the pinned Kotlin image with the latest compatible database. If validation fails, keep writes paused and reconcile post-backup writes and usage before any restore. Never silently discard new work or reset the counters.
 5. After a week of stable operation and a successful restore drill, retire the desk JVM sources, Gradle wrapper, Android source imports and JRE image stages. Update local launchers, CI, restricted helper installation, diagnostics, documentation and README prerequisites together. Leave Android’s build intact. Keep the rollback artifact and tested snapshots under the backup retention policy.
@@ -448,3 +448,11 @@ Pending before cutover are the live container workload, comparison with saved st
 
 
 The first Node rehearsal used the separate VPS test volumes. It opened 9 of 10 articles directly (56 to 5,390 ms, median 1,348 ms), passed Monid search and found the stored Codex login. Structured output and web search both failed in the container. The same CLI version returned a valid structured answer on the host. Inspection of the first candidate image found no system CA bundle. The replacement must pass both live checks before running the larger workloads. Neither a saved login nor a successful offline check verifies connectivity.
+
+#### Second candidate on the VPS
+
+The [second release candidate](https://github.com/andrepaim/parallax/actions/runs/52365103810) passed the restricted refresh from main at `b103a22`. The isolated non-root worker reopened SQLite, verified the system CA bundle and both Codex binaries, and reported an existing ChatGPT login. The preview stayed online with trusted HTTPS and rejected anonymous API requests.
+
+The replacement article sample opened 9 of 10 directly in the container. Successful reads took 68 to 7,286 ms (median 386 ms). The run peaked at 64.5 MiB with 1.02 CPU seconds and no OOM kills. The same article remained unavailable.
+
+At 19:26 UTC the preceding 24 hours contained 138 AI attempts on the worker, 62 on the preview and four in host diagnostics. **The combined budget check failed at 204 of 200.** The three ledgers enforce limits independently. Search, rendered-page and social totals were 101, 31 and 41. The live AI and web checks were held. Use the [shared capacity check](../../desk/PHASE0.md#check-shared-ai-capacity-on-the-vps) before testing. The workload, renewal and promotion checks remain pending.
