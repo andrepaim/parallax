@@ -42,6 +42,19 @@ Use the same commands below, starting with usage and status. The same ledger and
 
 If the restricted `refresh` command is already enabled, an administrator can use `sudo /bin/bash deploy/install-phase0.sh --typescript-refresh` in place of `--typescript`. This also installs the reviewed server Dockerfile and selects the fixed `desk/server` context for future refreshes. It keeps the original Kotlin image even if the administrator has already run `--typescript`. No sudo rules change. From then on, `sudo -n /usr/local/sbin/parallax-phase0 refresh` builds the Node worker from main. The repository, commit selection and build recipe are outside the caller’s control. A change to the Dockerfile still needs administrator review and reinstallation. `--restore-worker` reverts both the runtime and the refresh recipe.
 
+### Check shared AI capacity on the VPS
+
+When the preview, TypeScript test worker and host diagnostics share one account, count all three ledgers before any live Codex test. Build the [server tools](server/README.md#build-and-test) on the VPS with Node 24. From the repository root, set `host_db` to the existing SQLite file used for host diagnostics.
+
+```bash
+node desk/server/dist/test/vps.js --host-db "$host_db"
+node desk/server/dist/test/vps.js --host-db "$host_db" --wait --reserve 11
+```
+
+The first command only reports usage. The second checks the current TypeScript worker and its login, then runs one structured answer and one web search when the smallest configured limit allows both. The example leaves 11 calls for the live desk. Choose the reserve according to expected traffic. The program recounts before each call and reports the final total. It checks capacity every 30 minutes for up to 26 hours. Use `--run` instead of `--wait` to exit immediately if capacity is insufficient. A failed test ends the run. Never run another diagnostic alongside it.
+
+These are independent snapshots. The preview can still spend capacity between readings. The check cannot enforce a global limit or include additional hosts. It never starts a load, a sequential probe or a deployment.
+
 ### Local refresh and live checks
 
 To refresh the pinned image after reviewing a local change, run `sudo /bin/bash deploy/install-phase0.sh --refresh-image`. This builds and smoke-tests the image before switching future checks. It keeps the same credentials, links, run IDs, usage history and sudo policy. It leaves the preview and any running sequential probe on their existing images. Finish load and recovery tests before refreshing.

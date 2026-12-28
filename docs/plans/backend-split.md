@@ -448,3 +448,11 @@ Pending before cutover are the live container workload, comparison with saved st
 
 
 The first Node rehearsal used the separate VPS test volumes. It opened 9 of 10 articles directly (56 to 5,390 ms, median 1,348 ms), passed Monid search and found the stored Codex login. Structured output and web search both failed in the container. The same CLI version returned a valid structured answer on the host. Inspection of the first candidate image found no system CA bundle. The replacement must pass both live checks before running the larger workloads. Neither a saved login nor a successful offline check verifies connectivity.
+
+#### Second candidate on the VPS
+
+The [second release candidate](https://github.com/andrepaim/parallax/actions/runs/52365103810) passed the restricted refresh from main at `b103a22`. The isolated non-root worker reopened SQLite, verified the system CA bundle and both Codex binaries, and reported an existing ChatGPT login. The preview stayed online with trusted HTTPS and rejected anonymous API requests.
+
+The replacement article sample opened 9 of 10 directly in the container. Successful reads took 68 to 7,286 ms (median 386 ms). The run peaked at 64.5 MiB with 1.02 CPU seconds and no OOM kills. The same article remained unavailable.
+
+At 19:26 UTC the preceding 24 hours contained 138 AI attempts on the worker, 62 on the preview and four in host diagnostics. **The combined budget check failed at 204 of 200.** The three ledgers enforce limits independently. Search, rendered-page and social totals were 101, 31 and 41. The live AI and web checks were held. Use the [shared capacity check](../../desk/PHASE0.md#check-shared-ai-capacity-on-the-vps) before testing. The workload, renewal and promotion checks remain pending.
