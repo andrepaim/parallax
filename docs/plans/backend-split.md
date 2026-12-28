@@ -1,6 +1,6 @@
 # TypeScript server and separate web client
 
-**28 December 2026 · Migration reviewed.** Start [Phase 1](#phase-1-replace-the-server-in-typescript) offline. The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
+**28 December 2026 · Phase 1 in progress.** The [read-only TypeScript server](../../desk/server/README.md) implements item 1. Next come [story reads and contracts](#phase-1-replace-the-server-in-typescript). The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
 
 ## Goal
 
