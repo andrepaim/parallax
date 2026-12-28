@@ -20,6 +20,8 @@ sudo -n "$helper" preview-usage
 sudo -n "$helper" read
 ```
 
+To refresh the pinned image after reviewing a change, run `sudo /bin/bash deploy/install-phase0.sh --refresh-image`. This builds and smoke-tests the image before switching future checks. It keeps the same credentials, links, run IDs, usage history and sudo policy. It leaves the preview and any running sequential probe on their existing images. Finish load and recovery tests before refreshing.
+
 Only the usage snapshot mounts preview data. Its mount is read-only and networking is disabled. The other commands use separate test volumes. Follow the account and usage instructions below before live work. For initial provisioning an administrator can run `sudo /bin/bash desk/phase0.sh login` and `sudo /bin/bash desk/phase0.sh monid` privately from the reviewed checkout. Neither command is in the passwordless policy.
 
 After provisioning, use `sudo -n "$helper" ACTION` with one of these actions. No extra arguments are accepted.
@@ -60,7 +62,7 @@ desk/phase0.sh load ~/links.txt trial1
 desk/phase0.sh usage
 ```
 
-`search` checks Monid alone with one fixed public query. It uses the normal price and quota checks and requires a usable result. `monid` only installs the key. `ai` checks a structured answer followed by a web search. Use `desk/phase0.sh web` to repeat just the Codex search. The diagnostic requires a completed web search event and a usable page. If the CLI omits that event the search remains unverified. Neither diagnostic prints result URLs.
+`search` checks Monid alone with one fixed public query. It uses the normal price and quota checks and requires a usable result. `monid` only installs the key. `ai` checks a structured answer followed by a web search. Use `desk/phase0.sh web` to repeat just the Codex search. The image includes both the Codex CLI and its matching `codex-code-mode-host` executable. The desk requires a completed web search event before accepting search responses. The diagnostic also requires a usable page. If the CLI omits that event the search remains unverified. Neither diagnostic prints result URLs.
 
 The sequential probe stores results under `/data/results-*` in `parallax-phase0-data`. It may print private details. Compare the original ten inputs against the [plan](../docs/plans/backend-split.md) only if available. Label any replacement sample separately. A direct read alone cannot pass the probe.
 

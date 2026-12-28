@@ -58,7 +58,7 @@ internal suspend fun phaseZero(args: List<String>, ledger: Store) {
         }
         require(System.getenv("PARALLAX_CODEX_SERIAL") == "1") { "Enable serial Codex access first." }
         val diagnostic = args == listOf("ai") || args == listOf("web")
-        val ai = Codex(usage, requireSearchEvent = diagnostic) { task, delayMs -> println("CLI task=${task.name} queue_ms=$delayMs") }
+        val ai = Codex(usage) { task, delayMs -> println("CLI task=${task.name} queue_ms=$delayMs") }
         if (diagnostic) {
             if (args.single() == "ai") {
                 check(readTopic(ai.ask(Tasks.name, "<data>NASA launched Artemis I on 16 November 2022.</data>")) != null)

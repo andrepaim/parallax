@@ -13,7 +13,7 @@ test "$(sudo stat -c %u:%g:%a /etc/sudoers.d/parallax-phase0)" = 0:0:440
 for action in check usage preview-usage status read search ai web probe load recovery stats top interrupt; do
     "${as_user[@]}" -l "$helper" "$action" >/dev/null
 done
-for action in build login monid down shell; do
+for action in build login monid down shell --refresh-image; do
     if "${as_user[@]}" -l "$helper" "$action"; then exit 1; fi
 done
 if "${as_user[@]}" -l /usr/bin/docker ps; then exit 1; fi
@@ -46,3 +46,10 @@ docker rm -f "$id"
 id=$(fixture recovery)
 test "$("${run[@]}" interrupt)" = "$id"
 trap - EXIT
+
+
+# Only an authenticated administrator can replace the pin. Keep the approved sample and run IDs.
+sudo /bin/bash deploy/install-phase0.sh --refresh-image
+test "$(sudo cat "$bundle/image")" = "$(docker image inspect --format '{{.Id}}' parallax-desk:phase0)"
+test "$(sudo cat "$bundle/batch")" = "$batch"
+"${run[@]}" check

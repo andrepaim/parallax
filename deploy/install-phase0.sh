@@ -4,12 +4,33 @@ set -euo pipefail
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 [[ $EUID == 0 ]] || { echo "Run via sudo with ten approved links on stdin." >&2; exit 1; }
-user=${1:-${SUDO_USER:-}}
-[[ $# -le 1 && $user =~ ^[a-z_][a-z0-9_-]*$ && $(id -u "$user") -gt 0 ]] || exit 2
 cd "$(dirname "$0")/.."
 helper=/usr/local/sbin/parallax-phase0
 bundle=/usr/local/libexec/parallax-phase0
 rule=/etc/sudoers.d/parallax-phase0
+# Rebuild only with administrator authentication. No passwordless operation can change the pin.
+build_image() {
+    docker build -f desk/Dockerfile -t parallax-desk:phase0 . </dev/null
+    image=$(docker image inspect --format '{{.Id}}' parallax-desk:phase0)
+    [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
+}
+if [[ $# == 1 && $1 == --refresh-image ]]; then
+    [[ -f $bundle/image && -f $rule && -x $helper ]] || { echo "Install the helper first." >&2; exit 1; }
+    build_image
+    PARALLAX_PHASE0_IMAGE="$image" /bin/bash desk/phase0.sh smoke
+    # An active recovery run still needs its original image ID for the interrupt filter.
+    active=$(docker ps -q --filter 'name=^/parallax-phase0-run$' --filter label=parallax.phase0.load)
+    [[ -z $active ]] || { echo "Finish the active load test before updating." >&2; exit 1; }
+    pin=$(mktemp "$bundle/.image.XXXXXXXXXX")
+    trap 'rm -f -- "$pin"' EXIT
+    printf '%s\n' "$image" > "$pin"
+    mv -T "$pin" "$bundle/image"
+    trap - EXIT
+    echo "Updated the Phase 0 image for future checks."
+    exit 0
+fi
+user=${1:-${SUDO_USER:-}}
+[[ $# -le 1 && $user =~ ^[a-z_][a-z0-9_-]*$ && $(id -u "$user") -gt 0 ]] || exit 2
 for file in "$helper" "$bundle" "$rule"; do
     if [[ -e $file || -L $file ]]; then echo "Already present: $file" >&2; exit 1; fi
 done
@@ -35,10 +56,8 @@ for action in check usage preview-usage status read search ai web probe load rec
 done > "$policy"
 chmod 0440 "$policy"
 visudo -cf "$policy"
-# Only the administrator can build. Pin the exact image before exposing the helper.
-docker build -f desk/Dockerfile -t parallax-desk:phase0 . </dev/null
-docker image inspect --format '{{.Id}}' parallax-desk:phase0 > "$stage/image"
-[[ $(<"$stage/image") =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
+build_image
+printf '%s\n' "$image" > "$stage/image"
 mv -T "$stage" "$bundle"
 trap 'rm -f -- "$policy" "$rule" "$helper"; rm -rf -- "$bundle"' EXIT
 mv -T "$bundle/helper" "$helper"

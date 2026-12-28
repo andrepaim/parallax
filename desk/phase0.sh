@@ -15,7 +15,7 @@ case ${1:-} in
       cd "$(dirname "$0")/.."
       docker build -f desk/Dockerfile -t "$image" .
     fi
-    docker run --rm --name "$name" "${opts[@]}" --network none --tmpfs "/codex:$scratch" --tmpfs "/data:$scratch" "$image" phase0 check
+    docker run --rm --name parallax-phase0-smoke "${opts[@]}" --network none --tmpfs "/codex:$scratch" --tmpfs "/data:$scratch" "$image" phase0 check
     ;;
   login|status)
     if [[ $1 == login ]]; then
