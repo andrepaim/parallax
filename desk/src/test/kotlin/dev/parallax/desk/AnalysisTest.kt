@@ -212,7 +212,7 @@ class AnalysisTest {
         assertThrows(AiFailed::class.java) { parseCodex(listOf(answer), false) }
         for (item in listOf("tool_call", "command_execution", "web_search", "mcp_tool_call"))
             assertThrows(AiFailed::class.java) { parseCodex(listOf("""{"type":"item.started","item":{"type":"$item","tool":"exec"}}""", answer, done), false) }
-        assertEquals(1, parseCodex(listOf("""{"type":"item.started","item":{"type":"web_search"}}""", answer, done), true).number("a"))
+        assertEquals(1, parseCodex(listOf("""{"type":"item.completed","item":{"type":"web_search"}}""", answer, done), true).number("a"))
         assertThrows(AiFailed::class.java) { parseCodex(listOf("""{"type":"item.started","item":{"type":"command_execution"}}""", answer, done), true) }
     }
 

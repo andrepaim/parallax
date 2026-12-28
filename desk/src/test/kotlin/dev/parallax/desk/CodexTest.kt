@@ -27,6 +27,9 @@ fi
 if ! mkdir active; then echo overlap >> errors; exit 1; fi
 sleep 0.08
 rmdir active
+case " $* " in
+    *" --web-search live "*) echo '{"type":"item.completed","item":{"type":"web_search"}}' ;;
+esac
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"{}"}}'
 echo '{"type":"turn.completed"}'
 """)
@@ -49,11 +52,12 @@ echo '{"type":"turn.completed"}'
         }
     }
 
-    @Test fun `web diagnostic needs a completed search even when the answer has URLs`() {
+    @Test fun `web reply needs a completed search even when the answer has URLs`() {
         val answer = """{"type":"item.completed","item":{"type":"agent_message","text":"{\"pages\":[{\"url\":\"https://www.nasa.gov/launch\"}]}"}}"""
         val reply = listOf(answer, """{"type":"turn.completed"}""")
-        fun verify(events: List<String>) = parseCodex(events + reply, web = true, requireSearchEvent = true)
+        fun verify(events: List<String>) = parseCodex(events + reply, web = true)
         assertThrows(AiFailed::class.java) { verify(emptyList()) }
+        assertThrows(AiFailed::class.java) { verify(listOf("""{"type":"item.completed","item":{"type":"tool_call","tool":"exec"}}""")) }
         assertThrows(AiFailed::class.java) { verify(listOf("""{"type":"item.started","item":{"type":"web_search"}}""")) }
         assertEquals(1, verify(listOf("""{"type":"item.completed","item":{"type":"web_search"}}""")).objects("pages").size)
     }
