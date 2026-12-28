@@ -1,0 +1,48 @@
+#!/bin/bash
+# Disposable GitHub runner only. Use a restricted account, not the runner's administrator.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true ]]
+helper=/usr/local/sbin/parallax-phase0
+bundle=/usr/local/libexec/parallax-phase0
+as_user=(sudo -u phase0-ci -- sudo -n)
+run=("${as_user[@]}" "$helper")
+sudo visudo -c
+test "$(stat -c %u:%g:%a "$helper")" = 0:0:755
+test "$(sudo stat -c %u:%g:%a "$bundle")" = 0:0:700
+test "$(sudo stat -c %u:%g:%a /etc/sudoers.d/parallax-phase0)" = 0:0:440
+for action in check usage preview-usage status read search ai web probe load recovery stats top interrupt; do
+    "${as_user[@]}" -l "$helper" "$action" >/dev/null
+done
+for action in build login monid down shell; do
+    if "${as_user[@]}" -l "$helper" "$action"; then exit 1; fi
+done
+if "${as_user[@]}" -l /usr/bin/docker ps; then exit 1; fi
+if "${run[@]}" probe /etc/passwd; then exit 1; fi
+if "${run[@]}" load another; then exit 1; fi
+if sudo "$helper" usage extra; then exit 1; fi
+if sudo "$helper" build; then exit 1; fi
+# A moved tag cannot change which image the helper runs.
+image=$(sudo cat "$bundle/image")
+docker tag "$image" parallax-desk:fixture-pin
+docker image rm parallax-desk:phase0
+trap 'docker tag "$image" parallax-desk:phase0' EXIT
+"${run[@]}" check
+docker tag "$image" parallax-desk:phase0
+trap - EXIT
+
+name=parallax-phase0-run
+batch=$(sudo cat "$bundle/batch")
+fixture() {
+    docker run --rm -d --network none --read-only --name "$name" --label "parallax.phase0.load=$1-$batch" \
+        --entrypoint sleep "$image" 90
+}
+id=$(fixture load)
+trap 'docker rm -f "$id" || true' EXIT
+"${run[@]}" stats
+"${run[@]}" top
+if "${run[@]}" interrupt; then exit 1; fi
+test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
+docker rm -f "$id"
+id=$(fixture recovery)
+test "$("${run[@]}" interrupt)" = "$id"
+trap - EXIT

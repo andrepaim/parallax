@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Live commands share a single ledger and one CLI sign-in. Never mount the PC desk here.
 set -euo pipefail
-image=parallax-desk:phase0
-opts=(--read-only --cap-drop=ALL --security-opt=no-new-privileges
+image=${PARALLAX_PHASE0_IMAGE:-parallax-desk:phase0}
+opts=(--pull=never --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges
       --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m,mode=1777 --pids-limit=256 --cpus=1.5 --memory=3g)
 scratch=uid=10001,gid=10001,mode=0700
 name=parallax-phase0-run
@@ -10,14 +10,19 @@ run=(docker run --rm --name "$name" "${opts[@]}" -v parallax-phase0-data:/data)
 config=parallax-phase0-config:/config/parallax
 auth=parallax-phase0-codex:/codex
 case ${1:-} in
-  check)
-    cd "$(dirname "$0")/.."
-    docker build -f desk/Dockerfile -t "$image" .
-    docker run --rm "${opts[@]}" --network none --tmpfs "/codex:$scratch" --tmpfs "/data:$scratch" "$image" phase0 check
+  check|smoke)
+    if [[ $1 == check ]]; then
+      cd "$(dirname "$0")/.."
+      docker build -f desk/Dockerfile -t "$image" .
+    fi
+    docker run --rm --name "$name" "${opts[@]}" --network none --tmpfs "/codex:$scratch" --tmpfs "/data:$scratch" "$image" phase0 check
     ;;
   login|status)
-    if [[ $1 == login ]]; then login=(--device-auth); else login=(status); fi
-    "${run[@]}" -it -v "$auth" --entrypoint codex "$image" login "${login[@]}"
+    if [[ $1 == login ]]; then
+      "${run[@]}" -it -v "$auth" --entrypoint codex "$image" login --device-auth
+    else
+      "${run[@]}" --network none -v "$auth" --entrypoint codex "$image" login status
+    fi
     ;;
   monid)
     # The key goes through stdin only, never in the image, command line or environment.
@@ -30,7 +35,7 @@ case ${1:-} in
   preview-usage)
     # Observe the running desk without opening its lock, network or credential volumes.
     docker volume inspect parallax-preview_data >/dev/null
-    docker run --rm "${opts[@]}" --network none -v parallax-preview_data:/data:ro "$image" phase0 snapshot
+    docker run --rm --name "$name" "${opts[@]}" --network none -v parallax-preview_data:/data:ro "$image" phase0 snapshot
     ;;
   usage)
     "${run[@]}" --network none "$image" phase0 usage
@@ -40,7 +45,10 @@ case ${1:-} in
     case $1 in
       read) args=(phase0 read /tmp/links) ;;
       probe) args=(probe /tmp/links "/data/results-$(date -u +%Y%m%dT%H%M%SZ)") ;;
-      load) args=(phase0 load /tmp/links "${3:?Supply a run name}") ;;
+      load)
+        args=(phase0 load /tmp/links "${3:?Supply a run name}")
+        run+=(--label "parallax.phase0.load=$3")
+        ;;
       ai|web|search) args=(phase0 "$1") ;;
     esac
     if [[ $1 == read ]]; then
