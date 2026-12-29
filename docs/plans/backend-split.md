@@ -509,3 +509,11 @@ All three targets passed. The slowest provisional timeline took 26.989 s. Full p
 The owner waived the combined search budget for this rehearsal. The two independent search ledgers rose from 187 to 231 combined searches in 24 hours, above the local target of 200. The worker counted 174 and the preview 57. No provider settings changed. This run used 122 AI attempts, 44 searches, 12 rendered pages and 19 social calls.
 
 [The restore drill](https://github.com/andrepaim/parallax/pull/43) passed on disposable volumes. [Rollback and sign-in tests](https://github.com/andrepaim/parallax/pull/44) verified saved questions, pending jobs, usage and rejection of stale sessions with a simulated Google exchange. Record the production-volume comparison and owner login separately.
+
+#### RC5 production backup and restore rehearsal, 29 December 2026
+
+The [RC5 release](https://github.com/andrepaim/parallax/actions/runs/52497739286) includes the mobile theme fix. The published web image matched the reviewed HTML, manifest, CSS and JavaScript byte for byte.
+
+At 10:42 UTC the [restricted deployment check](https://github.com/andrepaim/parallax/actions/runs/52503403019) passed from GitHub Actions on `207b9c4`. The [VPS restore drill](https://github.com/andrepaim/parallax/actions/runs/52503461674) then pulled the pinned images, took a snapshot of the live database through a read-only mount and restored it into an isolated volume. Every application row matched the snapshot. The daily local backup service passed its health check. The snapshot stays on this VPS.
+
+The same Kotlin preview container served traffic before and after the drill. HTTPS passed and anonymous requests for the desk and events returned HTTP 401. Owner sign-in on TypeScript and production credential renewal remain separate checks.
