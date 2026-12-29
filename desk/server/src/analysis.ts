@@ -286,6 +286,32 @@ export async function quotes(
   }
 }
 
+// Only a short public keyword phrase can cross the search-provider boundary. Anything that looks
+// private rejects the whole phrase. Other stray punctuation is dropped, so that it cannot hide a
+// private part or cost the reader a search for "Python 3.15" or "U.S. tariffs".
+export function publicQuery(raw: string, asked: string) {
+  const value = raw.normalize("NFKC");
+  // Email addresses, handles, links and host names. A plain name such as Booking.com is allowed.
+  if (/@|:\/\/|\bwww\.|\.\p{L}{2,}\/|[\p{L}\d-]+\.[\p{L}\d-]+\.\p{L}{2,}/iu.test(value)) return;
+  if (/[\p{L}\d+/=_-]{30}/u.test(value)) return; // Keys and tokens.
+  const query = value
+    .replace(/[^\p{L}\p{M}\p{N}\p{Sc} &'’().,/+#%-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Phone, card and account numbers, however they are spaced. Years and amounts like 1,000,000 are fine.
+  // Check the cleaned phrase, because cleaning can turn an unusual separator into a space.
+  if (/\p{Nd}(?:[^\p{L}\p{Nd},]*\p{Nd}){6}/u.test(query.replace(/\b(?:19|20)\d\d\b/g, "y"))) return;
+  if (query.length < 4 || query.length > 120 || !/\p{L}/u.test(query)) return;
+  const words = (v: string) =>
+    (
+      v
+        .normalize("NFKC")
+        .toLowerCase()
+        .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+    ).join(" ");
+  return words(query) === words(asked) ? undefined : query;
+}
+
 export async function answer(s: Story, q: Story["asked"][number], ask: Ask, signal: AbortSignal) {
   const read = s.sources.filter((p) => p.state === "READ");
   const pages = read.some((p) => p.grouped) ? read.filter((p) => p.grouped) : read;
@@ -315,10 +341,17 @@ export async function answer(s: Story, q: Story["asked"][number], ask: Ask, sign
             p.refs.every((r) => read.some((page) => page.id === r.source && page.sentences[r.sentence])),
           )
           .map((p) => p.text)
+          .concat(prior.web?.points.map((p) => p.text) ?? [])
           .join(" "),
     );
   replies.forEach((r, i) => c.lines.push("c" + (i + 1) + " " + r.text.slice(0, 420)));
-  const reply = await ask("answer", wrap(c.lines) + "\nThe reader's question: " + data(q.text), signal);
+  c.lines.push("Question date: " + new Date(q.askedAt).toISOString().slice(0, 10));
+  const mode = q.allowWeb ? "Story mode, search allowed." : "Story mode, no search.";
+  const reply = await ask(
+    "answer",
+    mode + "\n" + wrap(c.lines) + "\nThe reader's question: " + data(q.text),
+    signal,
+  );
   const points: typeof q.points = [];
   for (const item of reply.points.slice(0, 4)) {
     const refs = c.refs(item.refs).slice(0, 3);
@@ -339,4 +372,53 @@ export async function answer(s: Story, q: Story["asked"][number], ask: Ask, sign
   q.read = c.ids;
   q.known = pages.map((p) => p.id);
   q.problem = "";
+  q.web = undefined;
+  if (!q.allowWeb || !q.missing) return;
+  return publicQuery(reply.query, q.text);
+}
+
+export async function supplement(
+  s: Story,
+  q: Story["asked"][number],
+  pages: Source[],
+  query: string,
+  ask: Ask,
+  signal: AbortSignal,
+) {
+  const c = corpus(s, pages, true);
+  if (!c.ids.length) return;
+  c.lines.push(
+    "Search terms: " + query,
+    "Already answered: " + q.points.map((p) => p.text).join(" "),
+    "Gap: " + q.missing,
+  );
+  const reply = await ask(
+    "answer",
+    "Web supplement mode.\n" + wrap(c.lines) + "\nThe reader's question: " + data(q.text),
+    signal,
+  );
+  const points: NonNullable<typeof q.web>["points"] = [];
+  for (const item of reply.points.slice(0, 4)) {
+    const text = brief(item.text, 420);
+    const refs = c.refs(item.refs);
+    if (!text || !refs.length || refs.length > 3 || refs.length !== distinct(item.refs).length) continue;
+    if ([...q.points, ...points].some((p) => p.text === text)) continue;
+    const passages = refs.map(({ source, sentence }) => {
+      const page = pages.find((p) => p.id === source)!;
+      return {
+        url: page.url,
+        publisher: page.publisher,
+        title: page.title,
+        date: page.published,
+        quote: page.sentences[sentence]!,
+        before: page.sentences[sentence - 1]?.slice(-500) ?? "",
+        after: page.sentences[sentence + 1]?.slice(0, 500) ?? "",
+      };
+    });
+    points.push({ text, passages });
+  }
+  if (!points.length) return;
+  q.web = { status: "found", points };
+  // If we dropped a claim, its part of the gap may still be unanswered.
+  if (points.length === reply.points.length) q.missing = brief(reply.missing, 160);
 }

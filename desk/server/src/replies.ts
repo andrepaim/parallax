@@ -1,6 +1,6 @@
 // The response shapes validated against tasks.json before use.
 export type Replies = {
-  answer: { points: Array<{ text: string; refs: Array<string> }>; missing: string };
+  answer: { points: Array<{ text: string; refs: Array<string> }>; missing: string; query: string };
   comments: {
     question: string;
     positions: Array<{

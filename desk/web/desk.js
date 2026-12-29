@@ -144,7 +144,7 @@ function draw(target, ...children) {
 // The question box keeps its text and caret, so an answer can appear while the next question is typed. An accent half typed cannot be kept.
 let composing = false;
 addEventListener('compositionstart', () => { composing = true; }); addEventListener('compositionend', () => { composing = false; if (route()) soon(); });
-const typing = () => composing || main.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value !== '' && document.activeElement.dataset.key !== 'ask';
+const typing = () => composing || main.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value !== '' && !['ask', 'ask-web'].includes(document.activeElement.dataset.key);
 // Redrawing would take away a selection, and with it the card of a dictionary extension.
 const selecting = () => !getSelection().isCollapsed && (main.contains(getSelection().anchorNode) || $('ask-body')?.contains(getSelection().anchorNode));
 let stale = false;
@@ -337,18 +337,25 @@ function conflicts() {
     h('div', {class: 'vs'}, [[c.first, c.firstPassage], [c.second, c.secondPassage]].map(([value, p], j) => h('button', {key: `conflict${i}${j}`, onpress: () => openPassages(c.about, [p])},
       h('strong', null, value), h('span', {class: 'quote'}, quoted(p.quote)), h('br'), h('small', {class: 'mute'}, p.publisher)))), c.note ? h('p', {class: 's mute'}, c.note) : ''))) : '';
 }
+let allowWeb = versioned && memory.get('ask-web') !== 'off';
 function asked(q) {
-  const act = (action, label) => h('button', {class: 'link', key: action + q.id, onclick: attempt(async () => { await api(`story/${story.id}/${action}`, {question: q.id});
+  const webCount = new Set(q.points.filter(p => p.web).flatMap(p => p.passages.map(r => r.url))).size;
+  const checked = (q.read ? `Checked ${plural(q.read, 'story source')}. ` : '') + (webCount ? `Cited ${plural(webCount, 'web source')}. ` : '');
+  const status = q.webStatus === 'searching' ? 'Searching the web for missing details…' : q.points.length ? 'Asking again…' : 'Looking for the answer in this story’s sources…';
+  const act = (action, label) => h('button', {class: 'link', key: action + q.id, onclick: attempt(async () => { await api(`story/${story.id}/${action}`, {question: q.id, ...(action === 'again' && allowWeb ? {allowWeb} : {})});
     // This button is about to go, so the focus moves to what stays.
     document.querySelector(`[data-key="${action === 'again' ? 'asked' + q.id : 'ask'}"]`)?.focus({preventScroll: true}); load(); })}, label);
   const box = h('details', {class: 'asked'}, h('summary', {key: 'asked' + q.id}, h('b', null, q.text)),
-    q.points.length ? h('ul', null, q.points.map((p, i) => h('li', null, h('button', {key: `point${q.id}-${i}`, onpress: () => openPoint(p)}, h('span', null, p.text),
+    q.points.length ? h('ul', null, q.points.map((p, i) => h('li', null, h('button', {key: `point${q.id}-${i}`, onpress: () => openPoint(p)},
+      p.web ? [h('span', {class: 'chip'}, 'From the web'), ' '] : '', h('span', null, p.text),
       h('span', {class: 'quote'}, quoted(p.passages[0].quote)),
       h('small', {class: 'mute'}, p.discussion ? [h('span', {class: 'chip'}, 'Discussion'), ' '] : '', [p.passages[0].publisher, date(p.passages[0].date)].filter(Boolean).join(', ') + (p.passages.length > 1 ? `, and ${plural(p.passages.length - 1, 'more quote')}` : '')))))) : '',
-    q.waiting ? h('div', {class: 's', role: 'status'}, h('div', {class: 'work'}, h('i')), q.points.length ? 'Asking again…' : 'Looking for the answer in this story’s sources…')
+    q.waiting ? h('div', {class: 's', role: 'status'}, h('div', {class: 'work'}, h('i')), status)
       : [q.problem ? h('p', {class: 'error s'}, localTimes(q.problem)) : '',
-        q.missing ? h('p', null, h('span', {class: 'mute'}, 'Not in the sources: '), q.missing) : !q.points.length && !q.problem ? h('p', null, 'Parallax found no answer in what it has read.') : '',
-        h('p', {class: 's mute'}, q.answeredAt ? `Answered ${ago(q.answeredAt)} from ${plural(q.read, 'source')}. ` + (q.newer ? `${plural(q.newer, 'source')} read since then. ` : '') : '', act('again', 'Ask again'), ' ', act('forget', 'Remove'))]);
+        q.missing ? h('p', null, h('span', {class: 'mute'}, q.webStatus ? 'Still unknown — ' : 'Not in the sources — '), q.missing) : !q.points.length && !q.problem ? h('p', null, 'Parallax found no answer in what it has read.') : '',
+        q.webStatus === 'empty' ? h('p', {class: 's mute'}, 'The web search found no additional evidence.') : '',
+        q.webStatus === 'unavailable' ? h('p', {class: 's mute'}, 'Parallax couldn’t check the web this time.') : '',
+        h('p', {class: 's mute'}, q.answeredAt ? `Answered ${ago(q.answeredAt)}. ` + checked + (q.newer ? `${plural(q.newer, 'source')} read since then. ` : '') : '', act('again', 'Ask again'), ' ', act('forget', 'Remove'))]);
   box.open = visit.open.has(q.id); box.addEventListener('toggle', () => { box.open ? visit.open.add(q.id) : visit.open.delete(q.id); });
   return box;
 }
@@ -361,7 +368,7 @@ function ask(inSheet = false) {
     if (!question) return field.focus();
     if (sending === s.id + question) return;
     sending = s.id + question;
-    const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question}).finally(() => { sending = ''; });
+    const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question, ...(allowWeb ? {allowWeb} : {})}).finally(() => { sending = ''; });
     if (questions.get(s.id)?.trim() === question) questions.delete(s.id);
     if (visit?.id === s.id) {
       if (versioned) visit.open.add(next.questionId);
@@ -378,6 +385,9 @@ function ask(inSheet = false) {
   return h('div', {class: 'asks'},
     !inSheet ? h('h3', null, icon('discussion'), 'Ask about this story') : '',
     some ? h('div', {class: 'add'}, field, h('button', {class: 'btn', 'aria-label': 'Ask', key: 'asking', onclick: send}, icon('send'))) : '',
+    some && versioned ? h('label', {class: 'ask-web s'}, h('input', {key: 'ask-web', type: 'checkbox', checked: allowWeb, onchange: e => {
+      allowWeb = e.target.checked; memory.set('ask-web', allowWeb ? 'on' : 'off');
+    }}), 'Search the web if needed') : '',
     some && !list.length ? prompts.map((text, i) => h('button', {class: 'suggest', key: 'suggest' + i, onclick: () => {
       field.value = text.slice(0, field.maxLength); questions.set(s.id, field.value); field.focus();
     }}, text, icon('down'))) : '',
@@ -642,7 +652,7 @@ function openEvent(e) {
     story.provisional ? '' : h('details', null, h('summary', {class: 's'}, plural(e.passages.length, 'quote') + ' behind this'), e.passages.map(passage)));
 }
 function openPoint(p) {
-  open('Behind this answer', h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${p.text}” from the highlighted ${p.passages.length === 1 ? 'words' : 'quotes'}.`), proof(p.passages),
+  open('Behind this answer', p.web ? h('span', {class: 'chip'}, 'From the web') : '', h('p', {class: 's', style: {marginTop: '12px'}}, `Parallax wrote “${p.text}” from the highlighted ${p.passages.length === 1 ? 'words' : 'quotes'}.`), proof(p.passages),
     p.discussion ? h('p', {class: 's', style: {marginTop: '14px'}}, 'Comments show what people are saying. They never count as sources.') : '');
 }
 const openPassages = (title, passages) => open(title, passages.map(passage));

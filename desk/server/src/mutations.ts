@@ -12,6 +12,10 @@ export function nextCheck(s: Story, now: number) {
 }
 const bad = () => new Problem(400, "invalid_input", "Check the submitted fields.");
 const missing = () => new Problem(404, "story_not_found", "This story is no longer on the desk.");
+function webPermission(value: unknown) {
+  if (value !== undefined && typeof value !== "boolean") throw bad();
+  return value === true;
+}
 type Input = Record<string, unknown>;
 export class Mutations {
   constructor(
@@ -66,7 +70,10 @@ export class Mutations {
     const text = data.question.trim().replace(/\s+/g, " ");
     if (text.length < 3 || text.length > 500) throw bad();
     let changed = false;
-    const result = this.store.once(data.requestId, ["ask", id, text], () => {
+    const allowWeb = webPermission(data.allowWeb);
+    const key = ["ask", id, text];
+    if (allowWeb) key.push("web");
+    const result = this.store.once(data.requestId, key, () => {
       const s = this.store.get(id);
       if (!s) throw missing();
       if (!s.sources.some((p) => p.state === "READ") && !s.threads.some((h) => h.comments.length))
@@ -82,7 +89,7 @@ export class Mutations {
           1,
         );
       const questionId = s.nextId++;
-      s.asked.push(question.parse({ id: questionId, text, askedAt: this.store.clock() }));
+      s.asked.push(question.parse({ id: questionId, text, allowWeb, askedAt: this.store.clock() }));
       this.store.put(s);
       changed = true;
       return { storyId: id, questionId };
@@ -134,6 +141,7 @@ export class Mutations {
           const q = s.asked.find((q) => q.id === data.question);
           if (!q || waiting(q)) return false;
           room(s);
+          q.allowWeb = webPermission(data.allowWeb);
           q.askedAt = Math.max(now, q.answeredAt + 1);
           q.problem = "";
           break;

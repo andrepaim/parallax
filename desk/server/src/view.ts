@@ -286,12 +286,22 @@ export function project(story: Story) {
         };
       })
       .filter((p) => p.passages.length);
+    const web =
+      q.web?.points
+        .filter((p) => p.passages.length)
+        .map((p) => ({
+          text: p.text,
+          discussion: false,
+          web: true,
+          passages: p.passages.map((passage) => ({ ...passage, dated: false, passing: false })),
+        })) ?? [];
     return {
       id: q.id,
       text: q.text,
       waiting: q.askedAt > q.answeredAt && !q.problem,
       answeredAt: q.answeredAt,
-      points,
+      points: [...points, ...web],
+      ...(q.web ? { webStatus: q.web.status } : {}),
       missing: q.missing,
       problem: q.problem,
       read: new Set(q.read).size,
