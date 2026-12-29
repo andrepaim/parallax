@@ -4,7 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 host=${1:?Usage: bash deploy/preview.sh HOSTNAME [up|validate|check|monid|login|down]}
 [[ $host =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "Supply a hostname without https:// or a path." >&2; exit 2; }
-config=${XDG_CONFIG_HOME:-$HOME/.config}/parallax/google
 image=parallax-desk:login-preview
 
 # Probe the local HTTPS listener using the real hostname, SNI and certificate trust.
@@ -82,6 +81,7 @@ case ${2:-up} in
     *) echo "Use up, validate, check, monid, login or down." >&2; exit 2 ;;
 esac
 
+config=${XDG_CONFIG_HOME:-$HOME/.config}/parallax/google
 python3 - "$config" "$host" <<'PY'
 import json, pathlib, re, sys
 directory = pathlib.Path(sys.argv[1])
