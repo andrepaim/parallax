@@ -1,6 +1,6 @@
 # Parallax desk
 
-For the Node 24 candidate see [TypeScript setup and tests](server/README.md) and [deployment](../deploy/README.md). The instructions below cover the Kotlin reference.
+The VPS runs the Node 24 server. See [TypeScript setup and tests](server/README.md) and [deployment](../deploy/README.md). The instructions below cover the Kotlin reference.
 
 Run the desk on your PC or try the [VPS preview](../deploy/README.md). Paste a link to a post or an article and carry on reading. Parallax builds a timeline of the story, shows the distinct points of view in their own words, and keeps both up to date.
 

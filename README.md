@@ -60,7 +60,9 @@ It has been tested on Linux inside WSL 2, with the browser on Windows. The [desk
 
 ### On your own VPS (preview)
 
-Use a phone or another computer to reach your VPS desk over HTTPS. Traefik forwards requests to one Docker container that serves both the web page and the API. Parallax grants access only to the verified Gmail address you configure.
+The deployed desk runs the TypeScript API and web page in separate containers behind Traefik. Use the [deployment workflow](deploy/README.md#deploy-typescript-from-github-actions) for updates. Keep the Kotlin fallback stopped while TypeScript is running.
+
+For a **new installation** the following steps start the bundled Kotlin preview to configure Google sign-in and the initial volumes. Parallax grants access only to the verified Gmail address you configure.
 
 1. Point a hostname at your VPS. The [deployment guide](deploy/README.md) assumes Docker Compose and an existing Traefik instance running in host network mode with the Docker provider enabled.
 2. [Set up Google sign-in](desk/README.md#google-sign-in-on-the-vps) with your hostname and owner address. Keep the OAuth client file and owner address outside the repository.
@@ -76,7 +78,7 @@ Open your HTTPS address and sign in with Google. You should see an empty desk. [
 
 **Before switching hosts**, stop the PC desk and [check recent usage](desk/PHASE0.md#with-accounts). Each installation counts requests independently. If you can’t reconcile the totals, leave both idle for 24 hours before starting live work.
 
-**Preview status.** The owner confirmed that Google sign-in and live AI answers work on the VPS over HTTPS. The isolated VPS worker also passed Monid and Codex web search checks. See the [VPS measurements](docs/plans/backend-split.md#live-vps-measurements-28-december-2026) for the benchmark and remaining checks.
+Once the preview works, follow the [TypeScript migration instructions](deploy/README.md#before-promotion).
 
 ## How it stays honest
 
@@ -117,7 +119,7 @@ The [Android guide](android/README.md) covers installation, every feature, priva
 
 ## Develop
 
-The [TypeScript server](desk/server/README.md) and standalone web image are ready for [isolated rehearsal](deploy/README.md#rehearse-without-accounts). The live preview still uses Kotlin. The [migration plan](docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) covers replacement of the Kotlin server. The browser continues to use plain JavaScript, HTML and CSS.
+The [TypeScript server](desk/server/README.md) runs on Node 24. The standalone browser client uses plain JavaScript, HTML and CSS. See the [isolated rehearsal](deploy/README.md#rehearse-without-accounts) and [migration plan](docs/plans/backend-split.md#rehearsal-switch-and-rollback) for testing and rollback.
 
 ```bash
 cd desk/server && npm ci --ignore-scripts && npm test
