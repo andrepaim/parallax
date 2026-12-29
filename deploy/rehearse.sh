@@ -9,9 +9,24 @@ docker build -t "$PARALLAX_WEB" -f desk/web/Dockerfile desk
 docker build -t "$PARALLAX_SERVER" desk/server
 prefix=parallax-check-$(cat /proc/sys/kernel/random/uuid)
 opts=(--rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=256m)
+# Exercise the same daily service and override every external volume for this test.
+fixture_compose() {
+  docker compose --env-file /dev/null -p "$prefix" -f deploy/compose.yaml -f - "$@" <<YAML
+volumes:
+  data:
+    name: $prefix-data
+  backups:
+    name: $prefix-backups
+  config:
+    name: $prefix-config
+  codex:
+    name: $prefix-codex
+YAML
+}
 cleanup() {
+  fixture_compose down -t 2 >/dev/null 2>&1 || true
   docker rm -f "$prefix-web" "$prefix-api" >/dev/null 2>&1 || true
-  for volume in config data backups restore; do
+  for volume in config data backups codex; do
     docker volume rm "$prefix-$volume" >/dev/null 2>&1 || true
   done
 }
@@ -65,7 +80,10 @@ docker exec "$prefix-api" node -e '
   })()'
 docker stop "$prefix-web" >/dev/null
 start_web
-docker run "${opts[@]}" -v "$prefix-data:/data:ro" -v "$prefix-backups:/backups" "$PARALLAX_SERVER" backup /backups/test.db
-docker run "${opts[@]}" -v "$prefix-restore:/data" -v "$prefix-backups:/backups:ro" "$PARALLAX_SERVER" restore /backups/test.db
-docker run "${opts[@]}" -v "$prefix-restore:/data" "$PARALLAX_SERVER" phase0 usage
-echo "PASS hosted authentication boundary, independent web restart and restore"
+bash deploy/rc4.sh verify desk.invalid
+bash deploy/restore-drill.sh "$PARALLAX_SERVER" "$prefix-data" "$prefix-backups"
+docker volume create "$prefix-codex" >/dev/null
+fixture_compose up -d --no-deps --wait --wait-timeout 120 backup
+[[ -z $(fixture_compose ps -aq server web) ]]
+[[ $(docker inspect --format '{{.HostConfig.NetworkMode}}' "$(fixture_compose ps -q backup)") == none ]]
+echo "PASS hosted authentication boundary, independent web restart, restore and daily backups"

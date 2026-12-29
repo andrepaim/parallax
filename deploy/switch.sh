@@ -2,8 +2,8 @@
 # Manual administrator operation, separate from the passwordless Phase 0 helper.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ $# == 4 && $1 =~ ^(verify|promote|rollback)$ ]] || {
-    echo "Usage: bash deploy/switch.sh verify|promote|rollback HOST SERVER@sha256:... WEB@sha256:..." >&2
+[[ $# == 4 && $1 =~ ^(verify|drill|promote|rollback)$ ]] || {
+    echo "Usage: bash deploy/switch.sh verify|drill|promote|rollback HOST SERVER@sha256:... WEB@sha256:..." >&2
     exit 2
 }
 [[ $2 =~ ^[a-z0-9][a-z0-9.-]*[a-z0-9]$ && $2 != *..* ]]
@@ -38,9 +38,18 @@ snapshot() {
     echo "Verified $target on parallax-backups"
 }
 case $1 in
+    drill)
+        [[ $(docker inspect --format '{{.State.Running}}' "$preview") == true ]]
+        [[ -z $(compose ps -q server web) ]]
+        check
+        docker pull "$PARALLAX_SERVER"
+        bash deploy/restore-drill.sh "$PARALLAX_SERVER" parallax-preview_data parallax-backups
+        compose up --no-deps -d --wait --wait-timeout 120 backup
+        check
+        ;;
     promote)
         [[ $(docker inspect --format '{{.State.Running}}' "$preview") == true ]]
-        [[ -z $(compose ps -q) ]]
+        [[ -z $(compose ps -q server web) ]]
         compose pull
         docker stop -t 60 "$preview"
         # Until this point the reference owns all writes. A failed snapshot leaves the original intact.
@@ -56,7 +65,7 @@ case $1 in
         ;;
     rollback)
         [[ $(docker inspect --format '{{.State.Running}}' "$preview") == false ]]
-        compose stop -t 60
+        compose stop -t 60 web server
         snapshot before-rollback
         # Keep latest stories and usage. Never replace the volume with an older snapshot.
         docker start "$preview"
