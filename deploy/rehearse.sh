@@ -81,7 +81,22 @@ docker exec "$prefix-api" node -e '
     await check("/api/v1/auth/google",303);
   })()'
 docker stop "$prefix-web" >/dev/null
+# With --rm the daemon can release the container name after stop returns.
+for i in {1..30}; do
+    docker container inspect "$prefix-web" >/dev/null 2>&1 || break
+    sleep 0.2
+done
 start_web
+docker stop "$prefix-api" >/dev/null
+users() {
+  docker run "${opts[@]}" -e PARALLAX_ORIGIN=https://desk.invalid \
+    -v "$prefix-config:/config/parallax:ro" -v "$prefix-data:/data" "$PARALLAX_SERVER" users "$@"
+}
+users add second@gmail.com
+users disable second@gmail.com
+users list | grep -Fx 'second@gmail.com disabled'
+users enable second@gmail.com
+users list | grep -Fx 'second@gmail.com enabled'
 bash deploy/restore-drill.sh "$PARALLAX_SERVER" "$prefix-data" "$prefix-backups"
 docker volume create "$prefix-codex" >/dev/null
 fixture_compose up -d --no-deps --wait --wait-timeout 120 backup

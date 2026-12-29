@@ -1,3 +1,4 @@
+import { readDesk } from "./database.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { backup, restore } from "./backup.js";
@@ -23,6 +24,8 @@ try {
   ) {
     const { google } = access(config);
     if (!google || !existsSync(file)) throw Error("Hosted desk required");
+    if (readDesk(file, (db) => db.prepare("PRAGMA user_version").get()?.user_version) !== 1)
+      throw Error("Start the hosted server before managing users");
     const store = new Store(file, Date.now, google.owner);
     try {
       if (arg === "list")

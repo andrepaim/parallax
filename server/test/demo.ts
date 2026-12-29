@@ -68,11 +68,11 @@ const processor: Processor = {
 function hosted() {
   const origin = "https://127.0.0.1:4843";
   const owner = "demo@gmail.com";
-  const google = new Google(origin, owner, "fixture", async (nonce) => ({
-    nonce,
-    email: owner,
+  const google = new Google(origin, owner, "fixture", async (code) => ({
+    nonce: code.replace(/^second\./, ""),
+    email: code.startsWith("second.") ? "second@gmail.com" : owner,
     email_verified: true,
-    sub: "1",
+    sub: code.startsWith("second.") ? "2" : "1",
   }));
   const begin = google.begin.bind(google);
   google.begin = () => {

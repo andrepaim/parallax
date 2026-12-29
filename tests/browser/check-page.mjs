@@ -7,6 +7,7 @@ const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'pla
 const base = process.env.PARALLAX_TEST_URL || `http://127.0.0.1:${process.argv[2] || 4801}`, shots = process.argv[3];
 const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {});
 const problems = [];
+let switching;
 const rehearsal = base === 'https://127.0.0.1:4843';
 const example = name => JSON.parse(readFileSync(new URL('../contracts/' + name + '.json', import.meta.url)));
 
@@ -15,7 +16,10 @@ async function open(options) {
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => problems.push(String(e)));
-  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|status of 40[014]/.test(m.text())) problems.push(m.text()); });
+  page.on('console', m => {
+    // An in-flight refresh from the old session can race with the cookie change.
+    if (page === switching && /status of 409/.test(m.text()) && m.location().url.startsWith(base + '/api/v1/')) return;
+    if (m.type() === 'error' && !/fonts\.g|ERR_|status of 40[014]/.test(m.text())) problems.push(m.text()); });
   if (!shots) await page.route('https://fonts.googleapis.com/**', route => route.abort());
   if (rehearsal) {
     await page.goto(base + '/sign-in.html');
@@ -168,7 +172,7 @@ try {
       if (rehearsal) {
         await page.goto(base);
         await page.getByRole('button', {name: 'Settings'}).click();
-        await page.getByText(/Codex is signed out.*Monid refused/).waitFor();
+        await page.getByText('Signed in as demo@gmail.com').waitFor();
         await page.getByRole('button', {name: 'Sign out', exact: true}).click();
         await other.waitForURL('**/sign-in.html', {timeout: 10000});
         await page.getByRole('button', {name: 'Close'}).click();
@@ -316,7 +320,22 @@ try {
   if (rehearsal) {
     await page.goto(base);
     await page.getByRole('button', {name: 'Settings'}).click();
-    await page.getByRole('button', {name: 'Sign out of Parallax'}).click();
+    // Replace the cookie from another tab while this one has private state.
+    const next = await page.context().newPage();
+    const login = await next.request.get(base + '/api/v1/auth/google', {maxRedirects: 0});
+    const url = new URL(login.headers().location, base);
+    url.searchParams.set('code', 'second.' + url.searchParams.get('code'));
+    switching = page;
+    await next.goto(url.href);
+    await next.waitForSelector('#field', {timeout: 5000});
+    await page.waitForURL('**/sign-in.html');
+    assert.equal(await next.locator('.row').count(), 0);
+    assert.equal(await next.locator('#field').inputValue(), '');
+    await next.getByRole('button', {name: 'Settings'}).click();
+    await next.getByText('Signed in as second@gmail.com').waitFor({timeout: 5000});
+    assert.equal(await next.locator('#sheet input').inputValue(), '200');
+    await next.getByRole('button', {name: 'Sign out of Parallax'}).click();
+    await next.waitForURL('**/sign-in.html');
     await page.waitForURL('**/sign-in.html');
   }
   assert.deepEqual(problems, []);

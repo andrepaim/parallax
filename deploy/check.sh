@@ -84,7 +84,8 @@ client=(curl -ksSf -b "$work/cookie")
 events=$!
 sleep 62
 grep -q ': still here' "$work/events"
-id=$("${client[@]}" -H "Origin: $base" -H 'Content-Type: application/json' \
+session=$("${client[@]}" "$base/api/v1/me" | node -pe 'JSON.parse(require("fs").readFileSync(0)).session')
+id=$("${client[@]}" -H "X-Parallax-Session: $session" -H "Origin: $base" -H 'Content-Type: application/json' \
     -d '{"text":"Restart test while the fixture is still creating a story on the server."}' "$base/api/v1/save" | node -pe 'JSON.parse(require("fs").readFileSync(0)).saved[0].id')
 for i in {1..20}; do
     if grep -qx "data: $id" "$work/events"; then break; fi
@@ -93,6 +94,11 @@ done
 grep -qx "data: $id" "$work/events"
 "${client[@]}" "$base/api/v1/story/$id" | node -e 'require("assert")(JSON.parse(require("fs").readFileSync(0)).builtAt == 0)'
 docker stop -t 1 "$name-web" >/dev/null
+# With --rm the daemon can release the container name after stop returns.
+for i in {1..30}; do
+    docker container inspect "$name-web" >/dev/null 2>&1 || break
+    sleep 0.2
+done
 start_web
 curl -ksSf --retry 10 --retry-all-errors --retry-delay 1 "$base/" -o /dev/null
 sleep 9

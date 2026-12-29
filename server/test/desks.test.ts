@@ -1,6 +1,7 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -8,6 +9,11 @@ import { Store } from "../src/store.js";
 import { Mutations } from "../src/mutations.js";
 import { backup, restore } from "../src/backup.js";
 import { readSnapshot } from "../src/ledger.js";
+import { once } from "node:events";
+import { request, type IncomingMessage } from "node:http";
+import { Google, cookieName } from "../src/auth.js";
+import { serve } from "../src/service.js";
+import { Worker, type Processor } from "../src/worker.js";
 
 const owner = "owner@gmail.com",
   reader = "reader@gmail.com";
@@ -110,4 +116,191 @@ test("a failed migration rolls all tables and version back", (t) => {
   } finally {
     check.close();
   }
+});
+
+test("two authenticated readers cannot see or modify each other's data, events or devices", async (t) => {
+  const dir = home(t),
+    file = join(dir, "desk.db"),
+    origin = "https://desk.example";
+  const initial = new Store(file, Date.now, owner);
+  initial.manage("add", reader);
+  initial.close();
+  let email = "",
+    nonce = "";
+  const google = new Google(origin, owner, "fixture", async () => ({
+    email,
+    nonce,
+    email_verified: true,
+    sub: email,
+  }));
+  const service = serve(
+    file,
+    dir,
+    0,
+    {
+      async step() {
+        return "DONE";
+      },
+      async answer() {},
+    },
+    undefined,
+    { google, bind: "127.0.0.1" },
+  );
+  t.after(() => service.close());
+  await once(service.server, "listening");
+  const addr = service.server.address();
+  assert(addr && typeof addr === "object");
+  const port = addr.port;
+  async function login(address: string) {
+    email = address;
+    const attempt = google.begin();
+    nonce = new URL(attempt.location).searchParams.get("nonce")!;
+    return google.finish(attempt.state, attempt.state, "auth");
+  }
+  function send(token: string, path: string, body?: unknown, session = google.session(token)?.id) {
+    return new Promise<IncomingMessage>((resolve, reject) => {
+      const req = request(
+        {
+          hostname: "127.0.0.1",
+          port,
+          path: "/api/v1/" + path,
+          method: body === undefined ? "GET" : "POST",
+          headers: {
+            host: "desk.example",
+            origin,
+            "content-type": "application/json",
+            cookie: cookieName + "=" + token,
+            "x-parallax-session": session ?? "",
+            "X-Forwarded-Email": owner,
+          },
+        },
+        resolve,
+      );
+      req.on("error", reject);
+      req.end(JSON.stringify(body));
+    });
+  }
+  async function api(token: string, path: string, body?: unknown, status = 200, session?: string) {
+    const res = await send(token, path, body, session);
+    let text = "";
+    for await (const chunk of res) text += chunk;
+    assert.equal(res.statusCode, status, path);
+    return JSON.parse(text);
+  }
+  assert.equal(await login("unknown@gmail.com"), undefined);
+  const a = (await login(owner))!,
+    b = (await login(reader))!;
+  const me = await api(a, "me"),
+    other = await api(b, "me");
+  assert.equal(other.email, reader);
+  assert.notEqual(me.id, other.id);
+  assert.equal((await api(a, "devices")).devices.length, 1);
+  await api(b, "devices/" + me.session + "/remove", {}, 404);
+  await api(b, "settings", { searches: 0 }, 409, me.session);
+  await api(a, "settings", { searches: 17 });
+  assert.equal((await api(b, "settings")).limits.searches, 200);
+  const stream = await send(b, "events");
+  let received = "";
+  stream.on("data", (chunk) => (received += chunk));
+  const body = {
+    text: "https://example.org/same",
+    requestId: "9b3bc000-545e-42e0-b2c7-44227964d927",
+    userId: me.id,
+  };
+  const id = (await api(a, "save", body)).saved[0].id;
+  assert.equal((await api(b, "desk?userId=primary")).rows.length, 0);
+  await api(b, "story/" + id, undefined, 404);
+  for (const action of [
+    "follow",
+    "delete",
+    "restore",
+    "refresh",
+    "ask",
+    "seen",
+    "forget",
+    "text",
+    "again",
+    "move",
+  ])
+    await api(b, "story/" + id + "/" + action, { question: "Is this private?", userId: me.id }, 404);
+  const second = (await api(b, "save", body)).saved[0].id;
+  assert.notEqual(second, id);
+  assert.equal((await api(a, "story/" + id)).id, id);
+  await api(a, "story/" + id + "/delete", {});
+  assert.equal((await api(b, "story/" + second)).id, second);
+  const ended = once(stream, "end");
+  await api(b, "auth/logout", {});
+  await ended;
+  assert(received.includes(second));
+  assert(!received.includes(id));
+  await api(b, "desk", undefined, 401);
+  await api(a, "desk");
+});
+
+test("one worker shares four story slots fairly and dispatches events to the correct desk", async (t) => {
+  const db = new Store(join(home(t), "desk.db"), Date.now, owner);
+  db.manage("add", reader);
+  const other = db.forUser(db.identify(reader, "reader-id")!);
+  const starts: string[] = [],
+    events: string[] = [];
+  const processor: Processor = {
+    async step(_, s, signal) {
+      starts.push(s.id);
+      await once(signal, "abort");
+      return "DONE";
+    },
+    async answer() {},
+  };
+  const mine = new Mutations(db, () => {}),
+    theirs = new Mutations(other, () => {});
+  for (let i = 0; i < 5; i++) mine.save({ text: "https://example.org/a" + i });
+  const id = theirs.save({ text: "https://example.org/b" }).saved[0]!.id;
+  const worker = new Worker(db, processor, () => {});
+  worker.add(other, processor, (item) => events.push(item));
+  t.after(async () => {
+    await worker.stop();
+    db.close();
+  });
+  worker.start();
+  await t.waitFor(() => assert.equal(starts.length, 4));
+  assert.equal(starts[1], id);
+  assert.deepEqual(events, [id]);
+});
+
+test("hosted administration requires the writer lock and preserves disabled accounts", (t) => {
+  const root = home(t),
+    dir = join(root, "parallax"),
+    config = join(dir, "google"),
+    file = join(dir, "desk.db");
+  mkdirSync(config, { recursive: true });
+  const origin = "https://desk.example";
+  writeFileSync(join(config, "owner-email"), owner);
+  writeFileSync(
+    join(config, "client.json"),
+    JSON.stringify({
+      web: {
+        client_id: "example.apps.googleusercontent.com",
+        client_secret: "fixture",
+        redirect_uris: [origin + "/api/v1/auth/google/callback"],
+      },
+    }),
+  );
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, ["dist/src/main.js", "users", ...args], {
+      env: { XDG_CONFIG_HOME: root, XDG_DATA_HOME: root, PARALLAX_ORIGIN: origin },
+      encoding: "utf8",
+    });
+  const db = new Store(file, Date.now, owner);
+  try {
+    assert.notEqual(run("add", reader).status, 0);
+  } finally {
+    db.close();
+  }
+  assert.equal(run("add", reader).status, 0);
+  assert.notEqual(run("add", reader).status, 0);
+  assert.notEqual(run("disable", owner).status, 0);
+  assert.equal(run("disable", reader).status, 0);
+  assert.match(run("list").stdout, /reader@gmail.com disabled/);
+  assert.equal(run("enable", reader).status, 0);
+  assert.match(run("list").stdout, /reader@gmail.com enabled/);
 });

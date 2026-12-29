@@ -28,6 +28,16 @@ const outside = (url, text, cls) => web(url) ? h('a', {href: url, target: '_blan
 
 const prefix = '/api/v1/';
 const submissions = new Map();
+let account, stream = null, leaving = false;
+const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('parallax-session') : null;
+function leave() {
+  if (leaving) return;
+  leaving = true;
+  stream?.close();
+  document.title = 'Parallax';
+  document.body.replaceChildren();
+  location.replace('/sign-in.html');
+}
 async function api(path, body) {
   const retry = (path === 'save' || path.endsWith('/ask'));
   const key = retry && JSON.stringify([path, body]);
@@ -42,6 +52,7 @@ async function api(path, body) {
     body = {...body, requestId};
   }
   const options = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  if (account?.session && path !== 'me') options.headers = {...options.headers, 'X-Parallax-Session': account.session};
   let response, data;
   for (let attempt = 0; ; attempt++) {
     try {
@@ -53,13 +64,9 @@ async function api(path, body) {
       if (!retry || attempt) throw new Error('Can’t reach the desk. Check the connection and try again.');
     }
   }
-  if (response.status === 401) {
-    stream?.close();
-    if (sharedText && draft === sharedText) {
-      try { sessionStorage.setItem('shared', draft); } catch {}
-    }
-    location.replace('/sign-in.html');
-    throw new Error('Sign in with Google.');
+  if (response.status === 401 || data?.code === 'session_changed' || (path === 'me' && account && data.session !== account.session)) {
+    leave();
+    return new Promise(() => {}); // Navigation is underway. Discard pending UI work.
   }
   if (retry && (response.ok || response.status < 500)) submissions.delete(key);
   if (!response.ok) throw Object.assign(new Error(data.error || 'That did not work.'), {code: response.status});
@@ -99,14 +106,24 @@ const localTimes = text => (text ?? '').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(
 
 // State
 
-const memory = {get: k => { try { return localStorage.getItem('desk-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('desk-' + k, v); } catch {} }};
 const shared = new URLSearchParams(location.search);
-let sharedText = (shared.get('url') || shared.get('text') || '').trim();
-try {
-  sharedText ||= sessionStorage.getItem('shared') || '';
-  sessionStorage.removeItem('shared');
-} catch {}
+const sharedText = (shared.get('url') || shared.get('text') || '').trim();
 if (shared.has('url') || shared.has('text')) history.replaceState(null, '', '/');
+try {
+  account = await api('me');
+} catch {
+  main.replaceChildren(h('p', {role: 'alert'}, 'Couldn’t open Parallax. ', h('button', {class: 'link', onclick: () => location.reload()}, 'Retry')));
+  await new Promise(() => {});
+}
+if (account.session) {
+  changes?.addEventListener('message', () => api('me').catch(() => {}));
+  changes?.postMessage('check');
+  setTimeout(leave, Math.max(0, account.expires - Date.now()));
+  addEventListener('pagehide', () => { document.body.hidden = true; stream?.close(); });
+  addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+}
+const preference = account.session ? 'desk-' + account.id + '-' : 'desk-';
+const memory = {get: k => { try { return localStorage.getItem(preference + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(preference + k, v); } catch {} }};
 
 let desk = null, story = null, visit = null, layout = 'overview', followed = null, filter = '', draft = sharedText, notice = '';
 const narrow = matchMedia('(max-width: 800px)');
@@ -666,9 +683,9 @@ const openSettings = attempt(async () => {
   const status = await api('status');
   const sessions = googleSignIn ? (await api('devices')).devices : [];
   const searches = h('input', {type: 'number', min: 0, max: 2000, value: limits.searches});
-  open('Settings', h('p', {class: 's', style: {marginTop: '10px'}}, 'Saving a story is the go-ahead for its searches and AI requests. When a limit is reached, stories wait and continue later. Parallax only uses free search routes.'),
+  open('Settings', account.email ? h('p', {class: 's mute'}, 'Signed in as ', account.email) : '', h('p', {class: 's', style: {marginTop: '10px'}}, 'Saving a story is the go-ahead for its searches and AI requests. When a limit is reached, stories wait and continue later. Parallax only uses free search routes.'),
     h('label', null, 'Searches in 24 hours', searches), h('small', {class: 'mute'}, `${used.searches} used`),
-    h('p', {class: 's mute', style: {marginTop: '16px'}}, `AI requests in 24 hours: ${used.aiRequests}. Your ChatGPT plan limits apply.`),
+    h('p', {class: 's mute', style: {marginTop: '16px'}}, `AI requests in 24 hours: ${used.aiRequests}. Server account limits apply.`),
     h('p', {class: 's mute', style: {marginTop: '16px'}}, `Reddit and X: ${used.social} of 180 calls used in 24 hours.`),
     h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value}); shut(); say('Settings saved.'); })}, 'Save search limit')),
     h('div', {class: 's', style: {marginTop: '18px'}},
@@ -683,8 +700,8 @@ const openSettings = attempt(async () => {
         })}, 'Sign out')))) : '',
     googleSignIn ? h('div', {class: 'actions'}, h('button', {class: 'link', onclick: attempt(async () => {
       await api('auth/logout', {});
-      stream?.close();
-      location.replace('/sign-in.html');
+      changes?.postMessage('check');
+      leave();
     })}, 'Sign out of Parallax')) : '');
 });
 
@@ -697,15 +714,14 @@ document.addEventListener('paste', e => {
 });
 addEventListener('hashchange', () => { shut(); load(); });
 // A browser allows six connections to one address, so tabs in the background give theirs up and catch up when they return.
-let stream = null;
 function listen() {
   stream?.close(); stream = null;
   if (document.hidden) return;
-  stream = new EventSource(prefix + 'events');
-  stream.onerror = () => { if (stream?.readyState === EventSource.CLOSED) soon(); };
+  stream = new EventSource(prefix + 'events' + (account.session ? '?session=' + encodeURIComponent(account.session) : ''));
+  stream.onerror = () => { if (account.session) api('me').catch(() => {}); else if (stream?.readyState === EventSource.CLOSED) soon(); };
   stream.onmessage = e => { if (!route() || !e.data || e.data === route()) soon(); };
 }
-document.addEventListener('visibilitychange', () => { listen(); if (!document.hidden && (!sheet.open || $('ask-body'))) load(); });
+document.addEventListener('visibilitychange', () => { listen(); if (account.session && !document.hidden) api('me').catch(() => {}); if (!document.hidden && (!sheet.open || $('ask-body'))) load(); });
 listen();
 setInterval(() => { if (!document.hidden && (!sheet.open || $('ask-body'))) load(); }, 60000);
 load();
