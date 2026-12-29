@@ -12,10 +12,24 @@ A release tag matching `desk-v*` runs the tests and pushes the tested images to 
 
 1. Run the [Phase 0 workload](../desk/PHASE0.md) using the [candidate worker switch](../desk/PHASE0.md#typescript-rehearsal-on-an-existing-installation) after the Kotlin test worker is stopped. This reuses the isolated test ledger and keeps the candidate stories separate. Keep its usage history and count the preview and diagnostic calls too. Verify renewal, restart, performance and recovery before promotion.
 2. Check the host Traefik configuration supports per-router access log exclusion and the Docker provider in host network mode. Disable any upstream logging of query parameters, cookies and authorization headers. Use the existing websecure entry point, letsencrypt resolver and registered Google hostname.
-3. Verify an encrypted off-site backup destination and retention policy. The network-isolated backup service creates one SQLite snapshot per UTC day in `parallax-backups` and checks integrity before publishing it. It neither deletes old snapshots nor exports them off this machine. Monitor disk space and snapshot age. Protect backup access like the original database. Back up credentials separately.
-4. Rehearse restoring to a fresh named volume. Use the pinned image, mount the backup volume read-only and pass `restore /backups/desk-YYYY-MM-DD.db`. Inspect with `phase0 usage` before starting any worker. Check the job list, questions, story count and recent calls. Reconcile every write and provider call after the snapshot before returning restored data to service.
+3. Run the VPS restore drill below. Reconcile every write and provider call after the snapshot before returning restored data to service.
+
+### Local backups and restore drill
+
+The current deployment keeps backups on this VPS. From a reviewed checkout, use the public hostname and the [RC4 image pair](https://github.com/andrepaim/parallax/actions/runs/52396663836). The first command checks Compose without Docker daemon access. The second requires administrator access to the Docker volumes.
+
+```sh
+bash deploy/rc4.sh verify "$host"
+sudo /bin/bash deploy/rc4.sh drill "$host"
+```
+
+The drill checks the live preview, takes an online SQLite snapshot from a read-only mount and restores it into a new Docker volume with networking disabled. It compares every row in both databases, including question bodies, job attempts, settings and duplicate usage entries. Only totals are printed. The temporary restore volume is removed and the verified snapshot stays in `parallax-backups`. No credentials are mounted during the drill.
+
+After verification the drill starts only the network-isolated backup service and checks HTTPS again. It leaves the current writer and routing in place. The service checks hourly for a verified snapshot for the current UTC day. Its health check requires a nonempty daily snapshot from the past 25 hours. Backups continue through promotion and rollback. Monitor disk space, snapshot age and service health. No snapshots are automatically deleted or exported. These backups do not protect against loss of this VPS. Protect backup access like the original database and keep credentials separate.
 
 ## Switch and rollback
+
+For RC4, `sudo /bin/bash deploy/rc4.sh promote "$host"` and `sudo /bin/bash deploy/rc4.sh rollback "$host"` use the same pinned digests as the drill.
 
 Only during the planned maintenance window, drain user activity and check the preview has no in-flight jobs. Record the old image ID, routes and configuration. Set the following variables to the hostname and both full image references. Validate with `bash deploy/switch.sh verify "$host" "$server" "$web"`. Recheck the digest pair before switching.
 

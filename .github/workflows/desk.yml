@@ -33,6 +33,7 @@ jobs:
         working-directory: desk
         run: ./gradlew --no-daemon --max-workers=2 test installDist readContract
       - run: npm run test:reference
+      - run: node --test ../../deploy/compare-snapshot.test.mjs
       - name: Exercise both browser contracts with the same invented stories
         run: |
           npm install --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.66.1

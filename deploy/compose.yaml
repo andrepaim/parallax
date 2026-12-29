@@ -80,6 +80,13 @@ services:
     volumes:
       - data:/data:ro
       - backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -maxdepth 1 -name 'desk-*.db' -type f -size +0c -mmin -1500 -print -quit | grep -q ."]
+      interval: 1m
+      start_period: 45s
+      start_interval: 3s
+      timeout: 5s
+      retries: 2
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
@@ -105,4 +112,5 @@ volumes:
     external: true
     name: parallax-preview_codex
   backups:
+    external: true
     name: parallax-backups
