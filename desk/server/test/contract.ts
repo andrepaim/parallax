@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, copyFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Store } from "../src/store.js";
+import { populate } from "./fixtures.js";
 import { serve } from "../src/service.js";
 
 test("the versioned API matches the committed browser examples", async (t) => {
@@ -12,16 +12,7 @@ test("the versioned API matches the committed browser examples", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "desk-contract-"));
   const file = join(dir, "desk.db");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  copyFileSync("../build/read-contract/fixture.db", file);
-  const db = new Store(file);
-  try {
-    db.db.exec("DELETE FROM story WHERE id!='quarry'; UPDATE story SET link='x:2063381'");
-    const s = db.get("quarry")!;
-    s.asked = [];
-    db.put(s);
-  } finally {
-    db.close();
-  }
+  populate(file);
   const service = serve(file, dir, 0, {
     async step() {
       return "DONE";

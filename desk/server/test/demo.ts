@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
@@ -12,10 +12,10 @@ import { Mutations } from "../src/mutations.js";
 import { Pipeline } from "../src/pipeline.js";
 import type { Ask } from "../src/codex.js";
 
-// Share the reference browser fixture, never its writer or any real provider.
+import { populate } from "./fixtures.js";
 const directory = mkdtempSync(join(tmpdir(), "parallax-demo-"));
 const file = join(directory, "desk.db");
-copyFileSync("../build/read-contract/demo.db", file);
+populate(file, true);
 const processor: Processor = {
   async step(_, s, signal) {
     if (s.seed.title.startsWith("Restart test")) await pause(8000, undefined, { signal });
