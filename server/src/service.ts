@@ -1,51 +1,75 @@
 import { join } from "node:path";
 import { access } from "./auth.js";
-import { Codex } from "./codex.js";
+import { Codex, CodexQueue } from "./codex.js";
 import { Events } from "./events.js";
-import { Monid, keyFile } from "./monid.js";
+import { Monid, MonidAccount, keyFile } from "./monid.js";
 import { Mutations } from "./mutations.js";
 import { Pipeline } from "./pipeline.js";
 import { Readers } from "./readers.js";
-import { listen } from "./server.js";
-import { Store } from "./store.js";
+import { listen, type Desk } from "./server.js";
+import { Store, type UserStore } from "./store.js";
 import { Worker, type Processor } from "./worker.js";
 
-export function providers(store: Store, config: string) {
-  const monid = new Monid(store, () => keyFile(join(config, "retrieval.env")));
-  const ai = new Codex(store);
+export function providers(
+  store: UserStore,
+  config: string,
+  queue = new CodexQueue(),
+  account = new MonidAccount(),
+) {
+  const monid = new Monid(store, () => keyFile(join(config, "retrieval.env")), fetch, account);
+  const ai = new Codex(store, { queue });
   const readers = new Readers(monid);
   return { monid, ai, pipeline: new Pipeline(readers, ai.ask) };
 }
 
-export function serve(file: string, config: string, port: number, processor?: Processor, web?: string) {
-  const security = access(config);
-  const store = new Store(file);
-  const events = new Events();
-  const { monid, ai, pipeline } = providers(store, config);
-  const worker = new Worker(store, processor ?? pipeline, (id) => events.changed(id));
-  const busy = (id: string) => worker.busy(id);
-  const actions = new Mutations(
-    store,
-    (id, cancel) => {
-      if (cancel !== undefined) worker.cancel(id, cancel === "story" ? undefined : cancel);
-      events.changed(id);
-      worker.wake();
-    },
-    busy,
-  );
-  const status = () => ({
-    version: "typescript-1",
-    codex: ai.signedOut ? "signed_out" : "unknown",
-    monid: monid.stopped ? "refused" : monid.available ? "configured" : "missing",
-    overdue: store.jobs().filter((j) => j.runAt < Date.now() - 60000 && !worker.busy(j.id)).length,
-  });
+export function serve(
+  file: string,
+  config: string,
+  port: number,
+  processor?: Processor,
+  web?: string,
+  security: ReturnType<typeof access> = access(config),
+) {
+  const store = new Store(file, Date.now, security.google?.owner);
+  if (security.google) security.google.identify = (email, sub) => store.identify(email, sub);
+  const desks = new Map<string, Desk>();
+  const queue = new CodexQueue(),
+    account = new MonidAccount();
+  let worker: Worker;
+  function register(scoped: UserStore) {
+    const events = new Events();
+    const { monid, ai, pipeline } = providers(scoped, config, queue, account);
+    const changed = (id: string) => events.changed(id);
+    if (worker) worker.add(scoped, processor ?? pipeline, changed);
+    else worker = new Worker(scoped, processor ?? pipeline, changed);
+    const busy = (id: string) => worker.busy(id);
+    const actions = new Mutations(
+      scoped,
+      (id, cancel) => {
+        if (cancel !== undefined) worker.cancel(id, cancel === "story" ? undefined : cancel);
+        events.changed(id);
+        worker.wake();
+      },
+      busy,
+    );
+    const status = () => ({
+      version: "typescript-1",
+      codex: ai.signedOut ? "signed_out" : "unknown",
+      monid: monid.stopped ? "refused" : monid.available ? "configured" : "missing",
+      overdue: scoped.jobs().filter((j) => j.runAt < Date.now() - 60000 && !worker.busy(j.id)).length,
+    });
+    desks.set(scoped.userId, {
+      events,
+      actions,
+      busy,
+      status,
+      search: () => monid.available,
+    });
+  }
+  for (const user of store.users()) if (user.enabled) register(store.forUser(user.id));
   const server = listen(file, port, {
     ...security,
-    events,
-    actions,
-    busy,
-    status,
-    search: () => monid.available,
+    desks,
     ...(web ? { web } : {}),
   });
   server.once("listening", () => {
@@ -56,7 +80,7 @@ export function serve(file: string, config: string, port: number, processor?: Pr
   let closing: Promise<void> | undefined;
   const close = () =>
     (closing ??= (async () => {
-      events.close();
+      for (const desk of desks.values()) desk.events?.close();
       const stopped = new Promise<void>((resolve) => server.close(() => resolve()));
       const timer = setTimeout(() => server.closeAllConnections(), 3000);
       try {

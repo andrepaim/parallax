@@ -43,6 +43,21 @@ Expect three healthy services, a JSON health response and HTTP 401 for the anony
 | `parallax-preview_codex` | Codex credentials |
 | `parallax-backups` | Daily, drill and switch snapshots |
 
+### Private desks
+
+In a deployed checkout with the installed production bundle, run one of the following as the VPS administrator. Replace the example address with the reader's exact personal Gmail address. Check any Google OAuth audience restrictions before sign-in.
+
+```bash
+sudo bash deploy/users.sh add reader@gmail.com
+sudo bash deploy/users.sh list
+sudo bash deploy/users.sh disable reader@gmail.com
+sudo bash deploy/users.sh enable reader@gmail.com
+```
+
+The helper takes the deployment lock, checks the running image against the pins, stops the server, runs the `users` command with the database writer lock and restarts the server. Every command, including listing, briefly interrupts access and clears sessions. The original owner cannot be disabled. Disabling another account retains its stories and queued work. Enabling it resumes processing. Use the same URL for all readers. An added reader starts with an empty desk.
+
+Snapshots contain all accounts and signed-in identity bindings. A full restore also restores the earlier enablement state. Review the account list and reconcile any revoked accounts before reopening the site. Keep backups and command output private.
+
 ### Credentials
 
 To sign in or renew Codex, stop the server while the helper uses the same credentials. Keep the device code private. Run in the Bash session above.
@@ -57,7 +72,7 @@ To sign in or renew Codex, stop the server while the helper uses the same creden
 )
 ```
 
-To replace the owner files or Monid key, edit the private files described in [deployment](deployment.md) and run `sudo bash deploy/setup.sh configure "$host" "$HOME/.config/parallax"`. Omitting the optional key file leaves an existing key in place. A restart clears browser sessions.
+Keep the initial owner address fixed. To rotate the Google client or Monid key, edit the private files described in [deployment](deployment.md) and run `sudo bash deploy/setup.sh configure "$host" "$HOME/.config/parallax"`. Omitting the optional key file leaves an existing key in place. A restart clears browser sessions.
 
 ### Backup health and restore
 

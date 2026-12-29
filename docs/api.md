@@ -1,12 +1,13 @@
 # HTTP API v1
 
-All paths below start with `/api/v1`. The [router](../server/src/server.ts) checks Host and Origin. Send one same-origin `Origin` header for POST, plus `Content-Type: application/json` and an object of up to 200,000 bytes. Use `{}` for an empty command. The hosted desk requires an owner session except for health and the Google login flow.
+All paths below start with `/api/v1`. The [router](../server/src/server.ts) checks Host and Origin. Send one same-origin `Origin` header for POST, plus `Content-Type: application/json` and an object of up to 200,000 bytes. Use `{}` for an empty command. The hosted desk requires a Google session except for health and the login flow. Fetch `GET /api/v1/me` after signing in. Include its public `session` value in `X-Parallax-Session` on every hosted POST. Send it on GET too, or use `?session=…` on an event stream, to detect account changes in other tabs. The cookie authenticates the request. A missing required or mismatched session ID returns HTTP 409 with `session_changed`. Discard pending work and sign in again. Never replay a draft under another session.
 
 ## Read
 
 | GET path | Result |
 | --- | --- |
 | `/health` | `{"ok":true}` while the HTTP listener responds |
+| `/me` | Current desk ID and, in hosted mode, email, public session ID and expiry in Unix milliseconds |
 | `/desk` | [Story rows and search availability](../tests/contracts/desk.json) |
 | `/story/{id}` | [Story view](../tests/contracts/story.json) with evidence, updates and questions |
 | `/settings` | [Limits, usage and login mode](../tests/contracts/settings.json) |

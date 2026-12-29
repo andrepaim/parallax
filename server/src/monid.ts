@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Limit, type Store } from "./store.js";
+import { Limit, type UserStore } from "./store.js";
 import { ProviderError } from "./worker.js";
 import { z } from "zod";
 
@@ -36,16 +36,27 @@ export function keyFile(file: string) {
     return;
   }
 }
-export class Monid {
-  private free = new Set<string>();
+export class MonidAccount {
+  free = new Set<string>();
   stopped = "";
+  retryAt = 0;
+}
+export class Monid {
+  get stopped() {
+    return this.account.stopped;
+  }
+  private throttle(): never {
+    this.account.retryAt = Date.now() + 3600000;
+    throw new Limit("Monid", this.account.retryAt);
+  }
   get available() {
     return !this.stopped && !!this.key();
   }
   constructor(
-    private store: Store,
+    private store: UserStore,
     private key: () => string | undefined,
     private send = fetch,
+    private account = new MonidAccount(),
   ) {}
   private async post(method: string, body: unknown, signal: AbortSignal) {
     const key = this.key();
@@ -57,21 +68,22 @@ export class Monid {
       headers: { authorization: "Bearer " + key, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    if ([401, 402, 403].includes(response.status)) this.stopped = "Monid refused the key.";
-    if (response.status === 429) throw new Limit("Monid", Date.now() + 3600000);
+    if ([401, 402, 403].includes(response.status)) this.account.stopped = "Monid refused the key.";
+    if (response.status === 429) this.throttle();
     if (!response.ok) throw new ProviderError(this.stopped || "Search request failed.");
     return bounded(response);
   }
   async run(route: keyof typeof routes, params: Record<string, unknown>, signal: AbortSignal) {
+    if (this.account.retryAt > Date.now()) throw new Limit("Monid", this.account.retryAt);
     const [provider, endpoint, bucket, list] = routes[route],
       target = { provider, endpoint };
-    if (!this.free.has(route)) {
+    if (!this.account.free.has(route)) {
       const result = await this.post("inspect", target, signal);
       if (!price.safeParse(result.price).success) {
-        this.stopped = "Monid did not confirm a free route.";
+        this.account.stopped = "Monid did not confirm a free route.";
         throw new ProviderError(this.stopped);
       }
-      this.free.add(route);
+      this.account.free.add(route);
     }
     signal.throwIfAborted();
     if (this.stopped || !this.available) throw new ProviderError(this.stopped || "Monid is unavailable.");
@@ -85,11 +97,11 @@ export class Monid {
       signal,
     );
     if (!zero.safeParse(reply.cost).success) {
-      this.stopped = "Monid did not confirm zero cost. Calls stopped.";
+      this.account.stopped = "Monid did not confirm zero cost. Calls stopped.";
       throw new ProviderError(this.stopped);
     }
     const status = record.parse(reply.providerResponse).httpStatus;
-    if (status === 429) throw new Limit("Monid", Date.now() + 3600000);
+    if (status === 429) this.throttle();
     if (status !== 200 || reply.status !== "COMPLETED")
       throw new ProviderError("The provider could not complete the request.");
     const output = record.parse(reply.output);

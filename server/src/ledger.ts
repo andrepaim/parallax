@@ -2,7 +2,7 @@ import { readDesk } from "./database.js";
 import type { DatabaseSync } from "node:sqlite";
 
 const buckets = ["AI requests", "searches", "pages", "social"] as const;
-type Bucket = typeof buckets[number];
+type Bucket = (typeof buckets)[number];
 type Counts = { minute: number; hour: number; day: number };
 export type Snapshot = {
   limits: { searches: number };
@@ -17,29 +17,31 @@ function validLimit(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2000;
 }
 
-export function limits(db: DatabaseSync): Snapshot["limits"] {
-  const row = db.prepare("SELECT body FROM setting WHERE name='limits'").get();
+export function limits(db: DatabaseSync, userId: string | null): Snapshot["limits"] {
+  const row =
+    userId === null
+      ? db.prepare("SELECT body FROM setting WHERE name='limits'").get()
+      : db.prepare("SELECT body FROM setting WHERE user_id=? AND name='limits'").get(userId);
   if (!row) return { searches: 200 };
   if (typeof row.body === "string") {
     const value: unknown = JSON.parse(row.body);
-    if (value && typeof value === "object" &&
-        "searches" in value && validLimit(value.searches)) {
+    if (value && typeof value === "object" && "searches" in value && validLimit(value.searches)) {
       return { searches: value.searches };
     }
   }
   throw new Error("Invalid daily limits");
 }
 
-export function readSnapshot(file: string, now = Date.now()): Snapshot {
-  return readDesk(file, db => {
-    const configured = limits(db);
+export function readSnapshot(file: string, now = Date.now(), userId = "local"): Snapshot {
+  return readDesk(file, (db) => {
+    const configured = limits(db, userId);
     const totals = db.prepare(`
       SELECT count(*) FILTER (WHERE at > ?) AS minute,
              count(*) FILTER (WHERE at > ?) AS hour, count(*) AS day
-        FROM call WHERE bucket = ? AND at > ?
+        FROM call WHERE user_id=? AND bucket = ? AND at > ?
     `);
     function count(bucket: Bucket): Counts {
-      const row = totals.get(now - minute, now - hour, bucket, now - day);
+      const row = totals.get(now - minute, now - hour, userId, bucket, now - day);
       if (typeof row?.minute !== "number" || typeof row.hour !== "number" || typeof row.day !== "number") {
         throw new Error("Invalid usage totals");
       }
@@ -58,7 +60,7 @@ export function readSnapshot(file: string, now = Date.now()): Snapshot {
 }
 
 export function report({ limits, calls }: Snapshot): string {
-  const lines = buckets.map(bucket => {
+  const lines = buckets.map((bucket) => {
     const { minute, hour, day } = calls[bucket];
     return `${bucket} minute/hour/day=${minute}/${hour}/${day}`;
   });

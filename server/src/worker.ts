@@ -1,6 +1,6 @@
 import type { Story, Job, Source } from "./model.js";
 import { nextCheck, waiting } from "./mutations.js";
-import { Limit, Store, type Task } from "./store.js";
+import { Limit, type UserStore, type Task } from "./store.js";
 
 export class NeedsText extends Error {}
 export class ProviderError extends Error {}
@@ -19,11 +19,15 @@ export class Worker {
   private active = new Map<string, { stop: AbortController; done: Promise<void> }>();
   private timer?: NodeJS.Timeout;
   private stopped = true;
-  constructor(
-    private store: Store,
-    private work: Processor,
-    private changed: (id: string) => void,
-  ) {}
+  private desks: Runner[] = [];
+  private nextQuestion = 0;
+  private nextStory = 0;
+  constructor(store: UserStore, work: Processor, changed: (id: string) => void) {
+    this.add(store, work, changed);
+  }
+  add(store: UserStore, work: Processor, changed: (id: string) => void) {
+    this.desks.push(new Runner(store, work, changed));
+  }
   busy(id: string) {
     return this.active.has(id);
   }
@@ -48,7 +52,7 @@ export class Worker {
     for (const job of this.active.values()) job.stop.abort();
     await Promise.allSettled([...this.active.values()].map((j) => j.done));
   }
-  private launch(key: string, id: string, run: (signal: AbortSignal) => Promise<void>) {
+  private launch(desk: Runner, key: string, id: string, run: (signal: AbortSignal) => Promise<void>) {
     const stop = new AbortController();
     const done = Promise.resolve()
       .then(() => run(stop.signal))
@@ -60,39 +64,63 @@ export class Worker {
       })
       .finally(() => {
         this.active.delete(key);
-        this.changed(id);
+        desk.changed(id);
         this.wake();
       });
     this.active.set(key, { stop, done });
-    this.changed(id);
+    desk.changed(id);
   }
   private pump() {
     if (this.stopped) return;
     let questions = [...this.active.keys()].filter((k) => k.includes("/")).length;
     let stories = this.active.size - questions;
-    for (const { id, question } of this.store.pending()) {
-      if (questions >= 2) break;
-      const key = id + "/" + question;
-      if (!this.active.has(key)) {
-        questions++;
-        this.launch(key, id, (signal) => this.answer(id, question, signal));
-      }
-    }
-    const now = this.store.clock();
+    // Each lane starts with the desk after the last admission, even when
+    // only one slot becomes free at a time. Story IDs are globally unique.
+    const queues = this.desks.map((desk) => ({
+      desk,
+      questions: desk.store.pending(),
+      jobs: desk.store.jobs(),
+    }));
     let delay = 60000;
-    for (const job of this.store.jobs()) {
-      if (stories >= 4) break;
-      if (this.active.has(job.id)) continue;
-      if (job.runAt > now) {
-        delay = Math.min(delay, job.runAt - now);
-        break;
+    const size = queues.length;
+    for (let idle = 0; questions < 2 && idle < size;) {
+      const { desk, questions: waiting } = queues[this.nextQuestion]!;
+      this.nextQuestion = (this.nextQuestion + 1) % size;
+      const next = waiting.find((q) => !this.active.has(q.id + "/" + q.question));
+      if (!next) {
+        idle++;
+        continue;
       }
+      idle = 0;
+      questions++;
+      const { id, question } = next;
+      this.launch(desk, id + "/" + question, id, (signal) => desk.answer(id, question, signal));
+    }
+    for (let idle = 0; stories < 4 && idle < size;) {
+      const { desk, jobs } = queues[this.nextStory]!;
+      this.nextStory = (this.nextStory + 1) % size;
+      const job = jobs.find((j) => !this.active.has(j.id));
+      const now = desk.store.clock();
+      if (!job || job.runAt > now) {
+        if (job) delay = Math.min(delay, job.runAt - now);
+        idle++;
+        continue;
+      }
+      idle = 0;
       stories++;
-      this.launch(job.id, job.id, (signal) => this.step(job, signal));
+      this.launch(desk, job.id, job.id, (signal) => desk.step(job, signal));
     }
     this.timer = setTimeout(() => this.pump(), delay);
   }
-  private async answer(id: string, qid: number, signal: AbortSignal) {
+}
+
+class Runner {
+  constructor(
+    readonly store: UserStore,
+    private work: Processor,
+    readonly changed: (id: string) => void,
+  ) {}
+  async answer(id: string, qid: number, signal: AbortSignal) {
     const s = this.store.get(id),
       q = s?.asked.find((item) => item.id === qid);
     if (!s || !q || !waiting(q) || signal.aborted) return;
@@ -134,7 +162,7 @@ export class Worker {
       this.store.put(current);
     });
   }
-  private async step(job: Task, signal: AbortSignal) {
+  async step(job: Task, signal: AbortSignal) {
     const { id } = job;
     const s = this.store.get(id);
     if (!s || signal.aborted) return;

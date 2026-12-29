@@ -39,8 +39,11 @@ echo MONID_API_KEY=fixture > "$work/retrieval.env"
 if bash deploy/configure.sh "$PARALLAX_SERVER" wrong.invalid "$prefix-config" "$work"; then exit 1; fi
 bash deploy/configure.sh "$PARALLAX_SERVER" desk.invalid "$prefix-config" "$work"
 rm -rf -- "$work"
-docker run "${opts[@]}" -d --name "$prefix-api" -e PARALLAX_ORIGIN=https://desk.invalid -e PARALLAX_BIND=0.0.0.0 \
+start_api() {
+  docker run "${opts[@]}" -d --name "$prefix-api" -e PARALLAX_ORIGIN=https://desk.invalid -e PARALLAX_BIND=0.0.0.0 \
   -v "$prefix-config:/config/parallax:ro" -v "$prefix-data:/data" "$PARALLAX_SERVER" serve 4747
+}
+start_api
 wait_ready() {
   for i in {1..30}; do
     if docker exec "$1" node -e "require('net').connect($2,'127.0.0.1',()=>process.exit(0)).on('error',()=>process.exit(1))"; then return 0; fi
@@ -81,7 +84,29 @@ docker exec "$prefix-api" node -e '
     await check("/api/v1/auth/google",303);
   })()'
 docker stop "$prefix-web" >/dev/null
+# With --rm the daemon can release the container name after stop returns.
+for i in {1..30}; do
+    docker container inspect "$prefix-web" >/dev/null 2>&1 || break
+    sleep 0.2
+done
 start_web
+docker stop "$prefix-api" >/dev/null
+for i in {1..30}; do
+    docker container inspect "$prefix-api" >/dev/null 2>&1 || break
+    sleep 0.2
+done
+users() {
+  docker run "${opts[@]}" -e PARALLAX_ORIGIN=https://desk.invalid \
+    -v "$prefix-config:/config/parallax:ro" -v "$prefix-data:/data" "$PARALLAX_SERVER" users "$@"
+}
+users add second@gmail.com
+users disable second@gmail.com
+users list | grep -Fx 'second@gmail.com disabled'
+users enable second@gmail.com
+users list | grep -Fx 'second@gmail.com enabled'
+# Exercise the read-only snapshot against a live WAL, as on the VPS.
+start_api
+wait_ready "$prefix-api" 4747
 bash deploy/restore-drill.sh "$PARALLAX_SERVER" "$prefix-data" "$prefix-backups"
 docker volume create "$prefix-codex" >/dev/null
 fixture_compose up -d --no-deps --wait --wait-timeout 120 backup

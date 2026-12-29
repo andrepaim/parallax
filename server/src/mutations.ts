@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Problem } from "./http.js";
 import { inputs, sentences, classify, publisher } from "./links.js";
 import { source, storedStory, question, type Story } from "./model.js";
-import { day, Store } from "./store.js";
+import { day, type UserStore } from "./store.js";
 
 export function nextCheck(s: Story, now: number) {
   return (
@@ -19,7 +19,7 @@ function webPermission(value: unknown) {
 type Input = Record<string, unknown>;
 export class Mutations {
   constructor(
-    private store: Store,
+    private store: UserStore,
     private notify: (id: string, cancel?: "story" | number) => void,
     private busy = (_id: string) => false,
   ) {}
@@ -27,23 +27,17 @@ export class Mutations {
     if (typeof data.text !== "string") throw bad();
     const text = data.text.trim(),
       added: string[] = [];
-    const { db, clock } = this.store;
+    const { clock } = this.store;
     const result = this.store.once(data.requestId, ["save", text], () => ({
       saved: inputs(text).map(({ key, seed }) => {
         if (key) {
-          const prior = db.prepare("SELECT id FROM story WHERE link=? AND deleted_at IS NULL").get(key);
-          if (prior) return { id: String(prior.id), new: false };
-          db.prepare("DELETE FROM story WHERE link=? AND deleted_at IS NOT NULL").run(key);
+          const prior = this.store.existing(key);
+          if (prior) return { id: prior, new: false };
         }
-        const id = randomUUID().slice(0, 8),
+        const id = randomUUID(),
           now = clock();
         const story = storedStory.parse({ id, savedAt: now, seed });
-        db.prepare("INSERT INTO story(id,link,saved_at,body) VALUES(?,?,?,?)").run(
-          id,
-          key,
-          now,
-          JSON.stringify(story),
-        );
+        this.store.insert(story, key ?? null);
         this.store.schedule(id, "OPEN", now);
         added.push(id);
         return { id, new: true };
@@ -63,7 +57,7 @@ export class Mutations {
       return Number(v);
     };
     const value = { searches: parse(data.searches) };
-    this.store.db.prepare("INSERT OR REPLACE INTO setting VALUES('limits',?)").run(JSON.stringify(value));
+    this.store.settings(value);
   }
   ask(id: string, data: Input) {
     if (typeof data.question !== "string") throw bad();
@@ -101,18 +95,12 @@ export class Mutations {
     const store = this.store,
       now = store.clock();
     const changed = store.transaction(() => {
-      if (
-        action === "restore" &&
-        !store.db.prepare("UPDATE story SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL").run(id)
-          .changes &&
-        !store.get(id)
-      )
-        throw missing();
+      if (action === "restore") store.deleted(id, null);
       const s = store.get(id);
       if (!s) throw missing();
       switch (action) {
         case "delete":
-          store.db.prepare("UPDATE story SET deleted_at=? WHERE id=?").run(now, id);
+          store.deleted(id, now);
           return true;
         case "restore":
           return true;

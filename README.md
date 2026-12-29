@@ -1,6 +1,6 @@
 # Parallax
 
-Save a link or paste a passage. Parallax follows the story, shows what changed since your last visit and lets you check each claim against the text it came from. It runs on your own computer or VPS for one reader.
+Save a link or paste a passage. Parallax follows the story, shows what changed since your last visit and lets you check each claim against the text it came from. Run it locally for one reader or [host private desks](docs/operations.md#private-desks) for invited Google accounts at one URL.
 
 ![Overview of a fictional story about a database licence change](docs/screenshots/light-overview.png)
 

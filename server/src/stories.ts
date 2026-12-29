@@ -9,9 +9,13 @@ function decode(id: unknown, body: unknown) {
   return story;
 }
 
-export function desk(file: string, busy?: (id: string) => boolean) {
+export function desk(file: string, busy: ((id: string) => boolean) | undefined, userId: string) {
   const records = readDesk(file, (db) =>
-    db.prepare("SELECT id, body FROM story WHERE deleted_at IS NULL ORDER BY saved_at DESC").all(),
+    db
+      .prepare(
+        "SELECT id, body FROM owned_story WHERE user_id=? AND deleted_at IS NULL ORDER BY saved_at DESC",
+      )
+      .all(userId),
   );
   const rows = records.map((row) => {
     const s = decode(row.id, row.body);
@@ -28,16 +32,22 @@ export function desk(file: string, busy?: (id: string) => boolean) {
   return { rows, search: false };
 }
 
-export function story(file: string, id: string, at: number, busy?: (id: string) => boolean) {
+export function story(
+  file: string,
+  id: string,
+  at: number,
+  busy: ((id: string) => boolean) | undefined,
+  userId: string,
+) {
   const row = readDesk(file, (db) =>
     db
       .prepare(
         `
-    SELECT body, step, run_at FROM story LEFT JOIN job ON job.story = story.id
-     WHERE story.id = ? AND deleted_at IS NULL
+    SELECT body, step, run_at FROM owned_story story LEFT JOIN job ON job.story = story.id
+     WHERE story.user_id=? AND story.id = ? AND deleted_at IS NULL
   `,
       )
-      .get(id),
+      .get(userId, id),
   );
   if (!row) return;
   const s = decode(id, row.body);
