@@ -1,6 +1,6 @@
 # TypeScript desk server
 
-The [TypeScript server](../../docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) runs the API, SQLite writer, jobs and providers. It is a migration candidate. The public VPS preview still runs Kotlin. Use separate data and credentials for the candidate. The writer requires Linux and excludes the Kotlin writer through the same POSIX file lock.
+The [TypeScript server](../../docs/plans/backend-split.md#phase-1-replace-the-server-in-typescript) runs the API, SQLite writer, jobs and providers on the VPS. Use separate data and credentials for testing. The writer requires Linux and excludes the Kotlin writer through the same POSIX file lock.
 
 ## Build and test
 

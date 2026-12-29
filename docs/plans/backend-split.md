@@ -1,6 +1,6 @@
 # TypeScript server and separate web client
 
-**28 December 2026 · Candidate rehearsal.** The [TypeScript server](../../desk/server/README.md), standalone page, Android share target and [deployment tooling](../../deploy/README.md) are available for testing. The [measured Kotlin preview](#live-vps-measurements-28-december-2026) remains the live service until the replacement passes its own tests. This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
+**29 December 2026 · TypeScript live on the VPS.** The [TypeScript server](../../desk/server/README.md) and standalone web image serve the production desk. Keep the stopped Kotlin fallback during the [stability period](#rehearsal-switch-and-rollback). This plan supersedes the server technology and hosting choices in the [original desk plan](desk.md).
 
 ## Goal
 
@@ -517,3 +517,9 @@ The [RC5 release](https://github.com/andrepaim/parallax/actions/runs/52497739286
 At 10:42 UTC the [restricted deployment check](https://github.com/andrepaim/parallax/actions/runs/52503403019) passed from GitHub Actions on `207b9c4`. The [VPS restore drill](https://github.com/andrepaim/parallax/actions/runs/52503461674) then pulled the pinned images, took a snapshot of the live database through a read-only mount and restored it into an isolated volume. Every application row matched the snapshot. The daily local backup service passed its health check. The snapshot stays on this VPS.
 
 The same Kotlin preview container served traffic before and after the drill. HTTPS passed and anonymous requests for the desk and events returned HTTP 401. Owner sign-in on TypeScript and production credential renewal remain separate checks.
+
+#### RC5 production switch, 29 December 2026
+
+The first SSH connection timed out before the VPS command ran. At 10:49 UTC the [promotion](https://github.com/andrepaim/parallax/actions/runs/52504411364) repeated the restore drill, stopped Kotlin, took the final snapshot and started the pinned TypeScript server, web client and daily backup service. The [post-switch check](https://github.com/andrepaim/parallax/actions/runs/52504557459) passed. The Kotlin container remains stopped for rollback.
+
+The public health endpoint returned HTTP 200. Anonymous desk and event requests returned HTTP 401. The Google redirect used the registered callback. The live assets matched the release and the mobile toolbar colors matched the page background in both light and dark mode. These checks cover the public routes. Verify saved stories, questions and job progress in a fresh owner session, and monitor normal production use for credential renewal.

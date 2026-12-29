@@ -1,6 +1,8 @@
-# Deploy the TypeScript candidate
+# Deploy the TypeScript desk
 
-Keep the [preview](#google-sign-in-preview) running during rehearsal. The root Compose file belongs to Pronto.
+The VPS runs the [pinned TypeScript release](release). Use [Deploy Desk to VPS](#deploy-typescript-from-github-actions) with `verify` to check it and `update` for subsequent releases. The daily backup service stores snapshots on this VPS.
+
+**Keep the Kotlin preview stopped after promotion.** Both servers use the same data and provider credentials. Only the [rollback procedure](#switch-and-rollback) should restart the preview. The initial migration instructions below apply to hosts still running Kotlin. The root Compose file belongs to Pronto.
 
 ## Rehearse without accounts
 
@@ -73,7 +75,7 @@ Both switch operations check the live API, browser page, manifest, sign-in and a
 
 # Google sign-in preview
 
-This preview runs the current desk with its bundled UI, a separate persistent database and, by default, no Monid or Codex account. Use it to verify Google sign-in before migrating stories or testing provider accounts. It does not mount the PC or Phase 0 data.
+This preview runs the Kotlin reference with its bundled UI. Use it on a fresh installation to verify Google sign-in before migrating stories or testing provider accounts. It does not mount the PC or Phase 0 data. Do not run preview setup or provider login commands on the promoted host.
 
 The VPS runs Traefik in host network mode, with the Docker provider enabled. The [Docker labels](https://doc.traefik.io/traefik/reference/routing-configuration/other-providers/docker/) select the hostname, `websecure` entry point, `letsencrypt` resolver and internal port 4747. Only Traefik listens on public HTTP and HTTPS. The preview requires no changes to the existing Traefik container.
 
