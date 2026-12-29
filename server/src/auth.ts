@@ -78,11 +78,16 @@ function trim<T extends { expires: number }>(map: Map<string, T>, now: number, m
 
 export class Google {
   private attempts = new Map<string, { verifier: string; nonce: string; expires: number }>();
-  private sessions = new Map<string, { id: string; created: number; expires: number }>();
+  identify = (email: string, _sub: string): string | undefined =>
+    email.toLowerCase() === this.owner.toLowerCase() ? "primary" : undefined;
+  private sessions = new Map<
+    string,
+    { userId: string; email: string; id: string; created: number; expires: number }
+  >();
 
   constructor(
     readonly origin: string,
-    private owner: string,
+    readonly owner: string,
     private clientId: string,
     private exchange: Exchange,
     private now: () => number = Date.now,
@@ -123,32 +128,54 @@ export class Google {
         !account.email_verified ||
         !account.sub.trim() ||
         account.nonce !== attempt.nonce ||
-        account.email.toLowerCase() !== this.owner.toLowerCase() ||
         attempt.expires <= this.now()
       )
         return;
+      const email = account.email.toLowerCase();
+      const userId = this.identify(email, account.sub);
+      if (!userId) return;
       const session = random(),
         created = this.now();
-      trim(this.sessions, created, 32);
-      this.sessions.set(digest(session), { id: random(), created, expires: created + lifetime * 1000 });
+      const own = [];
+      for (const [key, item] of this.sessions) {
+        if (item.expires <= created) this.sessions.delete(key);
+        else if (item.userId === userId) own.push(key);
+      }
+      if (own.length >= 32) this.sessions.delete(own[0]!);
+      this.sessions.set(digest(session), {
+        userId,
+        email,
+        id: random(),
+        created,
+        expires: created + lifetime * 1000,
+      });
       return session;
     } catch {
       return;
     }
   }
 
+  session(token?: string) {
+    const item = token ? this.sessions.get(digest(token)) : undefined;
+    return item && item.expires > this.now() ? item : undefined;
+  }
   valid(token?: string) {
-    return !!token && (this.sessions.get(digest(token))?.expires ?? 0) > this.now();
+    return !!this.session(token);
   }
   devices(token: string) {
-    trim(this.sessions, this.now(), 33);
-    return [...this.sessions].map(([key, value]) => ({ ...value, current: key === digest(token) }));
+    const current = this.session(token);
+    if (!current) return [];
+    return [...this.sessions.values()]
+      .filter((s) => s.userId === current.userId && s.expires > this.now())
+      .map(({ id, created, expires }) => ({ id, created, expires, current: id === current.id }));
   }
   remove(token: string, id?: string) {
-    const current = digest(token);
-    if (!id) return this.sessions.delete(current);
+    const current = this.session(token);
+    if (!current) return false;
+    if (!id) return this.sessions.delete(digest(token));
     for (const [key, item] of this.sessions)
-      if (item.id === id && key !== current) return this.sessions.delete(key);
+      if (item.userId === current.userId && item.id === id && item !== current)
+        return this.sessions.delete(key);
     return false;
   }
 }
@@ -165,7 +192,7 @@ export function access(config: string, env = process.env) {
     bind,
     google: new Google(
       origin,
-      read("owner-email"),
+      read("owner-email").toLowerCase(),
       client.client_id,
       googleExchange(client, origin + callback),
     ),

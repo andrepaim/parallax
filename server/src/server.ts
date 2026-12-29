@@ -26,21 +26,25 @@ function session(value: string) {
   );
 }
 
-type Options = {
-  web?: string;
+export type Desk = {
   actions?: Mutations;
   search?: () => boolean;
   status?: () => unknown;
   busy?: (id: string) => boolean;
+  events?: Events;
+};
+type Options = Desk & {
+  web?: string;
   bind?: string;
   google?: Google;
-  events?: Events;
+  desks?: ReadonlyMap<string, Desk>;
   clock?: () => number;
 };
 export function listen(file: string, port: number, options: Options = {}) {
-  const { bind = "127.0.0.1", google, events = new Events(), clock = Date.now } = options;
+  const { bind = "127.0.0.1", google, clock = Date.now } = options;
   if (bind !== "127.0.0.1" && !google) throw Error("Hosted mode requires sign-in");
 
+  const fallbackEvents = new Events();
   const send = options.web ? assets(options.web) : undefined;
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Cache-Control", "no-store");
@@ -92,8 +96,29 @@ export function listen(file: string, port: number, options: Options = {}) {
       if (!valid()) throw new Problem(401, "not_signed_in", "Sign in with Google.");
     };
     authenticate();
+    const account = google?.session(token);
+    const userId = account?.userId ?? "local";
+    const current = options.desks ? options.desks.get(userId) : options;
+    if (!current) throw new Problem(401, "not_signed_in", "Sign in with Google.");
+    const events = current.events ?? fallbackEvents;
+    // A different tab can replace the cookie while this tab still has a draft.
+    // The public session ID can only reject a stale request, never grant access.
+    const expectedSession =
+      path === "/api/v1/events"
+        ? new URLSearchParams(query).get("session")
+        : req.headers["x-parallax-session"];
+    if (account && (expectedSession != null || req.method === "POST") && expectedSession !== account.id)
+      throw new Problem(409, "session_changed", "The signed-in account changed. Reload the desk.");
+    if (req.method === "GET" && path === "/api/v1/me")
+      return json(
+        res,
+        200,
+        account
+          ? { id: userId, email: account.email, session: account.id, expires: account.expires }
+          : { id: userId },
+      );
     const route = path ?? "";
-    if (req.method === "POST" && (options.actions || google)) {
+    if (req.method === "POST" && (current.actions || google)) {
       const data = await body(req);
       authenticate();
       const device = /^\/api\/v1\/devices\/([\w-]+)\/remove$/.exec(path!)?.[1];
@@ -103,7 +128,7 @@ export function listen(file: string, port: number, options: Options = {}) {
         events.changed();
         return json(res, 200, {});
       }
-      const actions = options.actions;
+      const actions = current.actions;
       if (actions) {
         if (route === "/api/v1/save") return json(res, 200, actions.save(data));
         if (route === "/api/v1/settings") actions.settings(data);
@@ -114,18 +139,18 @@ export function listen(file: string, port: number, options: Options = {}) {
             op = match[2]!;
           if (op === "ask") return json(res, 200, actions.ask(id, data));
           actions.change(id, op, data);
-          return json(res, 200, op === "delete" ? {} : story(file, id, clock(), options.busy));
+          return json(res, 200, op === "delete" ? {} : story(file, id, clock(), current.busy, userId));
         }
       }
     }
-    if (req.method !== "GET" && !(options.actions && req.method === "POST" && route === "/api/v1/settings"))
+    if (req.method !== "GET" && !(current.actions && req.method === "POST" && route === "/api/v1/settings"))
       throw new Problem(405, "method_not_allowed", "Read-only server.");
     if (path === "/api/v1/devices" && google && token)
       return json(res, 200, { devices: google.devices(token) });
     if (route === "/api/v1/events") return events.open(res, valid);
     if (route === "/api/v1/settings") {
       try {
-        const { limits, calls } = readSnapshot(file, clock());
+        const { limits, calls } = readSnapshot(file, clock(), userId);
         return json(res, 200, {
           limits,
           used: {
@@ -133,19 +158,19 @@ export function listen(file: string, port: number, options: Options = {}) {
             aiRequests: calls["AI requests"].day,
             social: calls.social.day,
           },
-          search: options.search?.() ?? false,
+          search: current.search?.() ?? false,
           googleSignIn: !!google,
         });
       } catch {
         throw new Problem(503, "ledger_unavailable", "Cannot read desk usage.");
       }
     }
-    if (route === "/api/v1/status") return json(res, 200, options.status?.() ?? { version: "read-only" });
+    if (route === "/api/v1/status") return json(res, 200, current.status?.() ?? { version: "read-only" });
     if (route === "/api/v1/desk")
-      return json(res, 200, { ...desk(file, options.busy), search: options.search?.() ?? false });
+      return json(res, 200, { ...desk(file, current.busy, userId), search: current.search?.() ?? false });
     const id = /^\/api\/v1\/story\/([\w-]+)$/.exec(route)?.[1];
     if (id) {
-      const view = story(file, id, clock(), options.busy);
+      const view = story(file, id, clock(), current.busy, userId);
       if (view) return json(res, 200, view);
       throw new Problem(404, "story_not_found", "This story is no longer on the desk.");
     }

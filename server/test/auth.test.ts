@@ -137,6 +137,7 @@ async function hosted(t: TestContext, file = "missing") {
   const addr = server.address();
   assert(addr && typeof addr === "object");
   const port = addr.port;
+  const sessions=new Map<string,string>();
   function send(path: string, cookie = "", method = "GET", source = origin, host = "desk.example") {
     return new Promise<IncomingMessage>((resolve, reject) => {
       const req = request(
@@ -148,6 +149,7 @@ async function hosted(t: TestContext, file = "missing") {
           headers: {
             host,
             cookie,
+            "X-Parallax-Session":sessions.get(cookie)??"",
             origin: source,
             "content-type": "application/json",
             "X-Forwarded-Email": owner,
@@ -171,7 +173,9 @@ async function hosted(t: TestContext, file = "missing") {
     const session = done.headers["set-cookie"]![1]!;
     assert(session.startsWith(cookieName + "="));
     assert.match(session, /HttpOnly; Secure; SameSite=Strict/);
-    return session.split(";")[0]!;
+    const cookie=session.split(";")[0]!;
+    sessions.set(cookie,google.session(cookie.slice(cookieName.length+1))!.id);
+    return cookie;
   }
   return { signIn, send, events };
 }
@@ -181,7 +185,7 @@ test("restoring a signed-in desk requires fresh owner authentication", async (t)
   const file = join(dir, "original", "desk.db");
   const copy = join(dir, "snapshot.db");
   const target = join(dir, "restored", "desk.db");
-  const original = new Store(file);
+  const original = new Store(file, Date.now, owner);
   t.after(() => {
     original.close();
     rmSync(dir, { recursive: true, force: true });
