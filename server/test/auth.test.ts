@@ -168,7 +168,7 @@ test("restoring a signed-in desk requires fresh owner authentication", async (t)
 
 test("hosted data, events, logout and other-device revocation require a live session", async (t) => {
   const { send, signIn, events } = await hosted(t);
-  for (const path of ["/api/desk", "/api/events", "/api/v1/story/s", "/api/v1/devices", "/api/v1/status"])
+  for (const path of ["/api/desk", "/api/v1/desk", "/api/v1/events", "/api/v1/story/s", "/api/v1/devices", "/api/v1/status"])
     assert.equal((await send(path)).statusCode, 401);
   assert.equal((await send(login, "", "GET", origin, "foreign.example")).statusCode, 403);
   const a = await signIn(),

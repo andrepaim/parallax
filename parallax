@@ -24,7 +24,7 @@ case "${1:-}" in
       \$link.Arguments = '--headless wsl.exe -d \"$WSL_DISTRO_NAME\" -u \"$(id -un)\" --exec \"$here/parallax\" background'
       \$link.Description = 'Parallax desk'
       \$link.Save()"
-    echo "Parallax starts when you sign in to Windows. Undo this with: desk/parallax autostart off"; exit 0 ;;
+    echo "Parallax starts when you sign in to Windows. Undo this with: ./parallax autostart off"; exit 0 ;;
   background)
     # Windows starts this without a terminal. A login shell finds the Codex CLI, and messages go to a file.
     log="${XDG_DATA_HOME:-$HOME/.local/share}/parallax/desk.log"

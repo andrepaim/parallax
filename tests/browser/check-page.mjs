@@ -1,14 +1,14 @@
-// Checks the page in a real browser against an invented story. Start it first with: cd server && node dist/test/demo.js 4799
-// Usage: PLAYWRIGHT=/path/to/node_modules/playwright-core CHROME=/path/to/chrome node check-page.mjs [port] [screenshot folder]
+// Checks the page in a real browser against an invented story. Start it first with: cd server && node dist/test/demo.js 4801
+// Usage: PLAYWRIGHT=/path/to/node_modules/playwright-core CHROME=/path/to/chrome node tests/browser/check-page.mjs [port] [screenshot folder]
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright-core');
-const base = process.env.PARALLAX_TEST_URL || `http://127.0.0.1:${process.argv[2] || 4799}`, shots = process.argv[3];
+const base = process.env.PARALLAX_TEST_URL || `http://127.0.0.1:${process.argv[2] || 4801}`, shots = process.argv[3];
 const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {});
 const problems = [];
 const rehearsal = base === 'https://127.0.0.1:4843';
-const example = name => JSON.parse(readFileSync(new URL('./contract/' + name + '.json', import.meta.url)));
+const example = name => JSON.parse(readFileSync(new URL('../contracts/' + name + '.json', import.meta.url)));
 
 async function open(options) {
   const context = await browser.newContext({ignoreHTTPSErrors: rehearsal, viewport: {width: 1280, height: 900}, ...options});
@@ -211,8 +211,8 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.className), 'sum', 'focus returns to where it was');
   await page.keyboard.press('Enter'); await page.locator('#sheet mark').waitFor(); await page.locator('#scrim').click({position: {x: 5, y: 5}}); assert.equal(await page.locator('#sheet[open]').count(), 0);
 
-  const versioned = await page.locator('html[data-api=v1]').count();
-  const askedOnce = versioned && await dropFirst(page, 'story/quarry/ask');
+  assert.equal(await page.locator('html[data-api=v1]').count(), 1);
+  const askedOnce = await dropFirst(page, 'story/quarry/ask');
   const box = page.getByRole('textbox', {name: 'Ask about this story'});
   await page.setViewportSize({width: 390, height: 844});
   const dock = page.locator('.ask-dock button');
@@ -231,22 +231,20 @@ try {
   assert.equal(scrolledTop, initialTop);
   await dock.click(); await page.locator('#ask-body').waitFor();
   const webSearch = page.getByRole('checkbox', {name: 'Search the web if needed'});
-  if (versioned) {
-    assert(await webSearch.isChecked());
-    await webSearch.uncheck();
-  }
+  assert(await webSearch.isChecked());
+  await webSearch.uncheck();
   await shot(page, 'mobile-ask');
   await page.locator('.suggest').first().click();
   assert.equal(await box.inputValue(), 'What changed most recently?');
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => scrollY), scroll, 'closing Ask keeps the reading position');
   await dock.click();
-  if (versioned) assert.equal(await webSearch.isChecked(), false);
+  assert.equal(await webSearch.isChecked(), false);
   assert.equal(await box.inputValue(), 'What changed most recently?', 'closing Ask preserves the draft');
   await box.fill('What did contributors ask for?'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); // The second is ignored.
   await page.waitForSelector('.asked .work'); await box.fill('And the weather'); // An answer arrives while the next question is typed.
   await page.waitForSelector('.asked li');
-  if (askedOnce) askedOnce();
+  askedOnce();
   assert.equal(await box.inputValue(), 'And the weather'); assert.equal(await box.evaluate(e => e === document.activeElement && e.selectionStart), 15);
   assert.equal(await page.locator('.asked').count(), 1, 'one question, however often Enter is pressed');
   assert.equal(await page.locator('.asked li').count(), 2, 'a statement without a source is left out');
@@ -256,29 +254,25 @@ try {
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.waitForSelector('text=the weather on the day'); assert.equal(await box.inputValue(), '');
   await shot(page, 'answers');
-  if (versioned) {
-    assert.equal(await webSearch.isChecked(), false);
-    await webSearch.check();
-  }
+  assert.equal(await webSearch.isChecked(), false);
+  await webSearch.check();
   await page.locator('.asked').first().getByRole('button', {name: 'Ask again'}).focus(); await page.keyboard.press('Enter'); await page.waitForSelector('.asked .work'); await page.waitForSelector('.asked .work', {state: 'detached'});
   assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY', 'asking again keeps the focus');
-  if (versioned) {
-    const addition = page.locator('.asked li button', {hasText: 'From the web'});
-    assert.match(await addition.innerText(), /It rained[\s\S]*weather.example/);
-    assert.equal(await page.getByText('the weather on the day', {exact: false}).count(), 0);
-    await addition.click();
-    await page.locator('#sheet mark').waitFor();
-    assert.equal(await page.locator('#sheet mark').innerText(), 'The station recorded rain throughout the afternoon.');
-    assert.equal(await page.locator('#sheet a').getAttribute('href'), 'https://weather.example/archive');
-    await page.keyboard.press('Escape');
-    await page.setViewportSize({width: 380, height: 800});
-    await dock.click();
-    await addition.waitFor();
-    assert.ok(await wide(page) <= 0);
-    await shot(page, 'mobile-web-answer');
-    await page.keyboard.press('Escape');
-    await page.setViewportSize({width: 1280, height: 900});
-  }
+  const addition = page.locator('.asked li button', {hasText: 'From the web'});
+  assert.match(await addition.innerText(), /It rained[\s\S]*weather.example/);
+  assert.equal(await page.getByText('the weather on the day', {exact: false}).count(), 0);
+  await addition.click();
+  await page.locator('#sheet mark').waitFor();
+  assert.equal(await page.locator('#sheet mark').innerText(), 'The station recorded rain throughout the afternoon.');
+  assert.equal(await page.locator('#sheet a').getAttribute('href'), 'https://weather.example/archive');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width: 380, height: 800});
+  await dock.click();
+  await addition.waitFor();
+  assert.ok(await wide(page) <= 0);
+  await shot(page, 'mobile-web-answer');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width: 1280, height: 900});
   await page.setViewportSize({width: 380, height: 800}); assert.ok(await wide(page) <= 0, 'answers scroll sideways'); await shot(page, 'answers-narrow'); await page.setViewportSize({width: 1280, height: 900});
   await page.locator('.asked').first().getByRole('button', {name: 'Remove'}).click(); await page.waitForFunction(() => document.querySelectorAll('.asked').length === 1);
   await page.goto(base); await page.waitForSelector('.row'); await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.asked');
@@ -295,10 +289,10 @@ try {
   await page.getByRole('button', {name: 'Save search limit'}).click();
   await page.waitForSelector('text=Settings saved.');
   await page.goto(base + '/#/story/missing'); await page.waitForSelector('text=no longer on the desk'); await page.waitForSelector('.row');
-  const savedOnce = versioned && await dropFirst(page, 'save');
+  const savedOnce = await dropFirst(page, 'save');
   await page.evaluate(() => { const data = new DataTransfer(); data.setData('text', 'Porto Claro voted to close its centre to cars. The rule starts in May next year.'); document.body.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); });
   await page.waitForSelector('text=Saved 1 story.');
-  if (savedOnce) savedOnce();
+  savedOnce();
   assert.equal(await page.locator('.row').count(), 4);
   await page.getByRole('button', {name: 'Undo'}).click();
   await page.waitForFunction(() => document.querySelectorAll('.row').length === 3);

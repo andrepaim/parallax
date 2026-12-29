@@ -10,13 +10,11 @@ import { listen } from "./server.js";
 import { Store } from "./store.js";
 import { Worker, type Processor } from "./worker.js";
 
-export function providers(store: Store, config: string, measure = false) {
+export function providers(store: Store, config: string) {
   const monid = new Monid(store, () => keyFile(join(config, "retrieval.env")));
-  const ai = new Codex(store, "codex", 240000, (task, ms) => {
-    if (measure) console.log("CLI task=" + task + " queue_ms=" + ms);
-  });
+  const ai = new Codex(store);
   const readers = new Readers(monid);
-  return { monid, ai, readers, pipeline: new Pipeline(readers, ai.ask) };
+  return { monid, ai, pipeline: new Pipeline(readers, ai.ask) };
 }
 
 export function serve(file: string, config: string, port: number, processor?: Processor, web?: string) {

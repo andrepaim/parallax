@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 export PARALLAX_HOST=desk.invalid
 export PARALLAX_SERVER=parallax-server:test PARALLAX_WEB=parallax-web:test
 docker compose -f deploy/compose.yaml config --quiet
-docker build -t "$PARALLAX_WEB" -f desk/web/Dockerfile desk
-docker build -t "$PARALLAX_SERVER" desk/server
+docker build -t "$PARALLAX_WEB" -f web/Dockerfile .
+docker build -t "$PARALLAX_SERVER" server
 prefix=parallax-check-$(cat /proc/sys/kernel/random/uuid)
 opts=(--rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=256m)
 # Exercise the same daily service and override every external volume for this test.

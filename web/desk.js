@@ -26,11 +26,10 @@ for (const type of ['mousedown', 'keydown']) document.addEventListener(type, () 
 const web = url => /^https?:\/\//i.test(url ?? '') ? url : null;
 const outside = (url, text, cls) => web(url) ? h('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: cls}, text) : h('span', {class: cls}, text);
 
-const versioned = document.documentElement.dataset.api === 'v1';
-const prefix = versioned ? '/api/v1/' : '/api/';
+const prefix = '/api/v1/';
 const submissions = new Map();
 async function api(path, body) {
-  const retry = versioned && (path === 'save' || path.endsWith('/ask'));
+  const retry = (path === 'save' || path.endsWith('/ask'));
   const key = retry && JSON.stringify([path, body]);
   if (retry) {
     const previous = submissions.get(key);
@@ -337,7 +336,7 @@ function conflicts() {
     h('div', {class: 'vs'}, [[c.first, c.firstPassage], [c.second, c.secondPassage]].map(([value, p], j) => h('button', {key: `conflict${i}${j}`, onpress: () => openPassages(c.about, [p])},
       h('strong', null, value), h('span', {class: 'quote'}, quoted(p.quote)), h('br'), h('small', {class: 'mute'}, p.publisher)))), c.note ? h('p', {class: 's mute'}, c.note) : ''))) : '';
 }
-let allowWeb = versioned && memory.get('ask-web') !== 'off';
+let allowWeb = memory.get('ask-web') !== 'off';
 function asked(q) {
   const webCount = new Set(q.points.filter(p => p.web).flatMap(p => p.passages.map(r => r.url))).size;
   const checked = (q.read ? `Checked ${plural(q.read, 'story source')}. ` : '') + (webCount ? `Cited ${plural(webCount, 'web source')}. ` : '');
@@ -368,12 +367,9 @@ function ask(inSheet = false) {
     if (!question) return field.focus();
     if (sending === s.id + question) return;
     sending = s.id + question;
-    const known = new Set(s.asked.map(q => q.id)), next = await api(`story/${s.id}/ask`, {question, ...(allowWeb ? {allowWeb} : {})}).finally(() => { sending = ''; });
+    const next = await api(`story/${s.id}/ask`, {question, ...(allowWeb ? {allowWeb} : {})}).finally(() => { sending = ''; });
     if (questions.get(s.id)?.trim() === question) questions.delete(s.id);
-    if (visit?.id === s.id) {
-      if (versioned) visit.open.add(next.questionId);
-      else next.asked.filter(q => !known.has(q.id)).forEach(q => visit.open.add(q.id));
-    }
+    if (visit?.id === s.id) visit.open.add(next.questionId);
     const now = visit?.id === s.id ? document.querySelector('[data-key=ask]') : null; if (now?.value.trim() === question) now.value = '';
     load();
   });
@@ -385,7 +381,7 @@ function ask(inSheet = false) {
   return h('div', {class: 'asks'},
     !inSheet ? h('h3', null, icon('discussion'), 'Ask about this story') : '',
     some ? h('div', {class: 'add'}, field, h('button', {class: 'btn', 'aria-label': 'Ask', key: 'asking', onclick: send}, icon('send'))) : '',
-    some && versioned ? h('label', {class: 'ask-web s'}, h('input', {key: 'ask-web', type: 'checkbox', checked: allowWeb, onchange: e => {
+    some ? h('label', {class: 'ask-web s'}, h('input', {key: 'ask-web', type: 'checkbox', checked: allowWeb, onchange: e => {
       allowWeb = e.target.checked; memory.set('ask-web', allowWeb ? 'on' : 'off');
     }}), 'Search the web if needed') : '',
     some && !list.length ? prompts.map((text, i) => h('button', {class: 'suggest', key: 'suggest' + i, onclick: () => {
@@ -667,8 +663,8 @@ function openPaste(s) {
 }
 const openSettings = attempt(async () => {
   const {limits, used, googleSignIn} = await api('settings');
-  const status = versioned ? await api('status') : null;
-  const sessions = versioned && googleSignIn ? (await api('devices')).devices : [];
+  const status = await api('status');
+  const sessions = googleSignIn ? (await api('devices')).devices : [];
   const searches = h('input', {type: 'number', min: 0, max: 2000, value: limits.searches});
   open('Settings', h('p', {class: 's', style: {marginTop: '10px'}}, 'Saving a story is the go-ahead for its searches and AI requests. When a limit is reached, stories wait and continue later. Parallax only uses free search routes.'),
     h('label', null, 'Searches in 24 hours', searches), h('small', {class: 'mute'}, `${used.searches} used`),
@@ -686,7 +682,7 @@ const openSettings = attempt(async () => {
           await api('devices/' + device.id + '/remove', {}); shut(); await openSettings();
         })}, 'Sign out')))) : '',
     googleSignIn ? h('div', {class: 'actions'}, h('button', {class: 'link', onclick: attempt(async () => {
-      await api(versioned ? 'auth/logout' : 'v1/auth/logout', {});
+      await api('auth/logout', {});
       stream?.close();
       location.replace('/sign-in.html');
     })}, 'Sign out of Parallax')) : '');

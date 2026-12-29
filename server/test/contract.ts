@@ -37,7 +37,7 @@ test("the versioned API matches the committed browser examples", async (t) => {
     );
     assert.equal(response.status, status);
     const result = await response.json();
-    const target = "../contract/" + name + ".json";
+    const target = "../tests/contracts/" + name + ".json";
     if (process.env.UPDATE_DESK_CONTRACT === "1")
       writeFileSync(target, JSON.stringify(result, null, 2) + "\n");
     assert.deepEqual(result, JSON.parse(readFileSync(target, "utf8")));

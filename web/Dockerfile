@@ -1,4 +1,4 @@
-# Build with desk as the context.
+# Build with the repository root as the context.
 FROM node:24.24.0-bookworm-slim
 WORKDIR /opt/web
 COPY server/src/static.ts ./

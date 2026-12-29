@@ -37,4 +37,4 @@ COPY --chmod=755 parallax-desk /opt/desk/bin/parallax-desk
 USER 10001:10001
 RUN test -s "$SSL_CERT_FILE" && codex --version | grep -F '0.180.0' && codex-code-mode-host --help >/dev/null
 ENTRYPOINT ["/opt/desk/bin/parallax-desk"]
-CMD ["phase0", "check"]
+CMD ["diagnose", "check"]

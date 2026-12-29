@@ -94,28 +94,28 @@ test("health is independent of storage and a missing ledger stays missing", asyn
   assert(!existsSync(file));
 });
 
-test("both settings paths return only the local capabilities, limits and usage", async t => {
+test("settings returns only the local capabilities, limits and usage", async t => {
   const { file, writer } = fixture(t);
   const base = await local(t, file);
   writer.exec(`INSERT INTO setting VALUES ('limits', '{"searches":11,"aiRequests":0,"key":"secret"}')`);
   for (const bucket of ["AI requests", "social", "social", "pages"]) {
     writer.prepare("INSERT INTO call VALUES (?, ?)").run(bucket, Date.now());
   }
-  for (const path of ["/api/settings", "/api/v1/settings"]) {
-    const response = await fetch(base + path, { headers: { Origin: base } });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await response.json(), {
-      limits: { searches: 11 }, used: { aiRequests: 1, searches: 0, social: 2 },
-      search: false, googleSignIn: false,
-    });
-  }
+  for (const path of ["/api/settings", "/api/desk", "/api/status", "/api/story/only"])
+    assert.equal((await fetch(base + path)).status, 404);
+  const response = await fetch(base + "/api/v1/settings", { headers: { Origin: base } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), {
+    limits: { searches: 11 }, used: { aiRequests: 1, searches: 0, social: 2 },
+    search: false, googleSignIn: false,
+  });
 });
 
 test("refuse foreign hosts, origins, writes and unimplemented paths", async t => {
   const { file } = fixture(t);
   const base = await local(t, file);
-  const url = base + "/api/settings";
+  const url = base + "/api/v1/settings";
   const hostStatus = await new Promise(resolve => {
     get(url, { headers: { host: "foreign.example" } }, res => {
       res.resume();
@@ -139,7 +139,7 @@ test("CLI refuses hosted mode and bad ports and never creates a missing ledger",
   assert.equal(run(["serve"], { PARALLAX_ORIGIN: "https://desk.example" }).status, 2);
   assert.equal(run(["serve"], { PARALLAX_BIND: "0.0.0.0" }).status, 2);
   for (const port of ["0", "80", "65536", "1e4"]) assert.equal(run(["serve", port]).status, 2);
-  const failed = run(["phase0", "snapshot"]);
+  const failed = run(["diagnose", "snapshot"]);
   assert.equal(failed.status, 1);
   assert.equal(failed.stdout, "");
   assert(!failed.stderr.includes(home));
@@ -160,8 +160,8 @@ test("desk and story reads hide deleted rows and reject corrupt records without 
   const result = await list.text();
   assert(!result.includes("secret"));
   assert.deepEqual(JSON.parse(result).rows.map((row: { id: string }) => row.id), ["only"]);
-  assert.equal((await fetch(base + "/api/story/deleted")).status, 404);
-  const url = base + "/api/story/only";
+  assert.equal((await fetch(base + "/api/v1/story/deleted")).status, 404);
+  const url = base + "/api/v1/story/only";
   writer.exec("INSERT INTO job VALUES ('only', 'UNKNOWN', 123)");
   assert.equal((await fetch(url)).status, 503);
   writer.exec("DELETE FROM job");

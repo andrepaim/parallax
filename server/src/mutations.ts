@@ -21,7 +21,7 @@ export class Mutations {
   constructor(
     private store: Store,
     private notify: (id: string, cancel?: "story" | number) => void,
-    private busy = (id: string) => false,
+    private busy = (_id: string) => false,
   ) {}
   save(data: Input) {
     if (typeof data.text !== "string") throw bad();

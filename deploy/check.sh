@@ -2,7 +2,7 @@
 # Disposable CI only. The login fixture and self-signed TLS never touch a real desk.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true ]]
-cd "$(dirname "$0")/../desk/server"
+cd "$(dirname "$0")/../server"
 work=$(mktemp -d)
 name=desk-ci-$$
 base=https://127.0.0.1:4843
@@ -76,7 +76,7 @@ curl -kfsS -D "$work/headers" -H 'Accept-Encoding: gzip' "$base/desk.js" -o /dev
 grep -qi '^content-encoding: gzip' "$work/headers"
 grep -qi '^content-security-policy: .*frame-ancestors' "$work/headers"
 grep -qi '^x-content-type-options: nosniff' "$work/headers"
-PARALLAX_TEST_URL=$base node ../check-page.mjs
+PARALLAX_TEST_URL=$base node ../tests/browser/check-page.mjs
 # With no activity for a full minute, only heartbeats should arrive.
 curl -kfsSL -c "$work/cookie" "$base/api/v1/auth/google" -o /dev/null
 client=(curl -ksSf -b "$work/cookie")

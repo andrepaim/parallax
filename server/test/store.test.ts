@@ -202,7 +202,7 @@ test("answers survive a failed quote check and forgetting cancels only that ques
   const worker = new Worker(
     store,
     {
-      async step(_, s, signal) {
+      async step(_, _s, signal) {
         running = signal;
         await once(signal, "abort");
         return "NAME";

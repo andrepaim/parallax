@@ -124,11 +124,10 @@ export class Codex {
     private ledger: Store,
     private command = "codex",
     private timeout = 240000,
-    private queued = (name: string, ms: number) => {},
+    private queued?: (name: string) => void,
   ) {}
   // One serial permit for every call using this login, including urgent questions.
   ask: Ask = async (task, input, signal, language = "en") => {
-    const queued = performance.now();
     await this.acquire(task === "answer", signal);
     try {
       signal.throwIfAborted();
@@ -169,7 +168,7 @@ export class Codex {
           ),
         );
         this.ledger.take("AI requests");
-        this.queued(task, Math.round(performance.now() - queued));
+        this.queued?.(task);
         const child = spawn(this.command, [...args, "-"], { cwd: dir, env, detached: true });
         let bytes = 0,
           out = "",

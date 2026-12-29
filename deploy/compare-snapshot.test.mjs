@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { backup, restore } from "../desk/server/dist/src/backup.js";
-import { populate } from "../desk/server/dist/test/fixtures.js";
+import { backup, restore } from "../server/dist/src/backup.js";
+import { populate } from "../server/dist/test/fixtures.js";
 
 test("restore a populated desk and reject changed contents without logging private data", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "desk-verify-"));
