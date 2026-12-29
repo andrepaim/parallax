@@ -228,6 +228,7 @@ test("all story stages, deduplication, citation filtering and answering use save
           { text: "Invention", refs: ["9.5"] },
         ],
         missing: "",
+        query: "",
       },
       links: { items: [] },
       comments: { positions: [], question: "" },
@@ -346,5 +347,201 @@ test("dated pages appear before the slowest site, survive restart and preserve r
     assert.equal(project(store.get(id)!).view(undefined, 0).events.length, 4);
   } finally {
     await resumed.stop();
+  }
+});
+
+const gap = {
+  points: [{ text: "The council voted for the tram.", refs: ["1.0"] }],
+  missing: "the opening date",
+  query: "municipal tram opening date",
+};
+const report = {
+  url: "https://tram.example/report",
+  title: "Service dates",
+  publisher: "tram.example",
+  published: "2026-01-04",
+  sentences: ["The board met.", "The first tram runs in May.", "Tickets will follow."],
+};
+const hit = { url: report.url, date: "", title: "Unverified search snippet" };
+const addition = { points: [{ text: "Service begins in May.", refs: ["3.1"] }], missing: "", query: "" };
+
+function askFixture(t: TestContext, allowWeb = true) {
+  const { store } = fixture(t);
+  const api = new Mutations(store, () => {});
+  const id = api.save({ text: storyText }).saved[0]!.id;
+  const s = store.get(id)!;
+  s.topic = topic;
+  s.nextId = 2;
+  s.sources.push(source.parse({ id: 1, state: "READ", url, sentences: [storyText] }));
+  store.put(s);
+  store.schedule(id);
+  api.ask(id, { question: "Was it approved and when does it open?", allowWeb });
+  const story = store.get(id)!;
+  return { store, story, q: story.asked[0]! };
+}
+
+test("a partial answer appears before web search and the cited excerpt survives a concurrent refresh", async (t) => {
+  const { store, story } = askFixture(t);
+  const inputs: string[] = [],
+    searches: string[] = [],
+    visited: string[] = [];
+  const interim: unknown[] = [];
+  const pipeline = new Pipeline(
+    {
+      async open() {},
+      async discuss() {},
+      async search(locale, query, news) {
+        searches.push(query, locale.searchLanguage, String(news));
+        const current = store.get(story.id)!;
+        const partial = project(current).view(undefined, 0).asked[0]!;
+        interim.push(partial.webStatus, partial.waiting, partial.points.length);
+        current.headline = "Updated headline";
+        current.sources.push(
+          source.parse({ id: current.nextId++, state: "READ", sentences: ["An unrelated update."] }),
+        );
+        store.put(current);
+        return [{ ...hit, url: "http://127.0.0.1/private" }, { ...hit, url }, hit, hit];
+      },
+      async page(url) {
+        visited.push(url);
+        return report;
+      },
+    },
+    async (task, input) => {
+      if (task === "quotes") return { items: [] } as never;
+      inputs.push(input);
+      return parseOutput("answer", output(inputs.length === 1 ? gap : addition)) as never;
+    },
+  );
+  const worker = new Worker(store, pipeline, () => {});
+  worker.start();
+  try {
+    for (let i = 0; i < 100 && store.pending().length; i++) await sleep(10);
+    const saved = store.get(story.id)!;
+    const result = project(saved).view(undefined, 0).asked[0]!;
+    assert.deepEqual(searches, [gap.query, "en", "false"]);
+    assert.deepEqual(visited, [report.url]);
+    assert.equal(inputs.length, 2);
+    assert.match(inputs[1]!, /3\.1 The first tram runs in May/);
+    assert(!inputs[1]!.includes(hit.title));
+    assert(!inputs[1]!.includes(storyText));
+    assert.deepEqual(interim, ["searching", true, 1]);
+    assert.equal(result.webStatus, "found");
+    assert(!result.waiting);
+    assert.equal(result.missing, "");
+    assert.equal(result.points[0]?.passages[0]?.quote, storyText);
+    assert.equal(result.points[1]?.passages[0]?.quote, report.sentences[1]);
+    assert.equal(result.points[1]?.passages[0]?.url, report.url);
+    assert.equal(result.newer, 1);
+    assert.equal(saved.headline, "Updated headline");
+    assert.equal(saved.nextId, 4);
+    assert.equal(saved.sources.length, 2);
+    assert(!saved.sources.some((p) => p.url === report.url));
+    assert.deepEqual(saved.asked[0]?.known, [1]);
+  } finally {
+    await worker.stop();
+  }
+});
+
+test("web search needs permission, a gap, and a safe public query", async (t) => {
+  const { story, q } = askFixture(t, false);
+  let first = gap,
+    searches = 0;
+  const pipeline = new Pipeline(
+    {
+      async open() {},
+      async discuss() {},
+      async search() {
+        searches++;
+        return [];
+      },
+      async page() {
+        return report;
+      },
+    },
+    async () => first as never,
+  );
+  await pipeline.answer(story, q, signal);
+  q.allowWeb = true;
+  for (first of [
+    { ...gap, missing: "" },
+    ...["", "secret@example.com", "https://example.com", "customer 123456789", q.text].map((query) => ({
+      ...gap,
+      query,
+    })),
+  ]) {
+    await pipeline.answer(story, q, signal);
+    assert.equal(q.web, undefined);
+  }
+  assert.equal(searches, 0);
+});
+
+test("a web-only answer can narrow the gap, and a retry with search off clears it", async (t) => {
+  const { story, q } = askFixture(t);
+  const pipeline = new Pipeline(
+    {
+      async open() {},
+      async discuss() {},
+      async search() {
+        return [hit];
+      },
+      async page() {
+        return report;
+      },
+    },
+    async (_, input) =>
+      (input.startsWith("Web supplement")
+        ? { ...addition, missing: "the exact day" }
+        : { ...gap, points: [] }) as never,
+  );
+  await pipeline.answer(story, q, signal);
+  assert.equal(q.points.length, 0);
+  assert.equal(q.missing, "the exact day");
+  assert.equal(q.web?.points.length, 1);
+  q.allowWeb = false;
+  await pipeline.answer(story, q, signal);
+  assert.equal(q.web, undefined);
+  assert.equal(q.missing, gap.missing);
+});
+
+test("unavailable, empty and unsupported supplements preserve the story answer", async (t) => {
+  const { story, q } = askFixture(t);
+  for (const mode of ["limit", "empty", "blocked", "copy", "invalid", "failed", "cancel"]) {
+    const stop = new AbortController();
+    const pipeline = new Pipeline(
+      {
+        async open() {},
+        async discuss() {},
+        async search() {
+          if (mode === "limit") throw new Limit("search", Date.now() + 5000);
+          if (mode === "cancel") stop.abort();
+          return mode === "empty" ? [] : [hit];
+        },
+        async page() {
+          if (mode === "blocked") throw new NeedsText("Locked.");
+          return mode === "copy" ? { ...report, sentences: [storyText] } : report;
+        },
+      },
+      async (_, input) => {
+        if (!input.startsWith("Web supplement")) return gap as never;
+        if (mode === "failed") throw Error("private diagnostic");
+        return {
+          points: [["1.0"], ["3.1", "3.88"], ["c1"]].map((refs) => ({ text: "Invented", refs })),
+          missing: "",
+          query: "",
+        } as never;
+      },
+    );
+    const work = pipeline.answer(story, q, stop.signal);
+    if (mode === "cancel") {
+      await assert.rejects(work, { name: "AbortError" });
+      continue;
+    }
+    await work;
+    assert.equal(q.web?.status, ["empty", "copy", "invalid"].includes(mode) ? "empty" : "unavailable", mode);
+    assert.equal(q.web?.points.length, 0);
+    assert.equal(q.points.length, 1);
+    assert.equal(q.missing, gap.missing);
+    assert.equal(q.problem, "");
   }
 });

@@ -42,4 +42,6 @@ After generating the reference fixture, run `node dist/test/demo.js 4801` for th
 
 The [public JSON examples](../contract) use the Kotlin Quarry story with a fixed clock. After `readContract`, use `npm run test:reference` to check the examples or `UPDATE_DESK_CONTRACT=1 npm run test:reference` to regenerate them after an intentional API change. Review the JSON diff before merging.
 
+For `POST /api/v1/story/{id}/ask` and `/again`, the web client sends `allowWeb: true` when the reader enables search. Omission keeps older clients on story-only answers. The setting is part of the question's retry identity. If the first pass identifies a searchable gap, the worker publishes the story points with `waiting: true` and `webStatus: "searching"`. The optional lookup uses the existing Monid search and page limits and has a one-minute deadline. A second tool-free answer request runs only if a new page can be read. The final status is `found`, `empty` or `unavailable`. Each additional point has `web: true` and its own quoted passages. The `read` and `newer` counters refer to story sources only.
+
 CI also runs `deploy/check.sh` with a disposable Traefik instance, local TLS and a simulated Google exchange. The mock login exists only in the mounted demo file. Never mount that file into a deployed server.

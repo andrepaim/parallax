@@ -315,10 +315,17 @@ export async function answer(s: Story, q: Story["asked"][number], ask: Ask, sign
             p.refs.every((r) => read.some((page) => page.id === r.source && page.sentences[r.sentence])),
           )
           .map((p) => p.text)
+          .concat(prior.web?.points.map((p) => p.text) ?? [])
           .join(" "),
     );
   replies.forEach((r, i) => c.lines.push("c" + (i + 1) + " " + r.text.slice(0, 420)));
-  const reply = await ask("answer", wrap(c.lines) + "\nThe reader's question: " + data(q.text), signal);
+  c.lines.push("Question date: " + new Date(q.askedAt).toISOString().slice(0, 10));
+  const mode = q.allowWeb ? "Story mode, search allowed." : "Story mode, no search.";
+  const reply = await ask(
+    "answer",
+    mode + "\n" + wrap(c.lines) + "\nThe reader's question: " + data(q.text),
+    signal,
+  );
   const points: typeof q.points = [];
   for (const item of reply.points.slice(0, 4)) {
     const refs = c.refs(item.refs).slice(0, 3);
@@ -339,4 +346,57 @@ export async function answer(s: Story, q: Story["asked"][number], ask: Ask, sign
   q.read = c.ids;
   q.known = pages.map((p) => p.id);
   q.problem = "";
+  q.web = undefined;
+  if (!q.allowWeb || !q.missing) return;
+  // Only a short public keyword phrase can cross the search-provider boundary.
+  const query = reply.query.trim().replace(/\s+/g, " ");
+  if (!/^[\p{L}\p{M}\p{N} &'’()-]{4,120}$/u.test(query) || /\d{7}|[\p{L}\d]{30}/u.test(query)) return;
+  if (query.toLowerCase() === q.text.toLowerCase().replace(/[?!.]+$/, "")) return;
+  return query;
+}
+
+export async function supplement(
+  s: Story,
+  q: Story["asked"][number],
+  pages: Source[],
+  query: string,
+  ask: Ask,
+  signal: AbortSignal,
+) {
+  const c = corpus(s, pages, true);
+  if (!c.ids.length) return;
+  c.lines.push(
+    "Search terms: " + query,
+    "Already answered: " + q.points.map((p) => p.text).join(" "),
+    "Gap: " + q.missing,
+  );
+  const reply = await ask(
+    "answer",
+    "Web supplement mode.\n" + wrap(c.lines) + "\nThe reader's question: " + data(q.text),
+    signal,
+  );
+  const points: NonNullable<typeof q.web>["points"] = [];
+  for (const item of reply.points.slice(0, 4)) {
+    const text = brief(item.text, 420);
+    const refs = c.refs(item.refs);
+    if (!text || !refs.length || refs.length > 3 || refs.length !== distinct(item.refs).length) continue;
+    if ([...q.points, ...points].some((p) => p.text === text)) continue;
+    const passages = refs.map(({ source, sentence }) => {
+      const page = pages.find((p) => p.id === source)!;
+      return {
+        url: page.url,
+        publisher: page.publisher,
+        title: page.title,
+        date: page.published,
+        quote: page.sentences[sentence]!,
+        before: page.sentences[sentence - 1]?.slice(-500) ?? "",
+        after: page.sentences[sentence + 1]?.slice(0, 500) ?? "",
+      };
+    });
+    points.push({ text, passages });
+  }
+  if (!points.length) return;
+  q.web = { status: "found", points };
+  // If we dropped a claim, its part of the gap may still be unanswered.
+  if (points.length === reply.points.length) q.missing = brief(reply.missing, 160);
 }

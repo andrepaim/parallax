@@ -1,4 +1,4 @@
-import { answer, comments, corpus, group, positions, quotes, wrap } from "./analysis.js";
+import { answer, comments, corpus, group, positions, quotes, supplement, wrap } from "./analysis.js";
 import type { Ask } from "./codex.js";
 import { articleUrl, classify, publisher } from "./links.js";
 import type { Job, Story, Source } from "./model.js";
@@ -14,8 +14,31 @@ export class Pipeline implements Processor {
     private ask: Ask,
     private clock = Date.now,
   ) {}
-  async answer(s: Story, q: Story["asked"][number], signal: AbortSignal) {
-    await answer(s, q, this.ask, signal);
+  async answer(s: Story, q: Story["asked"][number], signal: AbortSignal, publish = () => true) {
+    const query = await answer(s, q, this.ask, signal);
+    if (!query) return;
+    q.web = { status: "searching", points: [] };
+    if (!publish()) return;
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(60000)]);
+    try {
+      deadline.throwIfAborted();
+      const locale = s.topic ?? { searchLanguage: "en", country: "US" };
+      const hits = await this.readers.search(locale, query, false, deadline);
+      // Reuse the reader's URL, duplicate, publisher and concurrency checks on a
+      // private copy. A parallel refresh can keep allocating real story IDs.
+      const scratch = { ...s, sources: [...s.sources] };
+      candidates(scratch, hits, "WEB", 3);
+      const pages = scratch.sources.slice(s.sources.length);
+      await Promise.all(pages.map((page) => this.read(scratch, page, deadline)));
+      deadline.throwIfAborted();
+      const read = pages.filter((p) => p.state === "READ" && articleUrl(p.url));
+      q.web.status =
+        pages.length && !read.length && pages.some((p) => p.state !== "COPY") ? "unavailable" : "empty";
+      if (read.length) await supplement(scratch, q, read, query, this.ask, deadline);
+    } catch {
+      signal.throwIfAborted();
+      q.web = { status: "unavailable", points: [] };
+    }
   }
   async checkAnswer(s: Story, q: Story["asked"][number], signal: AbortSignal) {
     await quotes(s, q.points, this.ask, signal, "en");

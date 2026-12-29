@@ -63,6 +63,30 @@ export const event = z.looseObject({
 export const question = z.looseObject({
   id: z.int(),
   text,
+  allowWeb: flag,
+  // Keep only cited excerpts with the question. A lookup must never change the
+  // story's source IDs, timeline, update counts or background jobs.
+  web: z
+    .object({
+      status: z.enum(["searching", "found", "empty", "unavailable"]),
+      points: list(
+        z.object({
+          text: z.string(),
+          passages: list(
+            z.object({
+              url: z.string(),
+              title: text,
+              publisher: text,
+              date: text,
+              before: text,
+              quote: z.string().min(1),
+              after: text,
+            }),
+          ),
+        }),
+      ),
+    })
+    .optional(),
   askedAt: int,
   answeredAt: int,
   missing: text,

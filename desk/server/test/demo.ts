@@ -9,7 +9,7 @@ import { Store } from "../src/store.js";
 import { Worker, type Processor } from "../src/worker.js";
 import { Events } from "../src/events.js";
 import { Mutations } from "../src/mutations.js";
-import { answer } from "../src/analysis.js";
+import { Pipeline } from "../src/pipeline.js";
 import type { Ask } from "../src/codex.js";
 
 // Share the reference browser fixture, never its writer or any real provider.
@@ -21,26 +21,49 @@ const processor: Processor = {
     if (s.seed.title.startsWith("Restart test")) await pause(8000, undefined, { signal });
     return "DONE";
   },
-  async answer(story, question, signal) {
+  async answer(story, question, signal, publish) {
     await pause(600, undefined, { signal });
-    const fake = (async () =>
-      question.text.includes("weather")
-        ? { points: [], missing: "the weather on the day" }
-        : {
-            points: [
-              {
-                text: "Contributors asked Quarry Labs to reverse the decision.",
-                refs: ["2.1", "2.2"],
-              },
-              {
-                text: "Some commenters say sellers should pay.",
-                refs: ["c1"],
-              },
-              { text: "Made up.", refs: ["9.9"] },
-            ],
-            missing: "",
-          }) as Ask;
-    await answer(story, question, fake, signal);
+    const fake = (async (_task, input) =>
+      input.startsWith("Web supplement")
+        ? { points: [{ text: "It rained that day.", refs: [story.nextId + ".0"] }], missing: "", query: "" }
+        : question.text.includes("weather")
+          ? { points: [], missing: "the weather on the day", query: "Quarry weather archive" }
+          : {
+              points: [
+                {
+                  text: "Contributors asked Quarry Labs to reverse the decision.",
+                  refs: ["2.1", "2.2"],
+                },
+                {
+                  text: "Some commenters say sellers should pay.",
+                  refs: ["c1"],
+                },
+                { text: "Made up.", refs: ["9.9"] },
+              ],
+              missing: "",
+              query: "",
+            }) as Ask;
+    const pipeline = new Pipeline(
+      {
+        async open() {},
+        async discuss() {},
+        async search() {
+          await pause(600, undefined, { signal });
+          return [{ url: "https://weather.example/archive", title: "Daily report", date: "" }];
+        },
+        async page(url) {
+          return {
+            url,
+            title: "Daily report",
+            publisher: "weather.example",
+            published: "2026-01-01",
+            sentences: ["The station recorded rain throughout the afternoon."],
+          };
+        },
+      },
+      fake,
+    );
+    await pipeline.answer(story, question, signal, publish);
   },
 };
 // This file is mounted only into the disposable CI container. Fake the Google

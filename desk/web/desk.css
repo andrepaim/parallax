@@ -194,6 +194,8 @@ dialog .btn+.btn{margin-left:10px}.plain{background:var(--soft);color:var(--ink)
 .asks .add{padding:6px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;align-items:center}
 .asks .add input{background:transparent;min-height:42px;padding:0 7px;margin:0}
 .asks .add .btn{justify-content:center;min-height:40px;width:40px;flex:none;padding:0}
+.asks .ask-web{display:flex;align-items:center;gap:9px;min-height:44px;margin:0;font-weight:400;cursor:pointer}
+.ask-web input{width:18px;height:18px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--ink);cursor:pointer}
 .suggest{display:flex;justify-content:space-between;align-items:center;width:100%;gap:10px;font-size:15px;padding:13px 0;border-bottom:1px solid var(--line)}
 .suggest .glyph{transform:rotate(-90deg);color:var(--mute);width:16px}
 #sheet:has(#ask-body){height:fit-content;inset:auto 0 0;width:100%;max-width:540px;max-height:92dvh;margin:auto;padding:16px 20px max(18px,env(safe-area-inset-bottom));border-radius:22px 22px 0 0}

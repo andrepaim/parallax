@@ -12,6 +12,10 @@ Opening a story marks it seen across devices. **Since your last visit** keeps th
 
 On a phone, **Ask about this story** stays at the bottom while you scroll. A suggestion fills the question box. You can edit it before sending. Close the panel to keep reading without losing your draft.
 
+On the TypeScript desk, **Search the web if needed** is on by default. Ask starts with the story. If a public fact is missing, you can read the first part of the answer while Parallax looks for that detail. Tap a statement marked **From the web** to see the quoted passage and open the original page. These excerpts stay with the answer and leave the story’s timeline and sources unchanged.
+
+Uncheck the box to use only the story and its discussion. The browser remembers your choice. **Ask again** uses the current setting, including for older questions.
+
 ## Start it
 
 ```bash
@@ -49,7 +53,7 @@ The server [verifies the Google ID token](https://developers.google.com/identity
 
 | To | What |
 | --- | --- |
-| Monid, free routes only | Search phrases, links to X and Reddit posts, and links of pages that need a remote browser |
+| Monid, free routes only | Search phrases, including keywords derived from questions when web search is enabled, links to X and Reddit posts, and links of pages that need a remote browser |
 | Codex | Text, titles and dates of the pages, comments and pasted text it compares, and the questions you ask. Web search receives only the topic and its search phrases |
 | Publishers and X | Requests for their public pages and posts |
 | Algolia, which runs Hacker News search | Search words and thread numbers |
@@ -61,7 +65,7 @@ The PC stores stories in `~/.local/share/parallax/desk.db` by default. The VPS p
 ## How it stays honest
 
 - The AI chooses sentences by number. Every quote on the page is the stored sentence, and a number that does not exist is discarded.
-- An answer to your question keeps only the statements that point to a stored sentence or comment. If the sources do not say, the answer says so.
+- An answer keeps only statements with supporting sentences or comments. For a missing detail, Ask can run one web search and read up to three new pages. It quotes the pages it reads. Search snippets cannot support an answer. If the search fails or leaves a gap, the story answer stays visible with what is still missing.
 - Opening a timeline item shows articles about it and how it relates to what you saved. That text must rest on stored sentences, and if they show no connection, the panel says so.
 - When the articles only mention an item, one search looks for a report on it. Such a link is marked, because Parallax has not read that page and never quotes it.
 - Quotes that only give the date, or come from an article about something else, are marked. The same marks follow a few seconds after an answer.

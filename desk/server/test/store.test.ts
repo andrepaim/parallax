@@ -91,6 +91,9 @@ test("questions replay after forgetting, and seen advances only once", (t) => {
   const ask = { requestId: randomUUID(), question: "What happened?" };
   const answer = api.ask(id, ask);
   assert.deepEqual(api.ask(id, ask), answer);
+  assert.throws(() => api.ask(id, { ...ask, allowWeb: true }), { status: 409 });
+  assert.throws(() => api.ask(id, { ...ask, allowWeb: "false" }), { status: 400 });
+  assert.equal(store.get(id)?.asked[0]?.allowWeb, false);
   assert.equal(store.pending().length, 1);
   api.change(id, "forget", { question: answer.questionId });
   assert.deepEqual(api.ask(id, ask), answer);

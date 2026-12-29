@@ -510,7 +510,7 @@ export class Readers {
         await this.comments(h, signal).catch(() => {});
   }
   async search(
-    topic: Topic,
+    topic: Pick<Topic, "searchLanguage" | "country">,
     query: string,
     news: boolean,
     signal: AbortSignal,

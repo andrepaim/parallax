@@ -12,7 +12,7 @@ export type Processor = {
     publish: (page: Source) => void,
   ): Promise<Job["step"]>;
   checkAnswer?(s: Story, q: Story["asked"][number], signal: AbortSignal): Promise<void>;
-  answer(s: Story, q: Story["asked"][number], signal: AbortSignal): Promise<void>;
+  answer(s: Story, q: Story["asked"][number], signal: AbortSignal, publish: () => boolean): Promise<void>;
 };
 
 export class Worker {
@@ -96,23 +96,28 @@ export class Worker {
     const s = this.store.get(id),
       q = s?.asked.find((item) => item.id === qid);
     if (!s || !q || !waiting(q) || signal.aborted) return;
+    const save = () =>
+      !signal.aborted &&
+      this.store.transaction(() => {
+        const current = this.store.get(id);
+        const item = current?.asked.find((a) => a.id === qid);
+        if (!current || !item || item.askedAt !== q.askedAt || !waiting(item)) return false;
+        Object.assign(item, q);
+        this.store.put(current);
+        return true;
+      });
     try {
-      await this.work.answer(s, q, signal);
+      await this.work.answer(s, q, signal, () => {
+        if (!save()) return false;
+        this.changed(id);
+        return true;
+      });
       q.answeredAt = Math.max(this.store.clock(), q.askedAt);
     } catch (e) {
       q.problem =
         e instanceof Limit || e instanceof ProviderError ? e.message : "The answer failed. Try again.";
     }
-    if (signal.aborted) return;
-    const saved = this.store.transaction(() => {
-      const current = this.store.get(id);
-      const item = current?.asked.find((a) => a.id === qid);
-      if (!current || !item || item.askedAt !== q.askedAt || !waiting(item)) return;
-      Object.assign(item, q);
-      this.store.put(current);
-      return true;
-    });
-    if (!saved || q.problem || !this.work.checkAnswer || !q.points.some((p) => p.refs.length)) return;
+    if (!save() || q.problem || !this.work.checkAnswer || !q.points.some((p) => p.refs.length)) return;
     // Publish first. A failed optional quote check must never lose a useful answer.
     this.changed(id);
     try {
