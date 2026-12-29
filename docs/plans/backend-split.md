@@ -490,4 +490,22 @@ The RC3 sample used 118 AI attempts, 42 searches, 16 rendered pages and 18 socia
 
 [PR #41](https://github.com/andrepaim/parallax/pull/41) changed the worker to commit completed pages as they arrive. Previously TypeScript waited for the full batch or its 18-second deadline. An offline regression test holds one page open and checks that the provisional timeline appears, reader actions survive and a restarted worker fetches only the unfinished page.
 
-The [fourth candidate](https://github.com/andrepaim/parallax/actions/runs/52396663836) passed the restricted refresh at `ff4f03f`. Structured output and web search worked after recreation without a new login. Both completed datasets replayed with unchanged counters. A fresh ten-article run is still required before promotion. The previous run used 42 searches and only 22 remained across the two Monid ledgers at the time of the refresh.
+The [fourth candidate](https://github.com/andrepaim/parallax/actions/runs/52396663836) passed the restricted refresh at `ff4f03f`. Structured output and web search worked after recreation without a new login. Both completed datasets replayed with unchanged counters. The previous run used 42 searches and only 22 remained across the two Monid ledgers at the time of the refresh.
+
+#### RC4 sequential run, 29 December 2026
+
+From 00:40 to 01:15 UTC the isolated worker used the same replacement articles with 1.5 CPUs, 3 GiB and serialized Codex requests. The preview stayed online.
+
+| Check | Goal | RC3 | RC4 |
+| --- | --- | --- | --- |
+| Articles opened | At least 8 of 10 | 10 | 10 |
+| Additional pages read | At least 70% | 145 of 203 (71.4%) | 147 of 202 (72.8%) |
+| Three timeline entries within 30 seconds | At least 7 of 10 | 3 | 10 |
+| Median time to three entries | Measured | 33.593 s | 20.666 s |
+| Median completion | Measured | 193.878 s | 206.657 s |
+
+All three targets passed. The slowest provisional timeline took 26.989 s. Full processing took longer on this run, with peak memory of 412.5 MiB, 60.46 CPU seconds and zero OOM kills. The sample covers public articles. The original mixed-link comparison remains unverified.
+
+The owner waived the combined search budget for this rehearsal. The two independent search ledgers rose from 187 to 231 combined searches in 24 hours, above the local target of 200. The worker counted 174 and the preview 57. No provider settings changed. This run used 122 AI attempts, 44 searches, 12 rendered pages and 19 social calls.
+
+[The restore drill](https://github.com/andrepaim/parallax/pull/43) passed on disposable volumes. [Rollback and sign-in tests](https://github.com/andrepaim/parallax/pull/44) verified saved questions, pending jobs, usage and rejection of stale sessions with a simulated Google exchange. Record the production-volume comparison and owner login separately.
