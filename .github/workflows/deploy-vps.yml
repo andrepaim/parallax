@@ -1,0 +1,39 @@
+name: Deploy Desk to VPS
+
+on: workflow_dispatch
+permissions: {}
+
+concurrency:
+  group: parallax-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Deploy the selected main commit over SSH
+        shell: bash
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          : "${VPS_HOST:?Set VPS_HOST}" "${VPS_USER:?Set VPS_USER}"
+          : "${VPS_HOST_KEY:?Set VPS_HOST_KEY}" "${VPS_SSH_KEY:?Set VPS_SSH_KEY}"
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$dir/key"
+          printf 'parallax-vps %s\n' "$VPS_HOST_KEY" > "$dir/known_hosts"
+          unset VPS_SSH_KEY VPS_HOST_KEY
+          printf '%s\n' "$GITHUB_SHA" | ssh -F /dev/null -T -i "$dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o HostKeyAlias=parallax-vps -o UserKnownHostsFile="$dir/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \
+            -p "$VPS_PORT" -l "$VPS_USER" -- "$VPS_HOST" deploy
