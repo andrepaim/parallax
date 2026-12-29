@@ -3,19 +3,16 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
 import { serve } from "../src/service.js";
-import { listen } from "../src/server.js";
 import { Google, callback } from "../src/auth.js";
 import { Store } from "../src/store.js";
-import { Worker, type Processor } from "../src/worker.js";
-import { Events } from "../src/events.js";
-import { Mutations } from "../src/mutations.js";
+import { type Processor } from "../src/worker.js";
 import { Pipeline } from "../src/pipeline.js";
 import type { Ask } from "../src/codex.js";
 
 import { populate } from "./fixtures.js";
 const directory = mkdtempSync(join(tmpdir(), "parallax-demo-"));
 const file = join(directory, "desk.db");
-populate(file, true);
+populate(file, true, process.env.DEMO_API_ONLY ? "demo@gmail.com" : undefined);
 const processor: Processor = {
   async step(_, s, signal) {
     if (s.seed.title.startsWith("Restart test")) await pause(8000, undefined, { signal });
@@ -83,35 +80,10 @@ function hosted() {
     const nonce = new URL(attempt.location).searchParams.get("nonce");
     return { ...attempt, location: callback + "?state=" + attempt.state + "&code=" + nonce };
   };
-  const store = new Store(file),
-    events = new Events();
-  const worker = new Worker(store, processor, (id) => events.changed(id));
-  const actions = new Mutations(
-    store,
-    (id, cancel) => {
-      if (cancel !== undefined) worker.cancel(id, cancel === "story" ? undefined : cancel);
-      events.changed(id);
-      worker.wake();
-    },
-    (id) => worker.busy(id),
-  );
-  const server = listen(file, 4747, {
-    bind: "0.0.0.0",
-    google,
-    events,
-    actions,
-    busy: (id) => worker.busy(id),
-    status: () => ({ version: "test", codex: "signed_out", monid: "refused", overdue: 0 }),
-  });
-  worker.start();
-  return {
-    async close() {
-      events.close();
-      server.close();
-      await worker.stop();
-      store.close();
-    },
-  };
+  const store = new Store(file, Date.now, owner);
+  store.manage("add", "second@gmail.com");
+  store.close();
+  return serve(file, directory, 4747, processor, undefined, { bind: "0.0.0.0", google });
 }
 const service = process.env.DEMO_API_ONLY
   ? hosted()

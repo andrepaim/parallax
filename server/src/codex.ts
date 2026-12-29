@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Ajv } from "ajv";
 import tasks from "./tasks.json" with { type: "json" };
 import type { Replies } from "./replies.js";
-import { Limit, type Store } from "./store.js";
+import { Limit, type UserStore } from "./store.js";
 import { ProviderError } from "./worker.js";
 
 export type Ask = <K extends keyof Replies>(
@@ -87,13 +87,13 @@ export function parseOutput<K extends keyof Replies>(
   return parsed as Replies[K];
 }
 
-export class Codex {
+export class CodexQueue {
   private running = false;
-  private retryAt = 0;
+  retryAt = 0;
   private urgent = new Set<() => void>();
   private ordinary = new Set<() => void>();
 
-  private async acquire(answer: boolean, signal: AbortSignal) {
+  async acquire(answer: boolean, signal: AbortSignal) {
     signal.throwIfAborted();
     if (!this.running) {
       this.running = true;
@@ -114,24 +114,31 @@ export class Codex {
       signal.addEventListener("abort", cancel, { once: true });
     });
   }
-  private release() {
+  release() {
     const next = this.urgent.values().next().value ?? this.ordinary.values().next().value;
     if (next) next();
     else this.running = false;
   }
   signedOut = false;
+}
+
+export class Codex {
+  get signedOut() {
+    return this.queue.signedOut;
+  }
   constructor(
-    private ledger: Store,
+    private ledger: UserStore,
     private command = "codex",
     private timeout = 240000,
     private queued?: (name: string) => void,
+    private queue = new CodexQueue(),
   ) {}
   // One serial permit for every call using this login, including urgent questions.
   ask: Ask = async (task, input, signal, language = "en") => {
-    await this.acquire(task === "answer", signal);
+    await this.queue.acquire(task === "answer", signal);
     try {
       signal.throwIfAborted();
-      if (this.retryAt > this.ledger.clock()) throw new Limit("Codex", this.retryAt);
+      if (this.queue.retryAt > this.ledger.clock()) throw new Limit("Codex", this.queue.retryAt);
       const spec = tasks[task],
         web = task === "extend";
       const dir = mkdtempSync(join(tmpdir(), "parallax-"));
@@ -206,15 +213,15 @@ export class Codex {
           if (aborted) throw new ProviderError("Codex exceeded its time or output limit.");
           try {
             const result = parseOutput(task, out, err, code);
-            this.signedOut = false;
+            this.queue.signedOut = false;
             return result;
           } catch (e) {
             if (e instanceof Throttled) {
               // Apply provider backoff to every queue using this login before releasing the slot.
-              this.retryAt = this.ledger.clock() + 3600000;
-              throw new Limit("Codex", this.retryAt);
+              this.queue.retryAt = this.ledger.clock() + 3600000;
+              throw new Limit("Codex", this.queue.retryAt);
             }
-            if (e instanceof ProviderError && e.message === signedOut) this.signedOut = true;
+            if (e instanceof ProviderError && e.message === signedOut) this.queue.signedOut = true;
             throw e;
           }
         } finally {
@@ -225,7 +232,7 @@ export class Codex {
         rmSync(dir, { recursive: true, force: true });
       }
     } finally {
-      this.release();
+      this.queue.release();
     }
   };
 }
