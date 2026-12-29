@@ -30,7 +30,7 @@ Refetch the desk or story after a change or reconnect. Times such as `savedAt` a
 | `/story/{id}/follow` | Boolean `on` |
 | `/story/{id}/move` | Numeric `saying` and `position` IDs |
 | `/story/{id}/text` | `text` and optional `source` ID for a failed or limited page |
-| `/story/{id}/refresh`, `/delete`, `/restore` under the same story | Empty object. Delete returns `{}` |
+| `/story/{id}/refresh`, `/story/{id}/delete`, `/story/{id}/restore` | Empty object. Delete returns `{}` |
 | `/auth/logout`, `/devices/{id}/remove` | Empty object. Ends the current or another hosted session |
 
 Story commands other than Ask and Delete return the updated view. Work can continue asynchronously. Up to three questions can be pending per story. Web access defaults to false in the API. The browser remembers the checkbox and sends permission explicitly.

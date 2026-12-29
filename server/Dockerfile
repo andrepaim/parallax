@@ -26,7 +26,7 @@ FROM node:24.24.0-bookworm-slim
 # The native CLI needs a system trust store even though Node ships its own roots.
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 COPY --from=cli /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-ENV HOME=/home/desk XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config CODEX_HOME=/codex PARALLAX_CODEX_SERIAL=1
+ENV HOME=/home/desk XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config CODEX_HOME=/codex
 RUN useradd -m -u 10001 desk && install -d -m 0700 -o desk -g desk /data /codex /config/parallax /backups
 WORKDIR /opt/desk
 COPY --from=build /opt/desk/package.json ./

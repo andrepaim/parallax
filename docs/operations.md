@@ -16,6 +16,8 @@ node deploy/compare-snapshot.mjs "$target" "$scratch/parallax/desk.db"
 
 Keep the scratch directory private and remove it after inspection. Restore requires an empty destination with no existing database or sidecars. For an actual recovery, stop the writer, preserve the original directory, restore into a new data root and start with that `XDG_DATA_HOME`. Verify the contents before switching your normal launcher.
 
+For a live provider check, stop the writer first and run `./parallax diagnose search` for Monid, `./parallax diagnose ai` for structured Codex output or `./parallax diagnose web` for Codex web discovery. These use fixed sample prompts and consume real provider capacity. Ask uses a separate conditional lookup through Monid.
+
 ## Hosted desk
 
 In a reviewed checkout matching the running release, initialize a Bash session with the public host and both image pins.

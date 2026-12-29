@@ -671,11 +671,11 @@ const openSettings = attempt(async () => {
     h('p', {class: 's mute', style: {marginTop: '16px'}}, `AI requests in 24 hours: ${used.aiRequests}. Your ChatGPT plan limits apply.`),
     h('p', {class: 's mute', style: {marginTop: '16px'}}, `Reddit and X: ${used.social} of 180 calls used in 24 hours.`),
     h('div', {style: {marginTop: '20px'}}, h('button', {class: 'btn', onclick: attempt(async () => { await api('settings', {searches: searches.value}); shut(); say('Settings saved.'); })}, 'Save search limit')),
-    status ? h('div', {class: 's', style: {marginTop: '18px'}},
+    h('div', {class: 's', style: {marginTop: '18px'}},
       h('b', null, 'Server'),
       h('p', null, [status.codex === 'signed_out' ? 'Codex is signed out.' : '',
         status.monid === 'refused' ? 'Monid refused the key.' : status.monid === 'missing' ? 'Monid needs a key.' : '',
-        status.overdue ? plural(status.overdue, 'overdue job', 'overdue jobs') : ''].filter(Boolean).join(' ') || 'No reported problems.')) : '',
+        status.overdue ? plural(status.overdue, 'overdue job', 'overdue jobs') : ''].filter(Boolean).join(' ') || 'No reported problems.')),
     sessions.length ? h('div', {class: 's', style: {marginTop: '16px'}}, h('b', null, 'Signed-in sessions'),
       sessions.map(device => h('div', {class: 'actions'}, new Date(device.created).toLocaleString(),
         device.current ? ' · This session' : h('button', {class: 'link', onclick: attempt(async () => {
