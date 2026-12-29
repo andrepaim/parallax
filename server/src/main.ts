@@ -13,23 +13,22 @@ const file = join(home, "parallax", "desk.db");
 const config = join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "parallax");
 const [mode, arg] = args;
 try {
-  if (mode === "phase0" && args.length >= 2) await diagnostics(args.slice(1), file, config);
-  else if (mode === "probe" && args.length === 3) await diagnostics(args, file, config);
+  if (mode === "diagnose" && arg && args.length === 2) await diagnostics(arg, file, config);
   else if (mode === "backup" && arg && args.length === 2) backup(file, arg);
   else if (mode === "restore" && arg && args.length === 2) restore(arg, file);
   else if (mode === "serve" && (args.length <= 2 || (args.length === 4 && args[2] === "--web"))) {
-    const port = arg ?? "4748";
+    const port = arg ?? "4747";
     if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) throw Error("Invalid port");
     const service = serve(file, config, Number(port), undefined, args[3]);
     for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => void service.close());
   } else {
     console.error(
-      "Usage: parallax-desk serve [PORT] [--web DIRECTORY] | backup FILE | restore FILE | probe LINKS DIRECTORY | phase0 COMMAND",
+      "Usage: parallax-desk serve [PORT] [--web DIRECTORY] | backup FILE | restore FILE | diagnose snapshot|check|search|ai|web",
     );
     process.exitCode = 2;
   }
 } catch (error) {
-  if ((mode === "phase0" || mode === "probe") && (error instanceof ProviderError || error instanceof Limit))
+  if (mode === "diagnose" && (error instanceof ProviderError || error instanceof Limit))
     console.error("Provider check failed. " + error.message);
   else
     console.error(

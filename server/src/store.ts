@@ -17,7 +17,7 @@ export class Limit extends Error {
   }
 }
 
-// Linux lockf(F_TLOCK) uses the same POSIX record locks as JVM FileChannel.tryLock.
+// Linux lockf(F_TLOCK) takes a nonblocking POSIX record lock.
 // Never open a second descriptor for this inode within the process.
 const owners = new Set<string>();
 export function exclusive(file: string) {

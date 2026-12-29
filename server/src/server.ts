@@ -92,7 +92,7 @@ export function listen(file: string, port: number, options: Options = {}) {
       if (!valid()) throw new Problem(401, "not_signed_in", "Sign in with Google.");
     };
     authenticate();
-    const route = path?.replace(/^\/api\/v1\//, "/api/") ?? "";
+    const route = path ?? "";
     if (req.method === "POST" && (options.actions || google)) {
       const data = await body(req);
       authenticate();
@@ -105,27 +105,25 @@ export function listen(file: string, port: number, options: Options = {}) {
       }
       const actions = options.actions;
       if (actions) {
-        if (route === "/api/save") return json(res, 200, actions.save(data));
-        if (route === "/api/settings") actions.settings(data);
+        if (route === "/api/v1/save") return json(res, 200, actions.save(data));
+        if (route === "/api/v1/settings") actions.settings(data);
         else {
-          const match = /^\/api\/story\/([\w-]+)\/([a-z]+)$/.exec(route);
+          const match = /^\/api\/v1\/story\/([\w-]+)\/([a-z]+)$/.exec(route);
           if (!match) throw new Problem(404, "not_found", "Nothing here.");
           const id = match[1]!,
             op = match[2]!;
-          if (op === "ask") {
-            const reply = actions.ask(id, data);
-            if (path?.startsWith("/api/v1/")) return json(res, 200, reply);
-          } else actions.change(id, op, data);
+          if (op === "ask") return json(res, 200, actions.ask(id, data));
+          actions.change(id, op, data);
           return json(res, 200, op === "delete" ? {} : story(file, id, clock(), options.busy));
         }
       }
     }
-    if (req.method !== "GET" && !(options.actions && req.method === "POST" && route === "/api/settings"))
+    if (req.method !== "GET" && !(options.actions && req.method === "POST" && route === "/api/v1/settings"))
       throw new Problem(405, "method_not_allowed", "Read-only server.");
     if (path === "/api/v1/devices" && google && token)
       return json(res, 200, { devices: google.devices(token) });
-    if (route === "/api/events") return events.open(res, valid);
-    if (route === "/api/settings") {
+    if (route === "/api/v1/events") return events.open(res, valid);
+    if (route === "/api/v1/settings") {
       try {
         const { limits, calls } = readSnapshot(file, clock());
         return json(res, 200, {
@@ -142,10 +140,10 @@ export function listen(file: string, port: number, options: Options = {}) {
         throw new Problem(503, "ledger_unavailable", "Cannot read desk usage.");
       }
     }
-    if (route === "/api/status") return json(res, 200, options.status?.() ?? { version: "read-only" });
-    if (route === "/api/desk")
+    if (route === "/api/v1/status") return json(res, 200, options.status?.() ?? { version: "read-only" });
+    if (route === "/api/v1/desk")
       return json(res, 200, { ...desk(file, options.busy), search: options.search?.() ?? false });
-    const id = /^\/api\/story\/([\w-]+)$/.exec(route)?.[1];
+    const id = /^\/api\/v1\/story\/([\w-]+)$/.exec(route)?.[1];
     if (id) {
       const view = story(file, id, clock(), options.busy);
       if (view) return json(res, 200, view);

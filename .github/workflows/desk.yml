@@ -3,7 +3,7 @@ on:
   push:
     tags: ['desk-v*']
   pull_request:
-    paths: ['desk/**', 'deploy/**', '.github/workflows/desk.yml', '.github/workflows/deploy-vps.yml']
+    paths: ['server/**', 'web/**', 'tests/**', 'parallax', 'deploy/**', '.github/workflows/desk.yml', '.github/workflows/deploy-vps.yml']
 
 permissions:
   contents: read
@@ -14,19 +14,19 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: desk/server
+        working-directory: server
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version-file: desk/server/.node-version
+          node-version-file: server/.node-version
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run test:contract
-      - run: node --test ../../deploy/compare-snapshot.test.mjs
+      - run: node --test ../deploy/compare-snapshot.test.mjs
       - name: Exercise the browser with invented stories
         run: |
           npm install --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.66.1
@@ -36,14 +36,14 @@ jobs:
           demo=$!
           trap 'kill "$demo" || true' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4801/api/v1/health
-          node ../check-page.mjs 4801
+          node ../tests/browser/check-page.mjs 4801
       - name: Check the browser against both production images and a disposable demo
         run: |
           docker build -t parallax-server:test .
           docker build -t parallax-web:test -f ../web/Dockerfile ..
           export PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright-core"
           export CHROME="$(command -v google-chrome)"
-          bash ../../deploy/check.sh
+          bash ../deploy/check.sh
 
   runtime:
     runs-on: ubuntu-latest
@@ -62,7 +62,7 @@ jobs:
           bash deploy/switch.sh verify desk.invalid ghcr.io/andrepaim/parallax-server@sha256:$(printf "1%.0s" {1..64}) ghcr.io/andrepaim/parallax-web@sha256:$(printf "2%.0s" {1..64})
           bash deploy/rehearse.sh
           opts=(--rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=256m)
-          docker run "${opts[@]}" -v desk-ci:/data parallax-server:test phase0 check
+          docker run "${opts[@]}" -v desk-ci:/data parallax-server:test diagnose check
           docker run "${opts[@]}" -d --name candidate -v desk-ci:/data parallax-server:test serve 4747
           trap 'docker logs candidate || true; docker stop candidate || true' EXIT
           for i in {1..30}; do
@@ -70,10 +70,10 @@ jobs:
             sleep 1
           done
           docker logs candidate 2>&1 | grep -q 'Parallax is running'
-          docker run "${opts[@]}" -v desk-ci:/data:ro parallax-server:test phase0 snapshot
+          docker run "${opts[@]}" -v desk-ci:/data:ro parallax-server:test diagnose snapshot
           docker run "${opts[@]}" -v desk-ci:/data:ro -v desk-backups:/backups parallax-server:test backup /backups/desk.db
           docker run "${opts[@]}" -v desk-restore:/data -v desk-backups:/backups:ro parallax-server:test restore /backups/desk.db
-          docker run "${opts[@]}" -v desk-restore:/data parallax-server:test phase0 usage
+          docker run "${opts[@]}" -v desk-restore:/data parallax-server:test diagnose snapshot
 
       - name: Save tested images for release
         if: github.event_name == 'push'
