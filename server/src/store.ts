@@ -44,6 +44,8 @@ export function exclusive(file: string) {
 
 export type Task = Job & { id: string; attempts: number };
 export function validate(db: DatabaseSync) {
+  if (db.prepare("PRAGMA user_version").get()?.user_version !== 0)
+    throw Error("Unsupported desk schema");
   if (
     db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok" ||
     db.prepare("PRAGMA foreign_key_check").get()

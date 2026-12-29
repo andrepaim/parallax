@@ -59,6 +59,17 @@ live_ref() {
     [[ $id =~ ^[0-9a-f]{12,64}$ ]] || return 1
     docker inspect --format '{{.Config.Image}}' "$id"
 }
+# Use the image's own read-only validator. Never start a writer on an
+# incompatible schema, including during automatic rollback after a migration.
+compatible() {
+    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        -v parallax-preview_data:/data:ro --entrypoint node "$1" --input-type=module -e '
+            import {validate} from "./dist/src/store.js";
+            import {readDesk} from "./dist/src/database.js";
+            try { readDesk("/data/parallax/desk.db", validate); }
+            catch { console.error("Incompatible or invalid desk. Inspect the snapshot before recovery."); process.exit(1); }
+        '
+}
 start_pair() {
     compose up -d --wait --wait-timeout 90 server || return 1
     compose up -d --wait --wait-timeout 120 web backup || return 1
@@ -83,6 +94,7 @@ case $1 in
         compose pull
         current_main
         [[ $(live_ref server) == "$previous_server" && $(live_ref web) == "$previous_web" ]]
+        compatible "$PARALLAX_SERVER"
         # Web-only releases leave the writer and its sessions alone.
         if [[ $previous_server != "$PARALLAX_SERVER" ]]; then
             compose stop -t 60 server
@@ -97,6 +109,10 @@ case $1 in
             if [[ $previous_server != "$PARALLAX_SERVER" ]]; then
                 compose stop -t 60 web server
                 snapshot before-rollback || echo "Rollback snapshot failed. Keep the verified pre-update backup." >&2
+            fi
+            if ! compatible "$previous_server"; then
+                echo "Automatic rollback blocked. Keep the current volume and verified snapshots." >&2
+                exit 1
             fi
             export PARALLAX_SERVER=$previous_server PARALLAX_WEB=$previous_web
             start_pair
