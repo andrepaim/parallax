@@ -27,9 +27,10 @@ The story in these pictures is invented.
 ## What you can do
 
 - **Save by pasting.** Links to X, Reddit, Hacker News and news articles work, several at once if you like. If a site refuses access, paste the text instead.
+- **Start with Overview.** Read the summary, recent developments and open questions. Select a numbered source to see the supporting passage. When you return, the yellow panel shows what changed.
 - **Read the timeline.** Newest first, including what is planned, with a mark where the post you saved fits in.
 - **Follow one point of view.** Pick it beside the timeline to see when its supporters spoke.
-- **Compare positions.** Parallax groups up to three. The second view starts from the question people disagree on. It also shows what they agree on, what is still unanswered, and where sources give different facts.
+- **Compare positions.** Parallax groups up to three. The Positions tab starts from the question people disagree on. It also shows what they agree on, what is still unanswered, and where sources give different facts.
 - **Ask about the story.** Answers come only from what Parallax has read, each with its quote. If the sources do not say, the answer tells you so.
 - **Open any item.** See what happened, where to read about it, and how it relates to the post or article you saved.
 - **Check every quote.** Select it to see the sentences around it and open the original. If a source’s quote is under the wrong position, move it.

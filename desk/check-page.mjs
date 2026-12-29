@@ -80,8 +80,46 @@ try {
       assert.equal(await other.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).share_target.method), 'GET');
     }
     await shot(page, `${name}-desk`);
-    await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');
+    await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.overview');
     await checkToolbar(page);
+    const tab = name => page.locator('#tabs').getByRole('button', {name, exact: true}).click();
+    assert.equal(await page.locator('#tabs [aria-pressed=true]').innerText(), 'Overview');
+    assert.ok(await wide(page) <= 0, name + ': the overview scrolls sideways');
+    assert.match(await page.locator('.intro').innerText(), /moved its database/);
+    const latest = page.locator('.overview section', {hasText: 'Latest developments'});
+    assert.equal(await latest.locator('.development').count(), 3);
+    assert.match(await latest.locator('.development').first().innerText(), /A foundation adopts the fork/);
+    assert.doesNotMatch(await latest.innerText(), /Quarry 5 is due/);
+    assert.match(await page.locator('.overview').innerText(), /Where things stand[\s\S]*Versions up to 4.8[\s\S]*Coming up[\s\S]*Quarry 5 is due[\s\S]*What’s still unclear/);
+    await shot(page, name + '-overview');
+    await page.locator('.intro .cite').first().click();
+    assert.match(await page.locator('#sheet mark').first().innerText(), /may not be offered/);
+    await page.keyboard.press('Escape');
+    if (name === 'light') {
+      await page.setViewportSize({width: 390, height: 844});
+      const toggle = page.locator('.recap-toggle');
+      assert.match(await page.locator('#updates').innerText(), /foundation adopts[\s\S]*Ada Lindqvist/);
+      await shot(page, 'mobile-overview');
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await toggle.locator('.badge').innerText(), '2');
+      assert.equal(await page.locator('#updates').isVisible(), false);
+      await tab('Positions'); await tab('Overview');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'collapse survives tab changes');
+      await shot(page, 'mobile-collapsed');
+      await toggle.click();
+      await page.getByRole('button', {name: 'Mark as read'}).click();
+      assert.match(await page.locator('.recap').innerText(), /caught up/);
+      assert.equal(await page.locator('.development.isnew').count(), 0);
+      await page.locator('.recap').getByRole('button', {name: 'Undo'}).click();
+      assert.equal(await page.locator('.development.isnew').count(), 1);
+      await page.setViewportSize({width: 1280, height: 900});
+    } else assert.equal(await page.locator('.recap').count(), 0);
+    await tab('Discussion');
+    assert.match(await page.locator('.discussion').innerText(), /never count as sources[\s\S]*Hacker News/);
+    await tab('Overview');
+    await page.getByRole('button', {name: 'Full timeline'}).click();
+    await page.waitForSelector('.spine');
     assert.equal(await page.locator('.spine > div').count(), 4);
     assert.match(await page.locator('.spine > div').first().innerText(), /Quarry 5 is due/);
     // The first visit marks the story as seen, so yellow is there once and gone the next time.
@@ -123,9 +161,9 @@ try {
     assert.ok(await wide(page) <= 0, `${name}: the story scrolls sideways`);
     await shot(page, `${name}-positions`);
     await page.getByRole('button', {name: 'Timeline'}).click();
-    await page.locator('main summary').click();
-    assert.match(await page.locator('.list').innerText(), /Build Weekly/);
     await shot(page, `${name}-timeline`);
+    await tab('Sources');
+    assert.match(await page.locator('.list').innerText(), /Build Weekly/);
     if (other) {
       if (rehearsal) {
         await page.goto(base);
@@ -141,12 +179,14 @@ try {
   }
 
   const page = await open({});
-  await page.goto(base + '/#/story/talk'); await page.waitForSelector('.pos');
+  await page.goto(base + '/#/story/talk'); await page.waitForSelector('.overview');
   assert.match(await page.locator('main').innerText(), /No reporting on this was found yet\. These positions come from the discussion/);
+  assert.equal(await page.locator('#tabs [data-key=layouttimeline]').count(), 0);
+  await page.getByRole('button', {name: 'Positions'}).click();
   const columns = () => page.locator('.cols').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
   assert.equal(await columns(), 2); await page.setViewportSize({width: 500, height: 900}); assert.equal(await columns(), 1, 'columns follow the window'); await page.setViewportSize({width: 1280, height: 900});
-  await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');
-  await page.locator('.top .sum').click();
+  await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.overview');
+  await page.locator('.overview .sum').click();
   assert.match(await page.locator('#sheet mark').innerText(), /may not be offered as a competing hosted service/, 'the summary shows its support');
   await page.getByRole('button', {name: 'Close'}).click();
   // A double-click selects a word for a dictionary and opens nothing. A single click still opens the panel.
@@ -156,12 +196,14 @@ try {
     await page.mouse.dblclick(...at); await page.waitForTimeout(450);
     assert.equal((await page.evaluate(() => getSelection().toString())).trim(), text);
   };
-  for (const [selector, text] of [['.top .sum', 'database'], ['.ev b', 'Quarry'], ['.say .quote', 'commons'], ['.pv .st', 'development']]) {
+  for (const [selector, text] of [['.overview .sum', 'database'], ['.ev b', 'Quarry'], ['.say .quote', 'commons'], ['.pv .st', 'development']]) {
+    if (selector === '.ev b') await page.getByRole('button', {name: 'Timeline', exact: true}).click();
     await word(page.locator(selector, {hasText: text}).first(), text);
     assert.equal(await page.locator('#sheet[open]').count(), 0, `${selector}: a double-click opens nothing`);
   }
   assert.equal(await page.locator('.pv[aria-pressed=true]').count(), 0);
-  await page.locator('.top .sum').click(); await page.locator('#sheet mark').waitFor();
+  await page.getByRole('button', {name: 'Overview'}).click();
+  await page.locator('.overview .sum').click(); await page.locator('#sheet mark').waitFor();
   await word(page.locator('#sheet mark'), 'competing');
   assert.equal(await page.evaluate(() => { const card = document.body.appendChild(document.createElement('i')); card.style.cssText = 'position:fixed;z-index:9;right:20px;top:20px;width:9px;height:9px'; const top = document.elementFromPoint(innerWidth - 25, 25) === card; card.remove(); return top; }), true, 'a dictionary card can lie over the panel');
   await page.keyboard.press('Escape'); assert.equal(await page.locator('#sheet[open]').count(), 1, 'the first Escape belongs to the word');
@@ -172,6 +214,21 @@ try {
   const versioned = await page.locator('html[data-api=v1]').count();
   const askedOnce = versioned && await dropFirst(page, 'story/quarry/ask');
   const box = page.getByRole('textbox', {name: 'Ask about this story'});
+  await page.setViewportSize({width: 390, height: 844});
+  const dock = page.locator('.ask-dock button');
+  await dock.waitFor();
+  const top = (await dock.boundingBox()).y;
+  const scroll = await page.evaluate(() => { scrollTo(0, 350); return scrollY; });
+  assert.ok(scroll > 0);
+  assert.equal((await dock.boundingBox()).y, top);
+  await dock.click(); await page.locator('#ask-body').waitFor();
+  await shot(page, 'mobile-ask');
+  await page.locator('.suggest').first().click();
+  assert.equal(await box.inputValue(), 'What changed most recently?');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => scrollY), scroll, 'closing Ask keeps the reading position');
+  await dock.click();
+  assert.equal(await box.inputValue(), 'What changed most recently?', 'closing Ask preserves the draft');
   await box.fill('What did contributors ask for?'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); // The second is ignored.
   await page.waitForSelector('.asked .work'); await box.fill('And the weather'); // An answer arrives while the next question is typed.
   await page.waitForSelector('.asked li');
@@ -180,6 +237,7 @@ try {
   assert.equal(await page.locator('.asked').count(), 1, 'one question, however often Enter is pressed');
   assert.equal(await page.locator('.asked li').count(), 2, 'a statement without a source is left out');
   assert.match(await page.locator('.asked li').first().innerText(), /reverse the decision[\s\S]*We, 212 contributors|To the board/); assert.match(await page.locator('.asked li').nth(1).innerText(), /Discussion/);
+  await page.keyboard.press('Escape');
   await page.setViewportSize({width: 1280, height: 260}); await page.locator('.asked li button').first().click(); await page.locator('#sheet mark').first().waitFor(); assert.equal(await page.locator('#sheet mark').count(), 2); assert.ok(await page.locator('#sheet').evaluate(e => { e.scrollTop = 9999; return e.scrollTop > 0; }), 'a long panel scrolls'); await page.setViewportSize({width: 1280, height: 900}); await shot(page, 'answer-panel'); await page.keyboard.press('Escape');
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.waitForSelector('text=the weather on the day'); assert.equal(await box.inputValue(), '');
@@ -221,7 +279,7 @@ try {
   await page.goto(base + '/#/story/talk'); await page.getByRole('button', {name: 'Remove this story'}).click(); await page.waitForFunction(() => document.querySelectorAll('.row').length === 2);
   await page.getByRole('button', {name: 'Undo'}).click(); await page.waitForFunction(() => document.querySelectorAll('.row').length === 3);
   await page.locator('#field').fill('https://x.com/tomasreyk/status/2063381?s=20'); await page.keyboard.press('Enter');
-  await page.waitForSelector('.spine'); assert.match(page.url(), /story\/quarry$/, 'a saved link opens its story');
+  await page.waitForSelector('.overview'); assert.match(page.url(), /story\/quarry$/, 'a saved link opens its story');
   await page.goto(base); await page.locator('#field').fill('https://x.com/tomasreyk'); await page.keyboard.press('Enter');
   await page.waitForSelector('text=Paste the link to one X post');
   await page.goto(base + '/#/story/closed'); await page.waitForSelector('textarea'); await shot(page, 'closed');

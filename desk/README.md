@@ -4,6 +4,14 @@ The VPS runs the Node 24 server. See [TypeScript setup and tests](server/README.
 
 Run the desk on your PC or try the [VPS preview](../deploy/README.md). Paste a link to a post or an article and carry on reading. Parallax builds a timeline of the story, shows the distinct points of view in their own words, and keeps both up to date.
 
+## Read a story
+
+Stories open in **Overview**. As reporting arrives, recent articles give way to the latest developments. Plans appear separately under **Coming up**. The numbers beside a claim open supporting passages and match the articles in **Sources**. **Discussion** keeps comments separate from reporting.
+
+Opening a story marks it seen across devices. **Since your last visit** keeps the updates highlighted while you read. **Mark as read** clears those highlights for this visit and **Undo** restores them. On phones, tap the heading to collapse the recap. The count stays visible and the browser remembers your preference.
+
+On a phone, **Ask about this story** stays at the bottom while you scroll. A suggestion fills the question box. You can edit it before sending. Close the panel to keep reading without losing your draft.
+
 ## Start it
 
 ```bash

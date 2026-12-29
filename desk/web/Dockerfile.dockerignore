@@ -5,4 +5,5 @@
 !web/*.css
 !web/*.svg
 !web/*.png
+!web/story.webp
 !web/manifest.webmanifest

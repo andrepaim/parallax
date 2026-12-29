@@ -11,6 +11,7 @@
 !desk/web/*.css
 !desk/web/*.js
 !desk/web/*.svg
+!desk/web/story.webp
 !android/app/src/main/java/dev/parallax/app/Article.kt
 !android/app/src/main/java/dev/parallax/app/PublicationDates.kt
 !android/app/src/main/java/dev/parallax/app/account/CancellableCall.kt

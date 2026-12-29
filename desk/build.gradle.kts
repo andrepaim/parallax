@@ -64,7 +64,7 @@ tasks.register<JavaExec>("readContract") {
 // The reference binary keeps its legacy API while the standalone page uses v1.
 tasks.processResources {
     from("web") {
-        include("*.html", "*.js", "*.css", "*.svg")
+        include("*.html", "*.js", "*.css", "*.svg", "story.webp")
         into("web")
         filesMatching("index.html") {
             filter { line -> line.replace(" data-api=\"v1\"", "").replace("<link rel=\"manifest\" href=\"/manifest.webmanifest\">", "") }
