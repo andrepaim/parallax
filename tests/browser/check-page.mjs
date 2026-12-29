@@ -27,7 +27,7 @@ async function open(options) {
   }
   return page;
 }
-const shot = (page, name) => shots ? page.screenshot({path: `${shots}/${name}.png`, fullPage: true}) : null;
+const shot = (page, name) => shots ? page.screenshot({path: `${shots}/${name}.png`, fullPage: !['light-overview', 'mobile-overview', 'mobile-web-answer'].includes(name)}) : null;
 const wide = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 async function checkToolbar(page) {
@@ -67,7 +67,7 @@ try {
     }
     assert.ok(await wide(page) <= 0, `${name}: the desk scrolls sideways`);
     let other;
-    if (name === 'light' && await page.locator('html[data-api=v1]').count()) {
+    if (name === 'light') {
       const rows = (await (await page.request.get(base + '/api/v1/desk')).json()).rows;
       const sample = example('desk').rows[0];
       assert.equal(rows.find(r => r.id === sample.id).headline, sample.headline);
