@@ -9,6 +9,7 @@ import { backup, restore } from "../src/backup.js";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { request, type IncomingMessage } from "node:http";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { Google, callback, login, cookieName, stateCookie, googleExchange } from "../src/auth.js";
 import { Events } from "../src/events.js";
 import { listen } from "../src/server.js";
@@ -74,6 +75,48 @@ test("no unsigned login, no redirect to a supplied endpoint", async () => {
   await assert.rejects(exchange("a", "b"));
   assert.throws(() => new Google("http://example.com", owner, "id", exchange));
   assert.throws(() => new Google(origin, "other@gmail.com\n" + owner, "id", exchange));
+});
+
+test("Google exchange verifies signed ID tokens against cached Google keys and the configured client", async () => {
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
+  const now = Math.floor(Date.now() / 1000);
+  const profile = { email: owner, email_verified: true, sub: "1", nonce: "test-nonce" };
+  const claims = { ...profile, iss: "https://accounts.google.com", aud: "id", iat: now, exp: now + 3600 };
+  let downloads = 0;
+  const exchange = googleExchange(
+    { client_id: "id", client_secret: "secret", redirect_uris: [] },
+    origin + callback,
+    async (url, options) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        assert(options?.body instanceof URLSearchParams);
+        return Response.json({ id_token: options.body.get("code") });
+      }
+      assert.equal(String(url), "https://www.googleapis.com/oauth2/v3/certs");
+      downloads++;
+      return Response.json({ keys: [jwk] });
+    },
+  );
+  const sign = (changes: Record<string, unknown>, key = privateKey) =>
+    new SignJWT({ ...claims, ...changes }).setProtectedHeader({ alg: "RS256", kid: jwk.kid }).sign(key);
+  assert.deepEqual(await exchange(await sign({}), "verifier"), profile);
+  assert.deepEqual(await exchange(await sign({ iss: "accounts.google.com", azp: "id" }), "verifier"), profile);
+  assert.equal(downloads, 1);
+  const other = await generateKeyPair("RS256");
+  await assert.rejects(exchange(await sign({}, other.privateKey), "verifier"));
+  for (const invalid of [
+    { iss: "https://other.example" },
+    { aud: "other" },
+    { aud: ["id", "other"] },
+    { azp: "other" },
+    { exp: undefined },
+    { exp: now - 1 },
+    { exp: now + 90000 },
+    { iat: undefined },
+    { iat: now + 120 },
+  ]) {
+    await assert.rejects(exchange(await sign(invalid), "verifier"));
+  }
 });
 
 async function hosted(t: TestContext, file = "missing") {
