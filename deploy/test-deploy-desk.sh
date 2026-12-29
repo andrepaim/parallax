@@ -5,7 +5,9 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/deploy"
-cp release.sh preview.sh compose.yaml restore-drill.sh compare-snapshot.mjs "$tmp/deploy/"
+cp release.sh compose.yaml restore-drill.sh compare-snapshot.mjs "$tmp/deploy/"
+sed "s|/run/lock/parallax-switch.lock|$tmp/lock|" setup.sh > "$tmp/deploy/setup.sh"
+cp release configure.sh "$tmp/deploy/"
 sed "s|/run/lock/parallax-switch.lock|$tmp/lock|" switch.sh > "$tmp/deploy/switch.sh"
 sed "s|/usr/bin/systemd-run|systemd-run|;s|/usr/local/libexec/parallax-deploy|$tmp|" deploy-desk > "$tmp/forced"
 cd "$tmp"
@@ -34,13 +36,13 @@ case "${!#}" in
     if [[ $scenario == bad-pin ]]; then echo "${server/ghcr.io/ghcrXio}"; else echo "$server"; fi
     echo "$web" ;;
   https://desk.invalid/sign-in.html) echo 'Sign in with Google' ;;
-  https://desk.invalid/api/desk) echo 401 ;;
+  https://desk.invalid/api/v1/desk) if [[ $scenario == exposed ]]; then echo 200; else echo 401; fi ;;
   https://desk.invalid/api/v1/health)
-    [[ $(cat preview) == false && -s live-server ]] || exit 1
+    [[ -s live-server ]] || exit 1
     echo '{"ok":true}' ;;
   https://desk.invalid/) echo 'data-api="v1"' ;;
   https://desk.invalid/manifest.webmanifest)
-    if [[ $scenario == *unhealthy && $(cat live-web) == "$web" ]]; then exit 1; fi
+    if [[ ( $scenario == unhealthy || $scenario == rollback-snapshot ) && $(cat live-web) == "$web" ]]; then exit 1; fi
     echo '{"theme_color":"#17181c"}' ;;
   *) exit 2 ;;
 esac
@@ -53,17 +55,17 @@ echo "$*" >> calls
 case $1 in
   inspect)
     case $3 in
-      '{{.State.Running}}') cat preview ;;
       '{{.Config.Image}}') if [[ $4 == aaaaaaaaaaaa ]]; then cat live-server; else cat live-web; fi ;;
-      'Rollback container '*) ;;
       *) exit 2 ;;
     esac ;;
-  volume) if [[ $2 == create ]]; then echo scratch; fi ;;
+  volume)
+    if [[ $2 == create ]]; then echo scratch; fi
+    if [[ $2 == ls && $scenario == existing ]]; then echo parallax-preview_data; fi ;;
   run)
-    if [[ $* == *'before-node-'* && $scenario == snapshot-failure ]]; then exit 1; fi
+    if [[ $* == *" --entrypoint sh "* ]]; then cat > config.tar; fi
+    if [[ $* == *'before-update-'* && $scenario == snapshot-failure ]]; then exit 1; fi
+    if [[ $* == *'before-rollback-'* && $scenario == rollback-snapshot ]]; then exit 1; fi
     if [[ $* == *' restore '* && $scenario == restore-failure ]]; then exit 1; fi ;;
-  stop) echo false > preview ;;
-  start) [[ ! -s live-server ]]; echo true > preview ;;
   compose)
     shift 5
     case $1 in
@@ -74,9 +76,9 @@ case $1 in
         if [[ ${!#} == web && -s live-web ]]; then echo bbbbbbbbbbbb; fi ;;
       pull) touch pulled ;;
       stop) : > live-server; if [[ $* == *web* ]]; then : > live-web; fi ;;
+      start) echo "$old_server" > live-server ;;
       up)
         if [[ ${!#} == server ]]; then
-          [[ $(cat preview) == false ]]
           echo "$PARALLAX_SERVER" > live-server
         elif [[ $* == *'web backup' ]]; then
           echo "$PARALLAX_WEB" > live-web
@@ -89,50 +91,59 @@ STUB
 printf '#!/bin/bash\nexit 0\n' > sleep
 chmod +x docker curl git sleep systemd-run
 export scenario
-for scenario in invalid stale bad-pin ps-failure busy moved verify restore-failure drill snapshot-failure unhealthy promote update-on-preview update-unhealthy update; do
-    echo true > preview
+for scenario in invalid stale bad-pin ps-failure missing exposed moved verify restore-failure drill snapshot-failure unhealthy rollback-snapshot web-only update; do
     : > calls
-    : > live-web
-    : > live-server
+    echo "$old_server" > live-server
+    echo "$old_web" > live-web
     rm -f pulled
-    op=promote
+    op=update
     case $scenario in
-        invalid) op=rollback ;;
+        invalid) op=unknown ;;
         drill|verify) op=$scenario ;;
-        busy) echo "$old_server" > live-server ;;
-        update-on-preview) op=update ;;
-        update*)
-            op=update
-            echo false > preview
-            echo "$old_server" > live-server
-            echo "$old_web" > live-web ;;
+        restore-failure) op=drill ;;
+        web-only) echo "$server" > live-server ;;
+        missing) : > live-server ;;
     esac
     status=0
     env -u HOME -u XDG_CONFIG_HOME bash -p forced <<< "$op $revision" > log 2>&1 || status=$?
     case $scenario in
-        verify|drill|promote|update) [[ $status == 0 ]] || { cat log; exit 1; } ;;
+        verify|drill|web-only|update) [[ $status == 0 ]] || { cat log; exit 1; } ;;
         *) [[ $status != 0 ]] ;;
     esac
     case $scenario in
-        promote|update)
-            [[ $(cat preview) == false && $(cat live-server) == "$server" && $(cat live-web) == "$web" ]]
-            grep -q 'backup /backups/before-' calls ;;
-        update-unhealthy)
-            [[ $(cat preview) == false && $(cat live-server) == "$old_server" && $(cat live-web) == "$old_web" ]]
-            grep -q 'before-rollback' calls ;;
-        snapshot-failure|unhealthy)
-            [[ $(cat preview) == true && ! -s live-server ]]
-            grep -q '^start ' calls
-            if [[ $scenario == unhealthy ]]; then grep -q 'before-rollback' calls; fi ;;
-        drill)
-            grep -q ' restore ' calls
-            grep -q 'up --no-deps .* backup' calls
-            if grep -q '^stop ' calls; then exit 1; fi ;;
-        *)
-            if grep -Eq '^(stop |start |compose .* up )' calls; then exit 1; fi
-            if [[ $scenario == verify ]]; then
-                if grep -Eq '^(run |compose .* pull)' calls; then exit 1; fi
+        web-only|update)
+            [[ $(cat live-server) == "$server" && $(cat live-web) == "$web" ]]
+            if [[ $scenario == update ]]; then
+                grep -q 'backup /backups/before-update' calls
+            elif grep -Eq '^(run |compose .* stop )' calls; then exit 1; fi ;;
+        unhealthy|rollback-snapshot|snapshot-failure)
+            [[ $(cat live-server) == "$old_server" && $(cat live-web) == "$old_web" ]]
+            if [[ $scenario == snapshot-failure ]]; then
+                grep -q ' start server' calls
+            else
+                grep -q 'before-rollback' calls
             fi ;;
+        drill|restore-failure)
+            grep -q ' restore ' calls
+            grep -q 'volume rm scratch' calls
+            if grep -q 'compose .* stop ' calls; then exit 1; fi ;;
+        *)
+            if grep -Eq '^(run |compose .* (stop|start|up) )' calls; then exit 1; fi
+            if [[ $scenario == verify ]] && grep -q 'compose .* pull' calls; then exit 1; fi ;;
     esac
     echo "PASS $scenario"
 done
+mkdir -p config/google
+echo fixture > config/google/client.json
+echo demo@gmail.com > config/google/owner-email
+echo private > config/other
+scenario=existing
+: > calls
+if bash deploy/setup.sh bootstrap desk.invalid "$tmp/config" > log 2>&1; then exit 1; fi
+if grep -Eq 'volume create|compose .* (up|pull)|^run ' calls; then exit 1; fi
+scenario=fresh
+bash deploy/setup.sh bootstrap desk.invalid "$tmp/config"
+[[ $(grep -c '^volume create' calls) == 4 ]]
+[[ $(tar -tf config.tar) == $'google/client.json\ngoogle/owner-email' ]]
+grep -q 'compose .* up ' calls
+echo "PASS bootstrap and refuse existing volumes"

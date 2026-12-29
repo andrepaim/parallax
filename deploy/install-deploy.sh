@@ -31,7 +31,7 @@ fi
 [[ $(id -Gn "$user") != *docker* ]] || exit 1
 install -d -o root -g root -m 0755 "$bundle" "$bundle/deploy" "$home" "$home/.ssh"
 install -o root -g root -m 0755 deploy/deploy-desk "$command"
-install -o root -g root -m 0644 deploy/{release.sh,switch.sh,preview.sh,compose.yaml,restore-drill.sh,compare-snapshot.mjs} "$bundle/deploy/"
+install -o root -g root -m 0644 deploy/{release.sh,switch.sh,compose.yaml,restore-drill.sh,compare-snapshot.mjs} "$bundle/deploy/"
 printf '%s\n' "$host" > "$bundle/deploy/hostname"
 touch "$bundle/installed"
 policy=$(mktemp /etc/sudoers.d/.parallax-deploy.XXXXXXXX)
