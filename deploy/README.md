@@ -18,7 +18,7 @@ A release tag matching `desk-v*` runs the tests and pushes the tested images to 
 
 ### Local backups and restore drill
 
-The current deployment keeps backups on this VPS. From a reviewed checkout, use the public hostname and the [RC5 image pair](https://github.com/andrepaim/parallax/actions/runs/52497739286) pinned in [release](release). The first command checks Compose without Docker daemon access. The second requires administrator access to the Docker volumes.
+The current deployment keeps backups on this VPS. From a reviewed checkout, use the public hostname and the images pinned in [release](release). The first command checks Compose without Docker daemon access. The second requires administrator access to the Docker volumes.
 
 ```sh
 mapfile -t release < deploy/release
