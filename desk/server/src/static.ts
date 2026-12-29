@@ -8,6 +8,7 @@ const types = new Map([
   ["/desk.js", "text/javascript; charset=utf-8"],
   ["/desk.css", "text/css; charset=utf-8"],
   ["/icon.svg", "image/svg+xml"],
+  ["/story.webp", "image/webp"],
   ["/icon-192.png", "image/png"],
   ["/icon-512.png", "image/png"],
   ["/manifest.webmanifest", "application/manifest+json"],

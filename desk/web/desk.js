@@ -109,7 +109,13 @@ try {
 } catch {}
 if (shared.has('url') || shared.has('text')) history.replaceState(null, '', '/');
 
-let desk = null, story = null, visit = null, chosen = memory.get('layout') === 'positions' ? 'positions' : 'timeline', layout = chosen, followed = null, filter = '', draft = sharedText, notice = '';
+let desk = null, story = null, visit = null, layout = 'overview', followed = null, filter = '', draft = sharedText, notice = '';
+const narrow = matchMedia('(max-width: 800px)');
+narrow.addEventListener('change', () => {
+  if (!story) return;
+  if ($('ask-body')) shut();
+  drawStory();
+});
 const expanded = new Set();
 const questions = new Map(); // The question being typed, by story.
 const unsent = new Map(); // Text pasted for a closed page, kept until it is used.
@@ -140,7 +146,7 @@ let composing = false;
 addEventListener('compositionstart', () => { composing = true; }); addEventListener('compositionend', () => { composing = false; if (route()) soon(); });
 const typing = () => composing || main.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value !== '' && document.activeElement.dataset.key !== 'ask';
 // Redrawing would take away a selection, and with it the card of a dictionary extension.
-const selecting = () => !getSelection().isCollapsed && main.contains(getSelection().anchorNode);
+const selecting = () => !getSelection().isCollapsed && (main.contains(getSelection().anchorNode) || $('ask-body')?.contains(getSelection().anchorNode));
 let stale = false;
 document.addEventListener('selectionchange', () => { if (stale && !selecting()) { stale = false; setTimeout(soon, 500); } }); // Later, because this can be the first click of the next double-click.
 document.addEventListener('mousedown', e => { const button = e.target.closest?.('button'); if (button && !('words' in button.dataset)) getSelection().removeAllRanges(); });
@@ -158,7 +164,7 @@ const load = attempt(async () => {
     if (route() !== id || mine !== latest) return;
     if (visit?.id !== id) {
       // What is new stays yellow for this whole visit, even though the story is marked as seen at once.
-      visit = {id, since: Math.max(next.seenAt, next.builtAt), open: new Set()}; followed = null; expanded.clear();
+      visit = {id, tab: 'overview', since: Math.max(next.seenAt, next.builtAt), open: new Set()}; followed = null; expanded.clear();
       main.focus({preventScroll: true}); scrollTo(0, 0);
     }
     // What the first build found is not an update, even if the reader looked in while it was running.
@@ -324,15 +330,17 @@ const notes = (title, list) => list.length ? h('div', null, h('h3', null, title)
 function facts() {
   const parts = [];
   if (story.agreed.length || story.open.length) parts.push(h('div', {class: 'agree'}, notes('They agree', story.agreed), notes('Still unanswered', story.open)));
-  if (story.conflicts.length) parts.push(h('div', {class: 'facts'}, h('h3', null, 'Sources give different facts'), story.conflicts.map((c, i) => h('div', null, h('p', null, c.about),
+  return [...parts, conflicts()];
+}
+function conflicts() {
+  return story.conflicts.length ? h('div', {class: 'facts'}, h('h3', null, 'Sources give different facts'), story.conflicts.map((c, i) => h('div', null, h('p', null, c.about),
     h('div', {class: 'vs'}, [[c.first, c.firstPassage], [c.second, c.secondPassage]].map(([value, p], j) => h('button', {key: `conflict${i}${j}`, onpress: () => openPassages(c.about, [p])},
-      h('strong', null, value), h('span', {class: 'quote'}, quoted(p.quote)), h('br'), h('small', {class: 'mute'}, p.publisher)))), c.note ? h('p', {class: 's mute'}, c.note) : ''))));
-  return parts;
+      h('strong', null, value), h('span', {class: 'quote'}, quoted(p.quote)), h('br'), h('small', {class: 'mute'}, p.publisher)))), c.note ? h('p', {class: 's mute'}, c.note) : ''))) : '';
 }
 function asked(q) {
   const act = (action, label) => h('button', {class: 'link', key: action + q.id, onclick: attempt(async () => { await api(`story/${story.id}/${action}`, {question: q.id});
     // This button is about to go, so the focus moves to what stays.
-    main.querySelector(`[data-key="${action === 'again' ? 'asked' + q.id : 'ask'}"]`)?.focus({preventScroll: true}); load(); })}, label);
+    document.querySelector(`[data-key="${action === 'again' ? 'asked' + q.id : 'ask'}"]`)?.focus({preventScroll: true}); load(); })}, label);
   const box = h('details', {class: 'asked'}, h('summary', {key: 'asked' + q.id}, h('b', null, q.text)),
     q.points.length ? h('ul', null, q.points.map((p, i) => h('li', null, h('button', {key: `point${q.id}-${i}`, onpress: () => openPoint(p)}, h('span', null, p.text),
       h('span', {class: 'quote'}, quoted(p.passages[0].quote)),
@@ -345,7 +353,7 @@ function asked(q) {
   return box;
 }
 let sending = ''; // A double-click or a held Enter must not ask twice.
-function ask() {
+function ask(inSheet = false) {
   const s = story, list = [...s.asked].reverse(), some = s.sources.some(x => x.state === 'READ') || s.threads.length > 0;
   if (!some && !list.length) return '';
   const send = attempt(async () => {
@@ -359,14 +367,21 @@ function ask() {
       if (versioned) visit.open.add(next.questionId);
       else next.asked.filter(q => !known.has(q.id)).forEach(q => visit.open.add(q.id));
     }
-    const now = main.querySelector('[data-key=ask]'); if (now?.value.trim() === question) now.value = '';
+    const now = visit?.id === s.id ? document.querySelector('[data-key=ask]') : null; if (now?.value.trim() === question) now.value = '';
     load();
   });
-  const field = h('input', {key: 'ask', type: 'text', maxlength: 500, placeholder: 'Ask about this story', 'aria-label': 'Ask about this story', autocomplete: 'off', oninput: () => questions.set(s.id, field.value),
+  const field = h('input', {key: 'ask', type: 'text', maxlength: 500, placeholder: 'Ask a question…', 'aria-label': 'Ask about this story', autocomplete: 'off', oninput: () => questions.set(s.id, field.value),
     onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) send(); }});
   field.value = questions.get(s.id) ?? '';
   const few = expanded.has('asked') ? list : list.filter((q, i) => i < 3 || q.waiting || visit.open.has(q.id)), rest = list.length - few.length;
-  return h('div', {class: 'asks'}, h('div', {class: 'add'}, field, h('button', {class: 'btn', key: 'asking', onclick: send}, 'Ask')), few.map(asked),
+  const prompts = ['What changed most recently?', s.question || 'Where do the sources disagree?', 'What’s still unclear?'];
+  return h('div', {class: 'asks'},
+    !inSheet ? h('h3', null, icon('discussion'), 'Ask about this story') : '',
+    some ? h('div', {class: 'add'}, field, h('button', {class: 'btn', 'aria-label': 'Ask', key: 'asking', onclick: send}, icon('send'))) : '',
+    some && !list.length ? prompts.map((text, i) => h('button', {class: 'suggest', key: 'suggest' + i, onclick: () => {
+      field.value = text.slice(0, field.maxLength); questions.set(s.id, field.value); field.focus();
+    }}, text, icon('down'))) : '',
+    few.map(asked),
     rest ? h('button', {class: 'link s', key: 'earlier', onclick: () => { expanded.add('asked'); drawStory(); }}, plural(rest, 'earlier question')) : '');
 }
 const reasons = {READ: '', WAITING: 'Not read yet', COPY: 'Copy', OFF_TOPIC: 'Not used', LIMITED: 'Locked', FAILED: 'Could not be opened'};
@@ -375,54 +390,211 @@ function sources() {
   const comments = story.threads.reduce((n, t) => n + t.read, 0);
   if (!story.sources.length && !story.threads.length) return '';
   const order = {READ: 0, WAITING: 1, COPY: 2, LIMITED: 3, FAILED: 4, OFF_TOPIC: 5};
-  const box = h('details', null, h('summary', {key: 'sources'}, h('span', null, h('b', null, plural(read, 'source') + ' read')), comments ? h('span', {class: 'mute'}, `${plural(comments, 'comment')} in ${plural(story.threads.length, 'thread')}`) : '',
+  return h('div', {class: 'source-list'}, h('div', {class: 'source-counts'}, h('span', null, h('b', null, plural(read, 'source') + ' read')), comments ? h('span', {class: 'mute'}, `${plural(comments, 'comment')} in ${plural(story.threads.length, 'thread')}`) : '',
     copies ? h('span', {class: 'mute'}, `${copies} ${copies === 1 ? 'was a copy' : 'were copies'} of the same report`) : '', closed ? h('span', {class: 'mute'}, `${closed} could not be opened`) : ''),
-    h('ul', {class: 'list s'}, [...story.sources].sort((a, b) => order[a.state] - order[b.state]).map(s => h('li', null, outside(s.url, s.title || s.url),
+    h('ul', {class: 'list s'}, [...story.sources].sort((a, b) => order[a.state] - order[b.state]).map(s => h('li', null, h('div', null, s.state === 'READ' ? h('b', {class: 'chip'}, sourceNumber(s.id)) : '', ' ', outside(s.url, s.title || s.url)),
       h('span', {class: 'mute'}, [s.publisher, date(s.date), s.origin === 'OFFICIAL' ? 'Official record' : '', s.reason].filter(Boolean).join(' · ')),
       h('span', {class: 'side mute'}, reasons[s.state], ['FAILED', 'LIMITED'].includes(s.state) ? [' ', h('button', {class: 'link', key: 'text' + s.id, onclick: () => openPaste(s)}, 'Paste its text')] : ''))),
       story.threads.map(t => h('li', null, outside(t.url, t.title || t.url), h('span', {class: 'mute'}, `${t.site} · ${t.read} of ${plural(t.total, 'comment')} read`), h('span', {class: 'side'}, h('span', {class: 'chip'}, 'Discussion'))))));
-  box.open = drawStory.open === story.id; box.addEventListener('toggle', () => { drawStory.open = box.open ? story.id : null; });
-  return box;
 }
+
+// Story navigation and overview. The same story snapshot drives every view.
+const icons = {
+  overview: 'M3 3h18v18H3zM3 9h18M10 9v12',
+  timeline: 'M6 7v10M12 5h9m-9 7h6m-6 7h9M8 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  positions: 'M16 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M22 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0',
+  discussion: 'M20 15V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1v4l5-4h7a2 2 0 0 0 2-2ZM8 9h7m-7 4h4',
+  sources: 'M4 4v16M8 4v16m4-14v14m3-15 5 14',
+  history: 'M3 4v5h5m-5 0a9 9 0 1 1 .6 7M12 7v5l3 2',
+  check: 'M4 12l5 5L20 6', down: 'M6 9l6 6 6-6', close: 'M6 6l12 12M18 6 6 18',
+  send: 'M21 3 3 10l7 3 3 8 8-18ZM10 13 21 3',
+  settings: 'M3 7h8m4 0h6M3 17h3m4 0h11M15 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'glyph');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', icons[name]);
+  svg.append(path);
+  return svg;
+}
+
+function switchTab(tab) {
+  visit.tab = tab;
+  drawStory();
+  const active = $('tabs').querySelector('[aria-pressed=true]');
+  active.focus({preventScroll: true});
+  active.scrollIntoView({block: 'nearest', inline: 'nearest'});
+}
+
+// Use the same numbering in citations and the Sources tab for each snapshot.
+let sourceNumbers;
+const sourceNumber = id => sourceNumbers.get(id);
+function citations(key, title, passages) {
+  // Group by article, keeping all supporting sentences and their date/mention qualifiers.
+  return [...new Set(passages.map(p => p.source))].map(id => {
+    const n = sourceNumber(id);
+    if (!n) return '';
+    const group = passages.filter(p => p.source === id);
+    return h('button', {class: 'cite', key: key + '-source-' + id, title: group[0].publisher,
+      'aria-label': 'Source ' + n + ', ' + group[0].publisher, onclick: () => open(title, proof(group))}, n);
+  });
+}
+
+function overview() {
+  const s = story, summary = s.summary, blocks = [];
+  const section = (title, body, action) => h('section', null,
+    h('div', {class: 'section-title'}, h('h3', null, title), action), body);
+  if (summary) blocks.push(section('What it’s about', h('p', {class: 'intro'},
+    h('button', {class: 'sum', key: 'summary', title: 'Show the sentences behind this summary',
+      onpress: () => openPassages(summary.text, summary.passages)}, summary.text),
+    citations('summary', summary.text, summary.passages))));
+  else if (s.seed.text) blocks.push(section('What you saved', original()));
+
+  const developments = s.events.filter(e => !e.planned && e.passages.length).slice(0, 3);
+  const plans = s.events.filter(e => e.planned && e.passages.length)
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')).slice(0, 2);
+  function items(title, list, showLink) {
+    const full = h('button', {class: 'link s', key: 'full-' + title, onclick: () => switchTab('timeline')}, 'Full timeline');
+    return section(title, list.map(e => h('div', {class: 'development' + (isNew(e.at) ? ' isnew' : '')},
+      h('small', {class: 'mute'}, when(e), !e.stated && e.date && !e.planned && !s.provisional ? ' · Reported' : ''),
+      h('div', null, h('button', {key: 'item' + e.id, onpress: () => openEvent(e)}, e.title),
+        h('p', null, e.text, citations('item' + e.id, e.title, e.passages))))), showLink ? full : '');
+  }
+  // Provisional dates are publication dates, not dates of verified events.
+  if (developments.length) {
+    blocks.push(items(s.provisional ? 'Recent articles' : 'Latest developments', developments, true));
+  }
+  const factsSection = (title, list) => section(title, list.map((n, i) =>
+    h('p', null, n.text, citations(title + i, n.text, n.passages))));
+  if (s.agreed.length) blocks.push(factsSection('Where things stand', s.agreed));
+  if (plans.length) blocks.push(items('Coming up', plans, !developments.length));
+  if (s.open.length) blocks.push(factsSection('What’s still unclear', s.open));
+  if (s.conflicts.length) blocks.push(conflicts());
+  if (!s.doing && !s.needsText && s.builtAt && !developments.length && !summary && !plans.length) {
+    blocks.push(h('p', {class: 'empty'}, sourceNumbers.size ? 'The pages found so far give no dates or events to show.'
+      : 'No reporting on this was found yet.' + (s.positions.length ? ' These positions come from the discussion.' : s.following ? ' Parallax will keep looking.' : '')));
+  }
+  return h('article', {class: 'overview'}, blocks);
+}
+
+function original() {
+  const seed = story.seed;
+  const where = seed.social ? ' on ' + seed.site : '';
+  return h('div', {class: 'seed'}, h('small', {class: 'mute'}, `The ${seed.social ? 'post' : seed.site === 'Pasted text' ? 'text' : 'article'} you saved ${ago(story.savedAt)}`),
+    h('p', {class: 'quote'}, seed.social ? quoted(seed.text) : seed.text),
+    h('small', null, [seed.author, where].join('') || '', seed.published ? ', ' + date(seed.published) + '. ' : seed.author ? '. ' : '', web(seed.url) ? outside(seed.url, 'Open original') : ''));
+}
+
+let recapClosed = memory.get('recap') === 'closed';
+function catchup(events, quotes) {
+  const count = events.length + quotes.length;
+  if (!count && !visit.previous) return '';
+  const title = count ? 'Since your last visit' : 'You’re caught up';
+  const heading = [icon(count ? 'history' : 'check'), title];
+  const closed = narrow.matches && recapClosed;
+  const toggle = h('button', {class: 'recap-toggle', key: 'recap', 'aria-controls': 'updates', 'aria-expanded': String(!closed), onclick: () => {
+    recapClosed = !closed;
+    memory.set('recap', recapClosed ? 'closed' : 'open');
+    drawStory();
+  }}, heading, closed && count ? h('span', {class: 'badge'}, count) : '', icon('down'));
+  const items = [
+    ...events.map(e => h('button', {key: 'new-event' + e.id, onpress: () => openEvent(e)}, e.planned ? 'Planned · ' : '', e.title)),
+    ...quotes.map((s, i) => h('button', {key: 'new-quote' + i, onpress: () => openSaying(s, story.positions[slot(s.position)])},
+      s.site ? 'Discussion · ' : '', s.by, ' — ', quoted(s.passage.quote)))
+  ];
+  const more = items.length - 3;
+  return h('section', {class: 'recap'}, h('h3', null, narrow.matches ? toggle : heading),
+    h('div', {id: 'updates', hidden: closed},
+      count ? items.slice(0, expanded.has('updates') ? undefined : 3) : h('p', null, 'All updates marked as read.'),
+      more > 0 ? h('button', {class: 'link s', key: 'more-updates', onclick: () => {
+        if (expanded.has('updates')) expanded.delete('updates'); else expanded.add('updates');
+        drawStory();
+      }}, expanded.has('updates') ? 'Show fewer' : plural(more, 'more update')) : '',
+      h('div', {class: 'recap-actions'}, h('small', {class: 'mute'}, count ? plural(count, 'update') + ' ' + since(visit.since) : 'This visit'),
+        h('button', {key: 'mark', onclick: () => {
+          // The visible story is already synced as seen. Dismiss or restore this visit’s highlights only.
+          if (count) { visit.previous = visit.since; visit.since = story.at; }
+          else { visit.since = visit.previous; visit.previous = null; }
+          drawStory();
+        }}, count ? [icon('check'), 'Mark as read'] : 'Undo'))));
+}
+
+function discussion() {
+  const comments = story.positions.flatMap(p => p.sayings.filter(s => s.site));
+  return h('section', {class: 'discussion'}, h('h3', null, 'Discussion'),
+    h('p', {class: 'mute'}, 'Comments show what people are saying. They never count as sources.'),
+    comments.map(saying), h('ul', {class: 'list'}, story.threads.map(t => h('li', null,
+      outside(t.url, t.title || t.url), h('small', {class: 'mute'}, `${t.site} · ${t.read} of ${plural(t.total, 'comment')} read`)))));
+}
+
 function drawStory() {
-  const s = story, busy = !!s.doing, both = s.positions.length > 0;
-  // A discussion can show opposing positions before any report is found. Then there is no timeline to choose.
-  const timed = s.events.length > 0, read = s.sources.some(x => x.state === 'READ');
-  layout = !both ? 'timeline' : !timed ? 'positions' : chosen;
-  draw(bar, h('a', {href: '#/', key: 'desk'}, h('b', null, 'Desk')), h('span', {class: 'mute'}, s.headline.length > 60 ? s.headline.slice(0, 58) + '…' : s.headline), h('span', {class: 'sp'}),
-    h('span', {class: 'mute'}, busy ? s.doing + '…' : s.checkedAt ? 'Checked ' + ago(s.checkedAt) : ''),
-    busy || s.needsText ? '' : h('button', {class: 's', key: 'check', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Check now'),
-    h('button', {class: 's', key: 'follow', 'aria-pressed': String(s.following), onclick: attempt(async () => { await api(`story/${s.id}/follow`, {on: !s.following}); load(); })}, h('b', null, s.following ? 'Following' : 'Follow')));
-  const fresh = s.events.filter(e => isNew(e.at)).length + s.positions.flatMap(p => p.sayings).filter(x => isNew(x.at)).length;
-  const seed = s.seed, where = seed.site === 'Article' || seed.site === 'Pasted text' ? '' : ` on ${seed.site}`;
-  const button = (value, label) => h('button', {key: 'layout' + value, 'aria-pressed': String(layout === value), onclick: () => { chosen = value; memory.set('layout', value); drawStory(); }}, label);
-  draw(main,
-    h('div', {class: 'top'}, h('div', null, h('h3', null, s.headline), s.summary ? h('p', null, h('button', {class: 'sum', key: 'summary', title: 'Show the sentences behind this summary', onpress: () => openPassages(s.summary.text, s.summary.passages)}, s.summary.text)) : '',
-      fresh ? h('p', {style: {marginTop: '12px'}}, h('span', {class: 'fresh'}, `${fresh} new ${since(visit.since)}`)) : '',
-      s.problem && !s.needsText ? h('p', {class: 'error s'}, problemText(s), ' ', h('button', {class: 'link', key: 'again', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Try again')) : ''),
-    seed.text ? h('div', {class: 'seed'}, h('small', {class: 'mute'}, `The ${seed.social ? 'post' : seed.site === 'Pasted text' ? 'text' : 'article'} you saved ${ago(s.savedAt)}`),
-      h('p', {class: 'quote'}, seed.social ? quoted(seed.text) : seed.text), h('small', null, [seed.author, where].join('') || '', seed.published ? `, ${date(seed.published)}. ` : seed.author ? '. ' : '', web(seed.url) ? outside(seed.url, 'Open original') : '')) : ''),
-    ask(),
-    s.needsText ? h('div', {style: {marginTop: '24px'}}, h('h3', null, s.problem), pasteBox(s.id, 'Text of the saved page', 'Parallax will find the rest of the story from that text.', async text => { await api(`story/${s.id}/text`, {text}); document.activeElement?.blur(); load(); })) : '',
-    timed || both ? [
-      timed || busy || !s.builtAt || read ? '' : h('p', {class: 'mute', style: {marginTop: '24px'}}, 'No reporting on this was found yet. These positions come from the discussion.'),
-      h('div', {style: {display: 'flex', flexWrap: 'wrap', gap: '12px 20px', alignItems: 'center', margin: '28px 0 16px'}},
-        both && timed ? h('div', {class: 'seg', role: 'group', 'aria-label': 'Story layout'}, button('timeline', 'Timeline'), button('positions', 'Positions')) : h('h3', null, both ? 'Positions' : s.provisional ? 'Timeline from page dates' : 'Timeline'),
-        h('small', {class: 'mute', style: {flex: '1 1 260px'}}, both ? (layout === 'positions' ? 'Starts from the question people disagree on, with each side’s own words.' : 'Newest first, like a feed. Pick a point of view to follow it.')
-          : s.provisional ? 'Parallax is still comparing what these pages say.' : busy ? s.doing + '…' : `No opposing position found in ${plural(s.sources.filter(x => x.state === 'READ').length, 'source')}.`)),
-      h('div', null, layout === 'positions' ? positions() : timeline()), layout === 'positions' || !both ? facts() : facts().slice(-1).filter(() => s.conflicts.length)]
-      : busy ? h('div', {style: {marginTop: '28px', maxWidth: '420px'}}, h('div', {class: 'work'}, h('i')), h('p', null, s.doing + '…'), s.waiting ? h('p', {class: 's mute'}, plural(s.waiting, 'page') + ' to read') : '')
-      : s.needsText || !s.builtAt ? '' : h('p', {class: 'empty'}, (read ? 'The pages found so far give no dates or events to show.' : 'No reporting on this was found yet.') + (s.following ? ' Parallax will keep looking.' : '')),
-    sources(),
-    h('div', {class: 's mute', style: {marginTop: '24px', display: 'flex', gap: '8px 20px', flexWrap: 'wrap'}}, !busy && s.nextCheck && s.following && s.builtAt ? h('span', null, `Next check ${until(s.nextCheck)}.`) : '',
-      h('button', {class: 'link', key: 'remove', onclick: () => remove(s.id)}, 'Remove this story')));
+  const s = story, busy = !!s.doing;
+  const tabs = {overview: 'Overview'};
+  if (s.events.length) tabs.timeline = 'Timeline';
+  if (s.positions.length) tabs.positions = 'Positions';
+  if (s.threads.length) tabs.discussion = 'Discussion';
+  if (s.sources.length || s.threads.length || s.seed.text) tabs.sources = 'Sources';
+  layout = tabs[visit.tab] ? visit.tab : 'overview';
+  const primary = layout === 'overview';
+  sourceNumbers = new Map(s.sources.filter(x => x.state === 'READ').map((x, i) => [x.id, i + 1]));
+  const canAsk = sourceNumbers.size || s.threads.length || s.asked.length;
+  const dock = canAsk && (narrow.matches || !primary);
+  const newEvents = s.events.filter(e => isNew(e.at));
+  const newQuotes = s.positions.flatMap(p => p.sayings).filter(q => isNew(q.at));
+  const fresh = newEvents.length + newQuotes.length;
+  const button = ([tab, label]) => h('button', {key: 'layout' + tab, 'aria-pressed': String(layout === tab), onclick: () => switchTab(tab)}, icon(tab), label);
+  const askButton = h('button', {key: 'open-ask', 'aria-haspopup': 'dialog', onclick: openAsk}, icon('discussion'), 'Ask about this story');
+  const pages = {
+    overview: () => h('div', {class: 'reading'}, overview(), h('aside', null, catchup(newEvents, newQuotes), canAsk && !dock ? ask() : '',
+      s.summary && s.seed.text && !narrow.matches ? original() : '')),
+    timeline: () => [h('p', {class: 'hint s mute'}, s.provisional ? 'These dates come from the pages Parallax has read.'
+      : s.positions.length ? 'Newest first. Pick a point of view to follow it.' : 'Newest first. Select an event to see its sources.'),
+      timeline(), s.positions.length ? conflicts() : facts()],
+    positions: () => [positions(), facts()],
+    discussion,
+    sources: () => [s.seed.text ? original() : '', sources()]
+  };
+  draw(bar, h('a', {class: 'home', href: '#/', key: 'desk', 'aria-label': 'Parallax desk'}, logo(), 'Parallax',
+    h('span', {class: 'my-desk'}, 'My desk')), h('span', {class: 'sp'}),
+    h('button', {class: 'follow s', key: 'follow', 'aria-pressed': String(s.following), onclick: attempt(async () => { await api(`story/${s.id}/follow`, {on: !s.following}); load(); })},
+      s.following ? [icon('check'), 'Following'] : 'Follow'),
+    h('button', {key: 'settings', title: 'Settings', 'aria-label': 'Settings', onclick: openSettings}, icon('settings')));
+  const read = sourceNumbers.size;
+  const tabScroll = $('tabs')?.scrollLeft ?? 0;
+  draw(main, h('div', {class: 'story' + (canAsk ? ' can-ask' : '')},
+    h('header', {class: 'headline'}, h('div', null, h('div', {class: 'kicker'}, s.seed.site, ' · Saved ', ago(s.savedAt)),
+      h('h1', null, s.headline), h('div', {class: 'story-meta s mute'},
+        busy ? h('span', {role: 'status'}, s.doing + '…', s.waiting ? ' ' + plural(s.waiting, 'page') + ' to read' : '')
+          : s.checkedAt ? h('span', null, icon('history'), 'Checked ' + ago(s.checkedAt)) : '',
+        tabs.sources ? h('button', {key: 'source-count', onclick: () => switchTab('sources')}, icon('sources'), plural(read, 'source')) : '',
+        busy || s.needsText ? '' : h('button', {key: 'check', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Check now'),
+        !primary && fresh ? h('span', {class: 'fresh'}, `${fresh} new ${since(visit.since)}`) : '')),
+      h('div', {class: 'art'})),
+    s.problem && !s.needsText ? h('p', {class: 'error s'}, problemText(s), ' ', h('button', {class: 'link', key: 'again', onclick: attempt(async () => { await api(`story/${s.id}/refresh`, {}); load(); })}, 'Try again')) : '',
+    s.needsText ? h('div', null, h('h3', null, s.problem), pasteBox(s.id, 'Text of the saved page', 'Parallax will find the rest of the story from that text.', async text => { await api(`story/${s.id}/text`, {text}); document.activeElement?.blur(); load(); })) : '',
+    h('nav', {id: 'tabs', 'aria-label': 'Story layout'}, Object.entries(tabs).map(button), dock && !narrow.matches ? askButton : ''),
+    busy && !s.events.length ? h('div', {class: 'work'}, h('i')) : '',
+    pages[layout](),
+    dock && narrow.matches ? h('div', {class: 'ask-dock'}, askButton) : '',
+    h('div', {class: 'story-foot s mute'}, !busy && s.nextCheck && s.following && s.builtAt ? h('span', null, `Next check ${until(s.nextCheck)}.`) : '',
+      h('button', {class: 'link', key: 'remove', onclick: () => remove(s.id)}, 'Remove this story'))));
+  $('tabs').scrollLeft = tabScroll;
+  if ($('ask-body')) draw($('ask-body'), ask(true));
 }
 
 // Panel
 
 let opener = null;
+function openAsk() {
+  open('Ask about this story', h('div', {id: 'ask-body'}, ask(true)));
+}
 function open(title, ...content) {
-  sheet.replaceChildren(h('button', {class: 'btn', onclick: shut}, 'Close'), h('h3', {id: 'sheet-title'}, title), ...content.flat(3).filter(Boolean));
+  const asking = content[0]?.id === 'ask-body';
+  sheet.replaceChildren(h('button', {class: 'btn', onclick: shut, 'aria-label': 'Close'}, asking ? icon('close') : 'Close'),
+    h('h3', {id: 'sheet-title'}, asking ? icon('discussion') : '', title), ...content.flat(3).filter(Boolean));
   // A modal dialog would cover the card of a dictionary extension and block clicks on it, so the page behind is switched off here instead.
   if (!sheet.open) { opener = document.activeElement?.dataset.key; sheet.show(); scrim.hidden = false; bar.inert = main.inert = toast.inert = true; }
   sheet.scrollTop = 0;
@@ -431,7 +603,7 @@ function shut() {
   clearTimeout(press.timer);
   if (!sheet.open) return;
   scrim.hidden = true; bar.inert = main.inert = toast.inert = false;
-  getSelection().removeAllRanges(); sheet.close();
+  getSelection().removeAllRanges(); sheet.close(); sheet.replaceChildren();
   // An update may have redrawn the button that opened the panel.
   if (opener && !main.contains(document.activeElement) && !bar.contains(document.activeElement)) document.querySelector(`[data-key="${CSS.escape(opener)}"]`)?.focus({preventScroll: true});
 }
@@ -522,7 +694,7 @@ function listen() {
   stream.onerror = () => { if (stream?.readyState === EventSource.CLOSED) soon(); };
   stream.onmessage = e => { if (!route() || !e.data || e.data === route()) soon(); };
 }
-document.addEventListener('visibilitychange', () => { listen(); if (!document.hidden && !sheet.open) load(); });
+document.addEventListener('visibilitychange', () => { listen(); if (!document.hidden && (!sheet.open || $('ask-body'))) load(); });
 listen();
-setInterval(() => { if (!document.hidden && !sheet.open) load(); }, 60000);
+setInterval(() => { if (!document.hidden && (!sheet.open || $('ask-body'))) load(); }, 60000);
 load();

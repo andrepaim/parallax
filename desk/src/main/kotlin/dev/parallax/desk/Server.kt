@@ -197,6 +197,7 @@ internal class Server(private val store: Store, private val engine: () -> Engine
     companion object {
         private val files = mapOf("/" to ("index.html" to "text/html; charset=utf-8"), "/desk.css" to ("desk.css" to "text/css; charset=utf-8"),
             "/sign-in.html" to ("sign-in.html" to "text/html; charset=utf-8"),
+            "/story.webp" to ("story.webp" to "image/webp"),
             "/desk.js" to ("desk.js" to "text/javascript; charset=utf-8"), "/icon.svg" to ("icon.svg" to "image/svg+xml"))
     }
 }
