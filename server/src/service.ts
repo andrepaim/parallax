@@ -17,7 +17,7 @@ export function providers(
   account = new MonidAccount(),
 ) {
   const monid = new Monid(store, () => keyFile(join(config, "retrieval.env")), fetch, account);
-  const ai = new Codex(store, undefined, undefined, undefined, queue);
+  const ai = new Codex(store, { queue });
   const readers = new Readers(monid);
   return { monid, ai, pipeline: new Pipeline(readers, ai.ask) };
 }

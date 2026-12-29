@@ -5,10 +5,12 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { Store } from "../src/store.js";
+import { Limit, Store } from "../src/store.js";
 import { Mutations } from "../src/mutations.js";
 import { backup, restore } from "../src/backup.js";
 import { readSnapshot } from "../src/ledger.js";
+import { Codex, CodexQueue } from "../src/codex.js";
+import { Monid, MonidAccount } from "../src/monid.js";
 import { once } from "node:events";
 import { request, type IncomingMessage } from "node:http";
 import { Google, cookieName } from "../src/auth.js";
@@ -303,4 +305,43 @@ test("hosted administration requires the writer lock and preserves disabled acco
   assert.match(run("list").stdout, /reader@gmail.com disabled/);
   assert.equal(run("enable", reader).status, 0);
   assert.match(run("list").stdout, /reader@gmail.com enabled/);
+});
+
+test("provider throttles cross desks while charges stay with the initiating reader", async (t) => {
+  const dir = home(t),
+    file = join(dir, "desk.db");
+  const db = new Store(file, Date.now, owner);
+  t.after(() => db.close());
+  db.manage("add", reader);
+  const second = db.forUser(db.identify(reader, "reader-sub")!);
+  const command = join(dir, "fake-cli");
+  writeFileSync(command, "#!/bin/sh\ncat >/dev/null\necho 'rate_limit_exceeded' >&2\nexit 1\n", {
+    mode: 0o700,
+  });
+  const queue = new CodexQueue(),
+    signal = new AbortController().signal;
+  const first = new Codex(db, { command, queue }),
+    other = new Codex(second, { command, queue });
+  await Promise.all([
+    assert.rejects(other.ask("name", "reader", signal), Limit),
+    assert.rejects(first.ask("name", "owner", signal), Limit),
+  ]);
+  const account = new MonidAccount();
+  let requests = 0;
+  const send = async (url: unknown) => {
+    requests++;
+    return String(url).endsWith("inspect")
+      ? Response.json({ price: { type: "PER_CALL", amount: { currency: "USD", value: 0 } } })
+      : Response.json({}, { status: 429 });
+  };
+  for (const store of [db, second]) {
+    await assert.rejects(new Monid(store, () => "fixture", send, account).run("search", {}, signal), Limit);
+  }
+  assert.equal(requests, 2);
+  const a = readSnapshot(file, Date.now(), db.userId).calls,
+    b = readSnapshot(file, Date.now(), second.userId).calls;
+  assert.equal(a.searches.day, 1);
+  assert.equal(b.searches.day, 0);
+  assert.equal(a["AI requests"].day, 0);
+  assert.equal(b["AI requests"].day, 1);
 });

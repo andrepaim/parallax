@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { strict as assert } from "node:assert";
+import { access } from "./auth.js";
 import { readSnapshot, report } from "./ledger.js";
 import { articleUrl } from "./links.js";
 import { Mutations } from "./mutations.js";
@@ -13,14 +14,17 @@ const signal = new AbortController().signal;
 const sample = "NASA Artemis I launch November 2022";
 export async function diagnostics(mode: string, file: string, config: string) {
   assert(["snapshot", "check", "search", "ai", "web"].includes(mode));
+  // Attribute administrator probes to the primary reader on a hosted desk.
+  const { google } = access(config);
+  const usage = () => report(readSnapshot(file, Date.now(), google ? "primary" : "local"));
   if (mode === "snapshot") {
-    console.log(report(readSnapshot(file)));
+    console.log(usage());
     return;
   }
-  const ledger = new Store(file);
+  const ledger = new Store(file, Date.now, google?.owner);
   const { ai, monid } = providers(ledger, config);
   try {
-    console.log(report(readSnapshot(file)));
+    console.log(usage());
     if (mode === "check") {
       assert(process.getuid?.() !== 0);
       const bundle = readFileSync(process.env.SSL_CERT_FILE || "/etc/ssl/certs/ca-certificates.crt", "utf8");
@@ -69,6 +73,6 @@ export async function diagnostics(mode: string, file: string, config: string) {
     }
   } finally {
     ledger.close();
-    if (mode !== "check") console.log(report(readSnapshot(file)));
+    if (mode !== "check") console.log(usage());
   }
 }

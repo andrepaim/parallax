@@ -126,13 +126,18 @@ export class Codex {
   get signedOut() {
     return this.queue.signedOut;
   }
+  private readonly queue: CodexQueue;
   constructor(
     private ledger: UserStore,
-    private command = "codex",
-    private timeout = 240000,
-    private queued?: (name: string) => void,
-    private queue = new CodexQueue(),
-  ) {}
+    private options: {
+      command?: string;
+      timeout?: number;
+      queued?: (name: string) => void;
+      queue?: CodexQueue;
+    } = {},
+  ) {
+    this.queue = options.queue ?? new CodexQueue();
+  }
   // One serial permit for every call using this login, including urgent questions.
   ask: Ask = async (task, input, signal, language = "en") => {
     await this.queue.acquire(task === "answer", signal);
@@ -175,8 +180,12 @@ export class Codex {
           ),
         );
         this.ledger.take("AI requests");
-        this.queued?.(task);
-        const child = spawn(this.command, [...args, "-"], { cwd: dir, env, detached: true });
+        this.options.queued?.(task);
+        const child = spawn(this.options.command ?? "codex", [...args, "-"], {
+          cwd: dir,
+          env,
+          detached: true,
+        });
         let bytes = 0,
           out = "",
           err = "",
@@ -191,7 +200,7 @@ export class Codex {
           aborted = true;
           kill();
         };
-        const timer = setTimeout(abort, this.timeout);
+        const timer = setTimeout(abort, this.options.timeout ?? 240000);
         signal.addEventListener("abort", abort, { once: true });
         try {
           const code = await new Promise<number | null>((resolve, reject) => {

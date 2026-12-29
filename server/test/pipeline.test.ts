@@ -115,7 +115,7 @@ test("a Codex throttle pauses both queues until the retry time without charging 
   writeFileSync(fake, "#!/bin/sh\ncat >/dev/null\necho 'rate_limit_exceeded private' >&2\nexit 1\n", {
     mode: 0o700,
   });
-  const cli = new Codex(store, fake, 5000);
+  const cli = new Codex(store, { command: fake, timeout: 5000 });
   const blocked = (error: unknown) =>
     error instanceof Limit && error.bucket === "Codex" && error.retryAt === now + 3600000;
   await Promise.all([
@@ -144,7 +144,7 @@ test("Codex runs one child, drains pipes, and ignores cancelled queue entries", 
     { mode: 0o700 },
   );
   const order: string[] = [];
-  const cli = new Codex(store, fake, 5000, (name) => order.push(name));
+  const cli = new Codex(store, { command: fake, timeout: 5000, queued: (name) => order.push(name) });
   const abort = new AbortController();
   const jobs = [
     cli.ask("name", "a", signal),
@@ -160,7 +160,7 @@ test("Codex runs one child, drains pipes, and ignores cancelled queue entries", 
   );
   assert.deepEqual(order, ["name", "answer", "name"]);
   assert.equal(readSnapshot(store.file).calls["AI requests"].day, 3);
-  const slow = new Codex(store, fake, 10);
+  const slow = new Codex(store, { command: fake, timeout: 10 });
   await assert.rejects(slow.ask("name", "d", signal), /time or output/);
 });
 test("Monid refuses unexpected pricing and stops after an unconfirmed cost", async (t) => {
