@@ -30,6 +30,13 @@ sudo /bin/bash deploy/install-deploy.sh "$host" "$HOME/.config/parallax/deploy-v
 
 The [installer](../deploy/install-deploy.sh) sets up a restricted SSH command, a fixed sudo rule and a root-owned bundle. Never grant passwordless sudo for the installer. The Action sends an operation and commit ID. The installed service checks upstream main and fetches only the [release pins](../deploy/release). A merge cannot replace the installed scripts. Refresh older bundles before using the live restore drill.
 
+## Upgrade a single-owner desk
+
+1. First deploy the compatibility release with a schema guard. Verify the current owner and keep the existing `google/owner-email` file unchanged. Make an off-host backup and run a restore drill.
+2. Before enabling private desks, repeat the installer step above from the reviewed multi-user release. This updates the compatibility probe and snapshot comparison on the VPS. Deploy both the web and server images together.
+3. At first startup the writer migrates schema 0 to 1 in a single transaction. It assigns all existing stories, jobs, settings, usage and retries to the configured owner. Verify the original desk and run a fresh drill before [adding a reader](operations.md#private-desks). Store the resulting snapshot off-host. The current day's daily file may predate the migration.
+4. A migrated database requires the same login mode and initial owner. An incompatible automatic rollback stops the deployment for manual recovery. Keep the migrated volume intact. Prefer a compatible forward fix. Returning to a single-owner release requires an isolated restore of the pre-migration snapshot and loses later activity on the restored desk.
+
 ## Release and update
 
 1. Merge reviewed changes after [CI](../.github/workflows/ci.yml) passes. From current main, push a new annotated tag matching `desk-v*`, for example `desk-v0.1.0-rc.9`. The [release workflow](../.github/workflows/release.yml) retests and publishes both images.
