@@ -216,11 +216,19 @@ try {
   const box = page.getByRole('textbox', {name: 'Ask about this story'});
   await page.setViewportSize({width: 390, height: 844});
   const dock = page.locator('.ask-dock button');
-  await dock.waitFor();
-  const top = (await dock.boundingBox()).y;
-  const scroll = await page.evaluate(() => { scrollTo(0, 350); return scrollY; });
-  assert.ok(scroll > 0);
-  assert.equal((await dock.boundingBox()).y, top);
+  // Closing the source panel reloads the story. Take both measurements in one
+  // frame so the refresh cannot replace the button between lookup and layout.
+  const bounds = await page.waitForFunction(() => {
+    const button = document.querySelector('.ask-dock button');
+    if (!button?.offsetHeight) return false;
+    scrollTo(0, 0);
+    const before = button.getBoundingClientRect().top;
+    scrollTo(0, 350);
+    return {before, after: button.getBoundingClientRect().top, scroll: scrollY};
+  });
+  const {before: initialTop, after: scrolledTop, scroll} = await bounds.jsonValue();
+  assert.ok(scroll > 0 && initialTop > 0 && initialTop < 844);
+  assert.equal(scrolledTop, initialTop);
   await dock.click(); await page.locator('#ask-body').waitFor();
   await shot(page, 'mobile-ask');
   await page.locator('.suggest').first().click();
