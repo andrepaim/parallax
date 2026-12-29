@@ -447,11 +447,16 @@ function overview() {
   const s = story, summary = s.summary, blocks = [];
   const section = (title, body, action) => h('section', null,
     h('div', {class: 'section-title'}, h('h3', null, title), action), body);
-  if (summary) blocks.push(section('What it’s about', h('p', {class: 'intro'},
-    h('button', {class: 'sum', key: 'summary', title: 'Show the sentences behind this summary',
-      onpress: () => openPassages(summary.text, summary.passages)}, summary.text),
-    citations('summary', summary.text, summary.passages))));
-  else if (s.seed.text) blocks.push(section('What you saved', original()));
+  if (summary) {
+    // A native button wraps as a single box, which strands citations on their own line.
+    const show = () => openPassages(summary.text, summary.passages);
+    const text = h('span', {class: 'sum', key: 'summary', role: 'button', tabindex: 0,
+      title: 'Show the sentences behind this summary', onpress: show, onkeydown: e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(); }
+      }}, summary.text);
+    blocks.push(section('What it’s about', h('p', {class: 'intro'}, text,
+      citations('summary', summary.text, summary.passages))));
+  } else if (s.seed.text) blocks.push(section('What you saved', original()));
 
   const developments = s.events.filter(e => !e.planned && e.passages.length).slice(0, 3);
   const plans = s.events.filter(e => e.planned && e.passages.length)
