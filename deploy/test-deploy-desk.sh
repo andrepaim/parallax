@@ -108,7 +108,7 @@ for scenario in invalid stale bad-pin ps-failure busy moved verify restore-failu
             echo "$old_web" > live-web ;;
     esac
     status=0
-    bash -p forced <<< "$op $revision" > log 2>&1 || status=$?
+    env -u HOME -u XDG_CONFIG_HOME bash -p forced <<< "$op $revision" > log 2>&1 || status=$?
     case $scenario in
         verify|drill|promote|update) [[ $status == 0 ]] || { cat log; exit 1; } ;;
         *) [[ $status != 0 ]] ;;
