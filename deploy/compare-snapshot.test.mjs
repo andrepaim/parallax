@@ -6,17 +6,19 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { backup, restore } from "../desk/server/dist/src/backup.js";
+import { populate } from "../desk/server/dist/test/fixtures.js";
 
-test("restore a Kotlin desk and reject changed contents without logging private data", (t) => {
+test("restore a populated desk and reject changed contents without logging private data", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "desk-verify-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "desk.db");
   const snapshot = join(dir, "snapshot.db");
   const restored = join(dir, "restored", "desk.db");
-  copyFileSync(new URL("../desk/build/read-contract/fixture.db", import.meta.url), file);
+  populate(file);
   const source = new DatabaseSync(file);
   try {
     source.exec(`PRAGMA journal_mode=WAL;
+      UPDATE story SET body=json_set(body, '$.asked', json('[{"id":31,"text":"What happened?","askedAt":123}]'));
       INSERT INTO call VALUES ('AI requests', 123), ('AI requests', 123);
       INSERT INTO setting VALUES ('limits', '{"searches":123}');`);
     backup(file, snapshot);
