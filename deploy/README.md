@@ -61,6 +61,54 @@ bash deploy/preview.sh "$host" up
 
 Validation checks the hostname, client, owner and Compose file without Docker daemon access. Startup requests sudo for Docker if needed, builds the image, copies just the two Google files into a private Docker volume through stdin and starts the desk. The server mounts that volume read-only. Running `up` again applies credential and code changes and ends existing sessions. On deployment, Docker will restart the desk after an unexpected exit or a host reboot unless it was explicitly stopped. The one-off sign-in helper stays manual. Editing the Compose file alone leaves an existing container unchanged.
 
+## Deploy the running preview from GitHub Actions
+
+Use [Deploy Desk to VPS](../.github/workflows/deploy-vps.yml) for the Kotlin preview above. It runs manually from `main`. A deployment briefly interrupts the desk and ends browser sessions. Wait for active jobs to finish. Use the [separate web update procedure](#switch-and-rollback) after migrating to the TypeScript server.
+
+### One-time VPS setup
+
+Use a dedicated, unprivileged SSH account such as `parallax-deploy`. It needs no Docker group membership, repository checkout or application credentials. The VPS needs Git, Docker with BuildKit and Compose, Bash, curl, flock and access to the public repository. GitHub-hosted runners must be able to reach SSH.
+
+1. As an administrator, install the following files from a reviewed checkout on the VPS. Set the public HTTPS hostname without a scheme or path.
+
+   ```sh
+   host=desk.example.com
+   bundle=/usr/local/libexec/parallax-preview
+   sudo install -d -o root -g root -m 0755 "$bundle"
+   sudo install -o root -g root -m 0755 deploy/deploy-preview "$bundle/"
+   sudo install -o root -g root -m 0644 desk/Dockerfile deploy/preview.yaml deploy/preview.sh "$bundle/"
+   printf '%s\n' "$host" | sudo tee "$bundle/hostname" >/dev/null
+   sudo visudo -f /etc/sudoers.d/parallax-preview
+   ```
+
+   Add this single rule, substituting the account name if needed. The empty quotes require zero arguments.
+
+   ```text
+   parallax-deploy ALL=(root) NOPASSWD: NOSETENV: /usr/local/libexec/parallax-preview/deploy-preview ""
+   ```
+
+2. On a trusted workstation generate a dedicated key with `ssh-keygen -t ed25519 -N '' -f ./parallax-vps` outside the repository. Add the public key from `parallax-vps.pub` to the account's `~/.ssh/authorized_keys` with this prefix on the same line. Replace the sample key. Keep the directory mode 700 and the file mode 600, owned by the account.
+
+   ```text
+   restrict,command="sudo -n /usr/local/libexec/parallax-preview/deploy-preview" ssh-ed25519 AAAA... parallax-vps
+   ```
+
+3. In **Settings → Environments** on GitHub, create `production` and limit deployment branches to the `main` branch. Protect changes to `main` since its code runs with access to the live data and provider accounts. Configure these environment values.
+
+   | Type | Name | Value |
+   | --- | --- | --- |
+   | Variable | `VPS_HOST` | SSH hostname or IP address |
+   | Variable | `VPS_USER` | SSH account, e.g. `parallax-deploy` |
+   | Variable | `VPS_PORT` | Optional SSH port, defaults to 22 |
+   | Secret | `VPS_HOST_KEY` | Full public host key line from `/etc/ssh/ssh_host_ed25519_key.pub` read through the trusted VPS console |
+   | Secret | `VPS_SSH_KEY` | Entire private key file `parallax-vps`, including both header and footer |
+
+### Deploy and verify
+
+Choose **Actions → Deploy Desk to VPS → Run workflow → main**. The forced command accepts only the current upstream commit ID on stdin. It checks the running preview and builds on the VPS before replacing the desk. It reuses the existing volumes and the installed build and Compose files. Reinstall the reviewed files in step 1 when those definitions change.
+
+The workflow checks the running image, trusted HTTPS, the sign-in page and anonymous API rejection. On a failed restart or health check it tries to restore the previous image and reports a failed deployment. Image rollback leaves database writes intact. Use a separate migration plan for incompatible schema changes. If SSH disconnects or the run times out, inspect the running container and run `bash deploy/preview.sh "$host" check` on the VPS before retrying.
+
 ## Connect Monid after testing Google sign-in
 
 Run `bash deploy/preview.sh "$host" monid` in a private VPS terminal. Enter the API key at the hidden prompt. The helper sends it through stdin to a network-isolated container and replaces `/config/parallax/retrieval.env` in the existing preview volume with mode 0600. The application still mounts the volume read-only. Restarting the preview ends existing browser sessions.

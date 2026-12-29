@@ -3,7 +3,7 @@ on:
   push:
     tags: ['desk-v*']
   pull_request:
-    paths: ['desk/**', 'deploy/**', 'android/app/src/**', '.github/workflows/desk.yml']
+    paths: ['desk/**', 'deploy/**', 'android/app/src/**', '.github/workflows/desk.yml', '.github/workflows/deploy-vps.yml']
 
 permissions:
   contents: read
@@ -67,6 +67,7 @@ jobs:
           persist-credentials: false
       - name: Build and exercise the Node image in isolation
         run: |
+          bash deploy/test-deploy-preview.sh
           bash -n deploy/switch.sh
           bash deploy/switch.sh verify desk.invalid ghcr.io/andrepaim/parallax-server@sha256:$(printf "1%.0s" {1..64}) ghcr.io/andrepaim/parallax-web@sha256:$(printf "2%.0s" {1..64})
           bash deploy/rehearse.sh
