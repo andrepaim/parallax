@@ -43,10 +43,10 @@ http:
         servers:
           - url: http://web:8080
 YAML
-chmod 644 "$work/routes.yml" ../build/read-contract/demo.db dist/test/demo.js
+chmod 644 "$work/routes.yml" dist/test/{demo,fixtures}.js
 opts=(--rm -d --network "$name" --read-only --cap-drop ALL --security-opt no-new-privileges)
 docker run "${opts[@]}" --name "$name-api" --network-alias api --tmpfs /tmp \
-    -e DEMO_API_ONLY=1 -v "$PWD/../build/read-contract/demo.db:/opt/build/read-contract/demo.db:ro" \
+    -e DEMO_API_ONLY=1 -v "$PWD/dist/test/fixtures.js:/opt/desk/dist/test/fixtures.js:ro" \
     -v "$PWD/dist/test/demo.js:/opt/desk/dist/test/demo.js:ro" \
     --entrypoint node parallax-server:test dist/test/demo.js
 start_web() {
