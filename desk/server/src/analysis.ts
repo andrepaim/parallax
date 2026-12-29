@@ -286,6 +286,32 @@ export async function quotes(
   }
 }
 
+// Only a short public keyword phrase can cross the search-provider boundary. Anything that looks
+// private rejects the whole phrase. Other stray punctuation is dropped, so that it cannot hide a
+// private part or cost the reader a search for "Python 3.15" or "U.S. tariffs".
+export function publicQuery(raw: string, asked: string) {
+  const value = raw.normalize("NFKC");
+  // Email addresses, handles, links and host names. A plain name such as Booking.com is allowed.
+  if (/@|:\/\/|\bwww\.|\.\p{L}{2,}\/|[\p{L}\d-]+\.[\p{L}\d-]+\.\p{L}{2,}/iu.test(value)) return;
+  if (/[\p{L}\d+/=_-]{30}/u.test(value)) return; // Keys and tokens.
+  const query = value
+    .replace(/[^\p{L}\p{M}\p{N}\p{Sc} &'’().,/+#%-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Phone, card and account numbers, however they are spaced. Years and amounts like 1,000,000 are fine.
+  // Check the cleaned phrase, because cleaning can turn an unusual separator into a space.
+  if (/\p{Nd}(?:[^\p{L}\p{Nd},]*\p{Nd}){6}/u.test(query.replace(/\b(?:19|20)\d\d\b/g, "y"))) return;
+  if (query.length < 4 || query.length > 120 || !/\p{L}/u.test(query)) return;
+  const words = (v: string) =>
+    (
+      v
+        .normalize("NFKC")
+        .toLowerCase()
+        .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+    ).join(" ");
+  return words(query) === words(asked) ? undefined : query;
+}
+
 export async function answer(s: Story, q: Story["asked"][number], ask: Ask, signal: AbortSignal) {
   const read = s.sources.filter((p) => p.state === "READ");
   const pages = read.some((p) => p.grouped) ? read.filter((p) => p.grouped) : read;
@@ -348,11 +374,7 @@ export async function answer(s: Story, q: Story["asked"][number], ask: Ask, sign
   q.problem = "";
   q.web = undefined;
   if (!q.allowWeb || !q.missing) return;
-  // Only a short public keyword phrase can cross the search-provider boundary.
-  const query = reply.query.trim().replace(/\s+/g, " ");
-  if (!/^[\p{L}\p{M}\p{N} &'’()-]{4,120}$/u.test(query) || /\d{7}|[\p{L}\d]{30}/u.test(query)) return;
-  if (query.toLowerCase() === q.text.toLowerCase().replace(/[?!.]+$/, "")) return;
-  return query;
+  return publicQuery(reply.query, q.text);
 }
 
 export async function supplement(

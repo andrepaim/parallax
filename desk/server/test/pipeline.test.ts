@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { publicQuery } from "../src/analysis.js";
 import { Codex, parseOutput, type Ask } from "../src/codex.js";
 import { source } from "../src/model.js";
 import { Monid } from "../src/monid.js";
@@ -333,7 +334,10 @@ test("dated pages appear before the slowest site, survive restart and preserve r
   } finally {
     await worker.stop();
   }
-  assert.deepEqual(store.get(id)?.sources.map((s) => s.state), ["READ", "READ", "READ", "WAITING"]);
+  assert.deepEqual(
+    store.get(id)?.sources.map((s) => s.state),
+    ["READ", "READ", "READ", "WAITING"],
+  );
   slow = false;
   const resumed = new Worker(store, pipeline, () => {
     if (store.jobs()[0]?.step === "GROUP") void resumed.stop();
@@ -474,6 +478,90 @@ test("web search needs permission, a gap, and a safe public query", async (t) =>
     assert.equal(q.web, undefined);
   }
   assert.equal(searches, 0);
+});
+
+test("a search phrase keeps ordinary punctuation and never carries private details", () => {
+  const asked = "Was it approved, and when does it open?";
+  for (const phrase of [
+    "Python 3.15 release date",
+    "U.S. tariff rate steel",
+    "C++26 ratification date",
+    "iPhone 18 price, Brazil",
+    "2026/27 budget deficit",
+    "AT&T outage 2026-12-29",
+    "Node.js 26 support",
+    "Booking.com fine €413,000,000",
+    "inflação março 4,5%",
+    "東京都 路面電車 開業日",
+  ])
+    assert.equal(publicQuery(phrase, asked), phrase);
+  assert.equal(
+    publicQuery(' "Quarry Labs": licence_change\n2026–27 ', asked),
+    "Quarry Labs licence change 2026 27",
+  );
+  for (const phrase of [
+    "",
+    "C++",
+    "2026 2027",
+    "tram ".repeat(30),
+    "ana@example.com tram",
+    "ana＠example.com tram",
+    "@ana tram",
+    "https://example.com tram",
+    "www.example.com tram",
+    "example.com/private tram",
+    "files.corp.example tram",
+    "tram +55 (11) 98765-4321",
+    "tram 555.123.4567",
+    "tram 555–123–4567",
+    "card 4111·1111·1111·1111",
+    "card 4111 1111 1111 1111",
+    "customer 12-34-56-78",
+    "server 192.168.10.20",
+    "key sk-abcDEF123/456+ghiJKL789_mnoPQR",
+    "id 550e8400-e29b-41d4-a716-446655440000",
+    "was it approved and when does it open",
+    "Was it approved? And when, does it open.",
+  ])
+    assert.equal(publicQuery(phrase, asked), undefined, phrase);
+});
+
+test("a slow site or a busy AI does not discard web pages already read", async (t) => {
+  const { story, q } = askFixture(t);
+  const slow = (n: number) => ({ ...hit, url: "https://slow.example/" + n });
+  async function run(hits: (typeof hit)[], refs: string[], stop = new AbortController(), cancel = false) {
+    const pipeline = new Pipeline(
+      {
+        async open() {},
+        async discuss() {},
+        async search() {
+          return hits;
+        },
+        async page(url, signal) {
+          if (url !== report.url) await sleep(5000, undefined, { signal });
+          return report;
+        },
+      },
+      async (_, input, signal) => {
+        if (!input.startsWith("Web supplement")) return gap as never;
+        // Another AI request holds the queue for longer than the whole lookup.
+        if (cancel) setTimeout(() => stop.abort(), 10);
+        await sleep(150, undefined, { signal });
+        return { ...addition, points: [{ text: "Service begins in May.", refs }] } as never;
+      },
+      Date.now,
+      50,
+    );
+    await pipeline.answer(story, q, stop.signal);
+  }
+  await run([slow(1), slow(2), hit], ["5.1"]);
+  assert.equal(q.web?.status, "found");
+  assert.equal(q.web?.points[0]?.passages[0]?.quote, report.sentences[1]);
+  assert.equal(q.missing, "");
+  await run([slow(1), slow(2)], []);
+  assert.deepEqual(q.web, { status: "unavailable", points: [] });
+  assert.equal(q.missing, gap.missing);
+  await assert.rejects(run([hit], ["3.1"], new AbortController(), true), { name: "AbortError" });
 });
 
 test("a web-only answer can narrow the gap, and a retry with search off clears it", async (t) => {

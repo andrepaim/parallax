@@ -13,13 +13,15 @@ export class Pipeline implements Processor {
     private readers: Pick<Readers, "open" | "search" | "page" | "discuss">,
     private ask: Ask,
     private clock = Date.now,
+    // Time to search the web and read pages for one question. The AI has its own limits.
+    private lookup = 40000,
   ) {}
   async answer(s: Story, q: Story["asked"][number], signal: AbortSignal, publish = () => true) {
     const query = await answer(s, q, this.ask, signal);
     if (!query) return;
     q.web = { status: "searching", points: [] };
     if (!publish()) return;
-    const deadline = AbortSignal.any([signal, AbortSignal.timeout(60000)]);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(this.lookup)]);
     try {
       deadline.throwIfAborted();
       const locale = s.topic ?? { searchLanguage: "en", country: "US" };
@@ -30,11 +32,13 @@ export class Pipeline implements Processor {
       candidates(scratch, hits, "WEB", 3);
       const pages = scratch.sources.slice(s.sources.length);
       await Promise.all(pages.map((page) => this.read(scratch, page, deadline)));
-      deadline.throwIfAborted();
+      // A slow site ends the reading, but must not discard the pages already read.
+      signal.throwIfAborted();
       const read = pages.filter((p) => p.state === "READ" && articleUrl(p.url));
       q.web.status =
         pages.length && !read.length && pages.some((p) => p.state !== "COPY") ? "unavailable" : "empty";
-      if (read.length) await supplement(scratch, q, read, query, this.ask, deadline);
+      // Like the first answer, this may have to wait for another AI call to finish.
+      if (read.length) await supplement(scratch, q, read, query, this.ask, signal);
     } catch {
       signal.throwIfAborted();
       q.web = { status: "unavailable", points: [] };
