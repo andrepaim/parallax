@@ -1,6 +1,0 @@
-<resources>
-    <style name="Theme.Parallax" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/paper</item>
-        <item name="android:fontFamily">sans</item>
-    </style>
-</resources>

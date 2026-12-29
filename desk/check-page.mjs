@@ -1,4 +1,4 @@
-// Checks the page in a real browser against an invented story. Start it first with: ./gradlew demo -Pport=4799
+// Checks the page in a real browser against an invented story. Start it first with: cd server && node dist/test/demo.js 4799
 // Usage: PLAYWRIGHT=/path/to/node_modules/playwright-core CHROME=/path/to/chrome node check-page.mjs [port] [screenshot folder]
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
