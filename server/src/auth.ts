@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { OAuth2Client } from "google-auth-library";
+import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
 import { z } from "zod";
 
 export const login = "/api/v1/auth/google";
@@ -31,7 +31,9 @@ export function googleExchange(
   redirect: string,
   send = fetch,
 ): Exchange {
-  const verifier = new OAuth2Client(client.client_id);
+  const keys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"), {
+    [customFetch]: send,
+  });
   return async (code, key) => {
     const result = await send("https://oauth2.googleapis.com/token", {
       method: "POST",
@@ -48,13 +50,21 @@ export function googleExchange(
     });
     if (!result.ok) throw Error("Google login failed");
     const { id_token } = z.object({ id_token: z.string().min(1) }).parse(await result.json());
-    const ticket = await verifier.verifyIdToken({ idToken: id_token, audience: client.client_id });
-    const claims = ticket.getPayload();
+    const { payload: claims } = await jwtVerify(id_token, keys, {
+      algorithms: ["RS256"],
+      issuer: ["https://accounts.google.com", "accounts.google.com"],
+      audience: client.client_id,
+      requiredClaims: ["exp", "iat"],
+    });
+    // Accept only this client and tokens that expire within 24 hours.
+    const now = Date.now() / 1000;
     if (
-      !claims ||
+      Array.isArray(claims.aud) ||
       (claims.azp !== undefined && claims.azp !== client.client_id) ||
-      claims.exp * 1000 <= Date.now() ||
-      claims.iat * 1000 > Date.now() + 30000
+      !claims.exp ||
+      claims.exp >= now + 86400 ||
+      !claims.iat ||
+      claims.iat > now + 30
     )
       throw Error("Invalid identity");
     return identity.parse(claims);
