@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Store } from "../src/store.js";
+import { Mutations } from "../src/mutations.js";
+import { backup, restore } from "../src/backup.js";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { request, type IncomingMessage } from "node:http";
@@ -70,7 +76,7 @@ test("no unsigned login, no redirect to a supplied endpoint", async () => {
   assert.throws(() => new Google(origin, "other@gmail.com\n" + owner, "id", exchange));
 });
 
-test("hosted data, events, logout and other-device revocation require a live session", async (t) => {
+async function hosted(t: TestContext, file = "missing") {
   let nonce = "";
   const google = new Google(origin, owner, "id", async () => ({
     nonce,
@@ -79,7 +85,7 @@ test("hosted data, events, logout and other-device revocation require a live ses
     sub: "1",
   }));
   const events = new Events();
-  const server = listen("missing", 0, { google, events });
+  const server = listen(file, 0, { google, events });
   await once(server, "listening");
   t.after(() => {
     events.close();
@@ -124,6 +130,44 @@ test("hosted data, events, logout and other-device revocation require a live ses
     assert.match(session, /HttpOnly; Secure; SameSite=Strict/);
     return session.split(";")[0]!;
   }
+  return { signIn, send, events };
+}
+
+test("restoring a signed-in desk requires fresh owner authentication", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "desk-login-"));
+  const file = join(dir, "original", "desk.db");
+  const copy = join(dir, "snapshot.db");
+  const target = join(dir, "restored", "desk.db");
+  const original = new Store(file);
+  t.after(() => {
+    original.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const id = new Mutations(original, () => {}).save({ text: "https://example.org/test" }).saved[0]!.id;
+  const path = "/api/v1/story/" + id;
+  const first = await hosted(t, file);
+  const session = await first.signIn();
+  const before = await first.send(path, session);
+  assert.equal(before.statusCode, 200);
+  before.resume();
+  backup(file, copy);
+  const logout = await first.send("/api/v1/auth/logout", session, "POST");
+  assert.equal(logout.statusCode, 200);
+  logout.resume();
+  restore(copy, target);
+  const fresh = await hosted(t, target);
+  const stale = await fresh.send(path, session);
+  assert.equal(stale.statusCode, 401);
+  stale.resume();
+  const after = await fresh.send(path, await fresh.signIn());
+  assert.equal(after.statusCode, 200);
+  let reply = "";
+  for await (const chunk of after) reply += chunk;
+  assert.equal(JSON.parse(reply).id, id);
+});
+
+test("hosted data, events, logout and other-device revocation require a live session", async (t) => {
+  const { send, signIn, events } = await hosted(t);
   for (const path of ["/api/desk", "/api/events", "/api/v1/story/s", "/api/v1/devices", "/api/v1/status"])
     assert.equal((await send(path)).statusCode, 401);
   assert.equal((await send(login, "", "GET", origin, "foreign.example")).statusCode, 403);
