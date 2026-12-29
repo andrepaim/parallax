@@ -88,3 +88,44 @@ test("Linux writer lock excludes Kotlin, then Kotlin reopens TypeScript data", a
   }
   assert.match(run(), /social minute\/hour\/day=1\/1\/1/);
 });
+
+test("Kotlin can resume a TypeScript restore without losing questions, jobs, retries or usage", async (t) => {
+  const { Store } = await import("../src/store.js");
+  const { Mutations } = await import("../src/mutations.js");
+  const { backup, restore } = await import("../src/backup.js");
+  const dir = mkdtempSync(join(tmpdir(), "desk-rollback-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "origin", "desk.db");
+  const snapshot = join(dir, "backup.db");
+  const target = join(dir, "restored", "desk.db");
+  const now = () => 1800000000000;
+  restore("../build/read-contract/fixture.db", file);
+  const store = new Store(file, now);
+  const data = { requestId: "2cb005ac-3a6d-4d1b-8147-5e49a68149c2", question: "Does this survive rollback?" };
+  let saved;
+  try {
+    const api = new Mutations(store, () => {});
+    saved = api.ask("quarry", data);
+    api.settings({ searches: 123 });
+    store.take("AI requests", 2);
+    store.schedule("quarry", "READ_MORE", now() + 123, 2);
+    backup(file, snapshot);
+  } finally {
+    store.close();
+  }
+  restore(snapshot, target);
+  execFileSync("java", [
+    "-cp", "../build/classes/kotlin/test:../build/install/parallax-desk/lib/*",
+    "dev.parallax.desk.RollbackContract", target,
+  ], { timeout: 15000 });
+  const reopened = new Store(target, now);
+  try {
+    assert.equal(reopened.get("quarry")?.seenAt, now() + 456);
+    assert.equal(reopened.db.prepare("SELECT count(*) n FROM call WHERE bucket='AI requests'").get()?.n, 3);
+    assert.deepEqual(new Mutations(reopened, () => {}).ask("quarry", data), saved);
+    assert.equal(reopened.get("quarry")?.asked.filter((q) => q.text === data.question).length, 1);
+    assert.equal(reopened.jobs().find((j) => j.id === "quarry")?.attempts, 2);
+  } finally {
+    reopened.close();
+  }
+});
