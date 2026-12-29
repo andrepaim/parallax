@@ -42,7 +42,7 @@ case "${!#}" in
     echo '{"ok":true}' ;;
   https://desk.invalid/) echo 'data-api="v1"' ;;
   https://desk.invalid/manifest.webmanifest)
-    if [[ ( $scenario == unhealthy || $scenario == rollback-snapshot ) && $(cat live-web) == "$web" ]]; then exit 1; fi
+    if [[ ( $scenario == incompatible-rollback || $scenario == unhealthy || $scenario == rollback-snapshot ) && $(cat live-web) == "$web" ]]; then exit 1; fi
     echo '{"theme_color":"#17181c"}' ;;
   *) exit 2 ;;
 esac
@@ -62,6 +62,10 @@ case $1 in
     if [[ $2 == create ]]; then echo scratch; fi
     if [[ $2 == ls && $scenario == existing ]]; then echo parallax-preview_data; fi ;;
   run)
+    if [[ $* == *'--entrypoint node'* && $* == *'readDesk('* ]]; then
+      [[ $scenario != incompatible && ( $scenario != incompatible-rollback || $* != *"$old_server"* ) ]] || exit 1
+      exit 0
+    fi
     if [[ $* == *" --entrypoint sh "* ]]; then cat > config.tar; fi
     if [[ $* == *'before-update-'* && $scenario == snapshot-failure ]]; then exit 1; fi
     if [[ $* == *'before-rollback-'* && $scenario == rollback-snapshot ]]; then exit 1; fi
@@ -91,7 +95,7 @@ STUB
 printf '#!/bin/bash\nexit 0\n' > sleep
 chmod +x docker curl git sleep systemd-run
 export scenario
-for scenario in invalid stale bad-pin ps-failure missing exposed moved verify restore-failure drill snapshot-failure unhealthy rollback-snapshot web-only update; do
+for scenario in invalid stale bad-pin ps-failure missing exposed moved verify restore-failure drill snapshot-failure incompatible incompatible-rollback unhealthy rollback-snapshot web-only update; do
     : > calls
     echo "$old_server" > live-server
     echo "$old_web" > live-web
@@ -115,7 +119,13 @@ for scenario in invalid stale bad-pin ps-failure missing exposed moved verify re
             [[ $(cat live-server) == "$server" && $(cat live-web) == "$web" ]]
             if [[ $scenario == update ]]; then
                 grep -q 'backup /backups/before-update' calls
-            elif grep -Eq '^(run |compose .* stop )' calls; then exit 1; fi ;;
+            elif grep -Eq '^(run .* backup |compose .* stop )' calls; then exit 1; fi ;;
+        incompatible)
+            grep -q "readDesk(" calls
+            if grep -Eq "compose .* (stop|start|up) " calls; then exit 1; fi ;;
+        incompatible-rollback)
+            [[ ! -s live-server && ! -s live-web ]]
+            grep -q 'Automatic rollback blocked' log ;;
         unhealthy|rollback-snapshot|snapshot-failure)
             [[ $(cat live-server) == "$old_server" && $(cat live-web) == "$old_web" ]]
             if [[ $scenario == snapshot-failure ]]; then

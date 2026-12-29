@@ -70,3 +70,15 @@ test("a process killed after a reservation leaves the last job and charge durabl
     store.close();
   }
 });
+
+test("an unsupported database cannot be served or backed up as a compatible desk", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "desk-version-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "desk.db");
+  const store = new Store(file);
+  store.db.exec("PRAGMA user_version=999");
+  store.close();
+  assert.throws(() => new Store(file), /Unsupported desk schema/);
+  assert.throws(() => backup(file, join(dir, "invalid.db")), /Unsupported desk schema/);
+  assert(!existsSync(join(dir, "invalid.db")));
+});
