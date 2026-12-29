@@ -1,12 +1,12 @@
 # Deploy the TypeScript candidate
 
-The [preview](#google-sign-in-preview) still owns the VPS. Keep it running during rehearsal. The root Compose file belongs to Pronto.
+Keep the [preview](#google-sign-in-preview) running during rehearsal. The root Compose file belongs to Pronto.
 
 ## Rehearse without accounts
 
 From a reviewed checkout, run `sudo /bin/bash deploy/rehearse.sh` on a Docker host. The build downloads dependencies. The checks use new disposable volumes, network-disabled containers, an invented Google client and no host ports. They exercise authentication rejection, health, a web restart, backup and restore. CI runs this same script. The passwordless [Phase 0 helper](../desk/PHASE0.md#keep-the-restricted-refresh-on-typescript) can refresh the isolated worker selected by the administrator. It cannot promote a release.
 
-A release tag matching `desk-v*` runs the tests and pushes the tested images to GHCR. Use the full server and web references ending in `@sha256:…` from the workflow summary. Use only reviewed tags from main. The release workflow does not deploy anything. Configure read access to the packages on the Docker host if needed.
+A release tag matching `desk-v*` runs the tests and pushes the tested images to GHCR. Use the full server and web references ending in `@sha256:…` from the workflow summary. Use only reviewed tags from main. After the publish job succeeds, copy the server and web references, in that order, into [release](release). Review and merge that two-line file before dispatching a deployment. The release workflow does not deploy anything. Configure read access to the packages on the Docker host if needed.
 
 ## Before promotion
 
@@ -16,11 +16,12 @@ A release tag matching `desk-v*` runs the tests and pushes the tested images to 
 
 ### Local backups and restore drill
 
-The current deployment keeps backups on this VPS. From a reviewed checkout, use the public hostname and the [RC4 image pair](https://github.com/andrepaim/parallax/actions/runs/52396663836). The first command checks Compose without Docker daemon access. The second requires administrator access to the Docker volumes.
+The current deployment keeps backups on this VPS. From a reviewed checkout, use the public hostname and the [RC5 image pair](https://github.com/andrepaim/parallax/actions/runs/52497739286) pinned in [release](release). The first command checks Compose without Docker daemon access. The second requires administrator access to the Docker volumes.
 
 ```sh
-bash deploy/rc4.sh verify "$host"
-sudo /bin/bash deploy/rc4.sh drill "$host"
+mapfile -t release < deploy/release
+bash deploy/switch.sh verify "$host" "${release[@]}"
+sudo /bin/bash deploy/switch.sh drill "$host" "${release[@]}"
 ```
 
 The drill checks the live preview, takes an online SQLite snapshot from a read-only mount and restores it into a new Docker volume with networking disabled. It compares every row in both databases, including question bodies, job attempts, settings and duplicate usage entries. Only totals are printed. The temporary restore volume is removed and the verified snapshot stays in `parallax-backups`. No credentials are mounted during the drill.
@@ -29,7 +30,7 @@ After verification the drill starts only the network-isolated backup service and
 
 ## Switch and rollback
 
-For RC4, `sudo /bin/bash deploy/rc4.sh promote "$host"` and `sudo /bin/bash deploy/rc4.sh rollback "$host"` use the same pinned digests as the drill.
+Set `server=${release[0]}` and `web=${release[1]}` from the same reviewed release as the drill. Keep a record of both references.
 
 Only during the planned maintenance window, drain user activity and check the preview has no in-flight jobs. Record the old image ID, routes and configuration. Set the following variables to the hostname and both full image references. Validate with `bash deploy/switch.sh verify "$host" "$server" "$web"`. Recheck the digest pair before switching.
 
@@ -37,9 +38,38 @@ Only during the planned maintenance window, drain user activity and check the pr
 sudo /bin/bash deploy/switch.sh promote "$host" "$server" "$web"
 ```
 
-The command pulls before stopping the preview, takes a final snapshot, starts the API with the existing volumes, then starts the web and backup services. Expect a brief interruption and fresh Google login. Keep the stopped preview container intact. Verify owner access, usage, story contents, queued work, sign-out and live updates. Updating only web later uses `docker compose -f deploy/compose.yaml up -d --no-deps --wait web` with the same PARALLAX_HOST and PARALLAX_SERVER and a new PARALLAX_WEB digest.
+The command pulls and repeats the restore drill before stopping the preview, takes a final snapshot, starts the API with the existing volumes, then starts the web and backup services. Expect a brief interruption and fresh Google login. Keep the stopped preview container intact. Verify owner access, usage, story contents, queued work, sign-out and live updates. Updating only web later uses `docker compose -f deploy/compose.yaml up -d --no-deps --wait web` with the same PARALLAX_HOST and PARALLAX_SERVER and a new PARALLAX_WEB digest.
 
-On a failed switch after the new writer starts, keep traffic paused. Check database compatibility and preserve recent calls and writes. Run `sudo /bin/bash deploy/switch.sh rollback "$host" "$server" "$web"` with the deployed references to stop the candidate, snapshot its latest state and start the retained preview on the same volumes. If validation fails, leave both stopped and reconcile the database before resuming. Never run both schedulers. Keep the Kotlin fallback through a week of stable operation and a successful recovery drill.
+If the new services fail to start or pass HTTPS checks, promotion stops them and attempts the rollback below. If automatic recovery fails, keep traffic paused and inspect which writer is active. Check database compatibility and preserve recent calls and writes. Run `sudo /bin/bash deploy/switch.sh rollback "$host" "$server" "$web"` with the deployed references to stop the candidate, snapshot its latest state and start the retained preview on the same volumes. If validation fails, leave both stopped and reconcile the database before resuming. Never run both schedulers. Keep the Kotlin fallback through a week of stable operation and a successful recovery drill.
+
+## Deploy TypeScript from GitHub Actions
+
+[Deploy Desk to VPS](../.github/workflows/deploy-vps.yml) runs manually on `main`. Merges and release tags never switch production. Each run sends only an operation and the commit ID. The root-owned command verifies the current upstream commit, downloads the two digest references from that commit, and uses the installed scripts and Compose file. It shares the migration lock with local switches. The Kotlin preview deployment helper is separate and has no access through this SSH key.
+
+### One-time setup
+
+1. Use a dedicated Ed25519 deployment key. Generate it outside the checkout and store the private key only in GitHub's `production` environment. Restrict that environment to the `main` branch. Protect changes to main, especially release pins, workflows and code that runs with live credentials.
+2. In the environment set variables `VPS_HOST` (SSH address), `VPS_USER` (`parallax-deploy`) and optionally `VPS_PORT` (default 22). Set secrets `VPS_SSH_KEY` (the dedicated private key) and `VPS_HOST_KEY` (the complete public key line from the trusted VPS console at `/etc/ssh/ssh_host_ed25519_key.pub`).
+3. From a reviewed checkout on the systemd VPS, install the public deployment key and bundle. Supply the public HTTPS hostname without a scheme. The administrator runs this once and repeats it when changing the installed scripts, Compose definition or key.
+
+   ```sh
+   sudo /bin/bash deploy/install-deploy.sh "$host" "$HOME/.config/parallax/deploy-vps.pub"
+   ```
+
+The installer creates a dedicated SSH account with a root-owned, restricted key and one argument-free sudo command. Never grant passwordless sudo for the installer. The command starts a systemd service so that SSH loss cannot abandon a partially completed switch. Inspect `sudo journalctl -u parallax-deploy.service` on the VPS for details before retrying a disconnected run.
+
+### Operations
+
+Choose **Actions → Deploy Desk to VPS → Run workflow → main**. Use only releases that support rollback on the same database. Plan incompatible migrations separately.
+
+| Operation | Effect |
+| --- | --- |
+| `verify` (default) | Check release format, Compose, existing volumes and live HTTPS routes. Leave images, containers and data untouched. |
+| `drill` | With Kotlin running, pull the pair, verify a snapshot and restore, and start daily local backups. |
+| `promote` | After the checks under [Before promotion](#before-promotion), repeat the drill, stop Kotlin and switch to TypeScript. A failed switch attempts to return to Kotlin. |
+| `update` | Require an existing TypeScript deployment. Capture the running digests and snapshot before replacing the server. Restore the previous images on failure. |
+
+Both switch operations check the live API, browser page, manifest, sign-in and anonymous rejection. A server replacement briefly interrupts service. Keep traffic drained until owner access and story data are verified. Automatic recovery never replaces live data with an earlier snapshot. If a rollback snapshot fails, inspect the data before restarting either writer. A deliberate return to Kotlin remains an administrator operation.
 
 # Google sign-in preview
 
@@ -60,54 +90,6 @@ bash deploy/preview.sh "$host" up
 ```
 
 Validation checks the hostname, client, owner and Compose file without Docker daemon access. Startup requests sudo for Docker if needed, builds the image, copies just the two Google files into a private Docker volume through stdin and starts the desk. The server mounts that volume read-only. Running `up` again applies credential and code changes and ends existing sessions. On deployment, Docker will restart the desk after an unexpected exit or a host reboot unless it was explicitly stopped. The one-off sign-in helper stays manual. Editing the Compose file alone leaves an existing container unchanged.
-
-## Deploy the running preview from GitHub Actions
-
-Use [Deploy Desk to VPS](../.github/workflows/deploy-vps.yml) for the Kotlin preview above. It runs manually from `main`. A deployment briefly interrupts the desk and ends browser sessions. Wait for active jobs to finish. Use the [separate web update procedure](#switch-and-rollback) after migrating to the TypeScript server.
-
-### One-time VPS setup
-
-Use a dedicated, unprivileged SSH account such as `parallax-deploy`. It needs no Docker group membership, repository checkout or application credentials. The VPS needs Git, Docker with BuildKit and Compose, Bash, curl, flock and access to the public repository. GitHub-hosted runners must be able to reach SSH.
-
-1. As an administrator, install the following files from a reviewed checkout on the VPS. Set the public HTTPS hostname without a scheme or path.
-
-   ```sh
-   host=desk.example.com
-   bundle=/usr/local/libexec/parallax-preview
-   sudo install -d -o root -g root -m 0755 "$bundle"
-   sudo install -o root -g root -m 0755 deploy/deploy-preview "$bundle/"
-   sudo install -o root -g root -m 0644 desk/Dockerfile deploy/preview.yaml deploy/preview.sh "$bundle/"
-   printf '%s\n' "$host" | sudo tee "$bundle/hostname" >/dev/null
-   sudo visudo -f /etc/sudoers.d/parallax-preview
-   ```
-
-   Add this single rule, substituting the account name if needed. The empty quotes require zero arguments.
-
-   ```text
-   parallax-deploy ALL=(root) NOPASSWD: NOSETENV: /usr/local/libexec/parallax-preview/deploy-preview ""
-   ```
-
-2. On a trusted workstation generate a dedicated key with `ssh-keygen -t ed25519 -N '' -f ./parallax-vps` outside the repository. Add the public key from `parallax-vps.pub` to the account's `~/.ssh/authorized_keys` with this prefix on the same line. Replace the sample key. Keep the directory mode 700 and the file mode 600, owned by the account.
-
-   ```text
-   restrict,command="sudo -n /usr/local/libexec/parallax-preview/deploy-preview" ssh-ed25519 AAAA... parallax-vps
-   ```
-
-3. In **Settings → Environments** on GitHub, create `production` and limit deployment branches to the `main` branch. Protect changes to `main` since its code runs with access to the live data and provider accounts. Configure these environment values.
-
-   | Type | Name | Value |
-   | --- | --- | --- |
-   | Variable | `VPS_HOST` | SSH hostname or IP address |
-   | Variable | `VPS_USER` | SSH account, e.g. `parallax-deploy` |
-   | Variable | `VPS_PORT` | Optional SSH port, defaults to 22 |
-   | Secret | `VPS_HOST_KEY` | Full public host key line from `/etc/ssh/ssh_host_ed25519_key.pub` read through the trusted VPS console |
-   | Secret | `VPS_SSH_KEY` | Entire private key file `parallax-vps`, including both header and footer |
-
-### Deploy and verify
-
-Choose **Actions → Deploy Desk to VPS → Run workflow → main**. The forced command accepts only the current upstream commit ID on stdin. It checks the running preview and builds on the VPS before replacing the desk. It reuses the existing volumes and the installed build and Compose files. Reinstall the reviewed files in step 1 when those definitions change.
-
-The workflow checks the running image, trusted HTTPS, the sign-in page and anonymous API rejection. On a failed restart or health check it tries to restore the previous image and reports a failed deployment. Image rollback leaves database writes intact. Use a separate migration plan for incompatible schema changes. If SSH disconnects or the run times out, inspect the running container and run `bash deploy/preview.sh "$host" check` on the VPS before retrying.
 
 ## Connect Monid after testing Google sign-in
 

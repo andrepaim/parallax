@@ -1,6 +1,14 @@
 name: Deploy Desk to VPS
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Verify only, rehearse backups, promote from Kotlin, or update TypeScript
+        required: true
+        type: choice
+        default: verify
+        options: [verify, drill, promote, update]
 permissions: {}
 
 concurrency:
@@ -14,9 +22,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Deploy the selected main commit over SSH
+      - name: Run the restricted TypeScript release command
         shell: bash
         env:
+          OPERATION: ${{ inputs.operation }}
           VPS_HOST: ${{ vars.VPS_HOST }}
           VPS_USER: ${{ vars.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT || '22' }}
@@ -32,7 +41,7 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > "$dir/key"
           printf 'parallax-vps %s\n' "$VPS_HOST_KEY" > "$dir/known_hosts"
           unset VPS_SSH_KEY VPS_HOST_KEY
-          printf '%s\n' "$GITHUB_SHA" | ssh -F /dev/null -T -i "$dir/key" \
+          printf '%s %s\n' "$OPERATION" "$GITHUB_SHA" | ssh -F /dev/null -T -i "$dir/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o HostKeyAlias=parallax-vps -o UserKnownHostsFile="$dir/known_hosts" \
             -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \

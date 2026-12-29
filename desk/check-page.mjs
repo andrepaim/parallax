@@ -30,6 +30,16 @@ async function open(options) {
 const shot = (page, name) => shots ? page.screenshot({path: `${shots}/${name}.png`, fullPage: true}) : null;
 const wide = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+async function checkToolbar(page) {
+  const colors = await page.evaluate(() => {
+    const tags = [...document.querySelectorAll('meta[name="theme-color"]')].filter(tag => matchMedia(tag.media).matches);
+    const rgb = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
+    const background = '#' + rgb.map(value => Number(value).toString(16).padStart(2, '0')).join('');
+    return {active: tags.map(tag => tag.content), background};
+  });
+  assert.deepEqual(colors.active, [colors.background], 'browser toolbar follows the page background');
+}
+
 // Drop the reply *after* the server committed. A retry must reuse the UUID.
 async function dropFirst(page, path) {
   const ids = [];
@@ -48,6 +58,13 @@ async function dropFirst(page, path) {
 try {
   for (const [name, options] of Object.entries({light: {}, dark: {colorScheme: 'dark'}, narrow: {viewport: {width: 380, height: 800}}})) {
     const page = await open(options);
+    await checkToolbar(page);
+    if (name === 'narrow') {
+      await page.emulateMedia({colorScheme: 'dark'});
+      await checkToolbar(page);
+      await page.emulateMedia({colorScheme: 'light'});
+      await checkToolbar(page);
+    }
     assert.ok(await wide(page) <= 0, `${name}: the desk scrolls sideways`);
     let other;
     if (name === 'light' && await page.locator('html[data-api=v1]').count()) {
@@ -64,6 +81,7 @@ try {
     }
     await shot(page, `${name}-desk`);
     await page.goto(base + '/#/story/quarry'); await page.waitForSelector('.spine');
+    await checkToolbar(page);
     assert.equal(await page.locator('.spine > div').count(), 4);
     assert.match(await page.locator('.spine > div').first().innerText(), /Quarry 5 is due/);
     // The first visit marks the story as seen, so yellow is there once and gone the next time.

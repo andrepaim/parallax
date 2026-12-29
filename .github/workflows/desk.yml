@@ -68,7 +68,10 @@ jobs:
       - name: Build and exercise the Node image in isolation
         run: |
           bash deploy/test-deploy-preview.sh
-          bash -n deploy/switch.sh
+          for script in deploy/{switch.sh,install-deploy.sh,release.sh,deploy-desk}; do bash -n "$script"; done
+          bash deploy/test-deploy-desk.sh
+          mapfile -t release < deploy/release
+          bash deploy/switch.sh verify desk.invalid "${release[@]}"
           bash deploy/switch.sh verify desk.invalid ghcr.io/andrepaim/parallax-server@sha256:$(printf "1%.0s" {1..64}) ghcr.io/andrepaim/parallax-web@sha256:$(printf "2%.0s" {1..64})
           bash deploy/rehearse.sh
           opts=(--rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=256m)
