@@ -18,12 +18,12 @@ test("restore a populated desk and reject changed contents without logging priva
   const source = new DatabaseSync(file);
   try {
     source.exec(`PRAGMA journal_mode=WAL;
-      UPDATE story SET body=json_set(body, '$.asked', json('[{"id":31,"text":"What happened?","askedAt":123}]'));
-      INSERT INTO call VALUES ('AI requests', 123), ('AI requests', 123);
-      INSERT INTO setting VALUES ('limits', '{"searches":123}');`);
+      UPDATE owned_story SET body=json_set(body, '$.asked', json('[{"id":31,"text":"What happened?","askedAt":123}]'));
+      INSERT INTO call VALUES ('local', 'AI requests', 123), ('local','AI requests', 123);
+      INSERT INTO setting VALUES ('local', 'limits', '{"searches":123}');`);
     backup(file, snapshot);
     // An active desk can keep writing after the snapshot.
-    source.exec("INSERT INTO call VALUES ('searches', 125)");
+    source.exec("INSERT INTO call VALUES ('local', 'searches', 125)");
     restore(snapshot, restored);
   } finally {
     source.close();
@@ -38,11 +38,13 @@ test("restore a populated desk and reject changed contents without logging priva
   assert.match(match.stdout, /questions: [1-9]/);
 
   for (const sql of [
-    "UPDATE story SET body = json_set(body, '$.headline', 'never-log-this')",
+    "UPDATE owned_story SET body = json_set(body, '$.headline', 'never-log-this')",
     "UPDATE job SET attempts=attempts+1",
     "UPDATE setting SET body='never-log-this'",
     "DELETE FROM call WHERE rowid=(SELECT min(rowid) FROM call)",
-    "INSERT INTO call VALUES ('AI requests', 123)",
+    "INSERT INTO call VALUES ('local', 'AI requests', 123)",
+    "UPDATE user SET enabled=0",
+    "PRAGMA user_version=999",
     "CREATE TABLE extra (id TEXT)",
   ]) {
     const db = new DatabaseSync(restored);

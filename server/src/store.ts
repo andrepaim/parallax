@@ -1,9 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 import { closeSync, mkdirSync, openSync, statSync, fstatSync, existsSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import koffi from "koffi";
 import { jobStep, storedStory, type Story, type Job } from "./model.js";
+import { gmail, initialize } from "./schema.js";
+export { validate } from "./schema.js";
 import { Problem } from "./http.js";
 import { limits, type Snapshot } from "./ledger.js";
 
@@ -43,108 +45,75 @@ export function exclusive(file: string) {
 }
 
 export type Task = Job & { id: string; attempts: number };
-export function validate(db: DatabaseSync) {
-  if (db.prepare("PRAGMA user_version").get()?.user_version !== 0)
-    throw Error("Unsupported desk schema");
-  if (
-    db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok" ||
-    db.prepare("PRAGMA foreign_key_check").get()
-  )
-    throw Error("Invalid database");
-  const rows = db.prepare("SELECT id,body,link,saved_at,deleted_at FROM story");
-  for (const row of rows.iterate()) {
-    const s = storedStory.parse(JSON.parse(String(row.body)));
-    if (s.id !== row.id || !/^[-\w]+$/.test(s.id) || s.savedAt !== row.saved_at) throw Error("Invalid story");
-  }
-  for (const j of db.prepare("select story,step,run_at,attempts from job").iterate()) {
-    jobStep.parse(j.step);
-    if (!Number.isSafeInteger(j.run_at) || !Number.isSafeInteger(j.attempts)) throw Error("Invalid job");
-  }
-  db.prepare("select bucket,at from call limit 1").get();
-  limits(db);
-}
-
-export class Store {
-  readonly db: DatabaseSync;
-  private release: () => void;
+export class UserStore {
   constructor(
     readonly file: string,
-    readonly clock = Date.now,
-  ) {
-    this.release = exclusive(file);
-    const existing = existsSync(file);
-    try {
-      this.db = new DatabaseSync(file, { timeout: 5000 });
-      try {
-        chmodSync(file, 0o600);
-        if (existing) validate(this.db);
-        this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
-       BEGIN IMMEDIATE;
-       CREATE TABLE IF NOT EXISTS story(id TEXT PRIMARY KEY,link TEXT UNIQUE,saved_at INTEGER NOT NULL,deleted_at INTEGER,body TEXT NOT NULL);
-       CREATE TABLE IF NOT EXISTS job(story TEXT PRIMARY KEY REFERENCES story(id) ON DELETE CASCADE,step TEXT NOT NULL,run_at INTEGER NOT NULL,attempts INTEGER NOT NULL);
-       CREATE TABLE IF NOT EXISTS call(bucket TEXT NOT NULL,at INTEGER NOT NULL);
-       CREATE INDEX IF NOT EXISTS call_at ON call(bucket,at);
-       CREATE TABLE IF NOT EXISTS setting(name TEXT PRIMARY KEY,body TEXT NOT NULL);
-       CREATE TABLE IF NOT EXISTS request(id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,result TEXT NOT NULL,at INTEGER NOT NULL);
-       COMMIT;`);
-      } catch (e) {
-        this.db.close();
-        throw e;
-      }
-    } catch (e) {
-      this.release();
-      throw e;
-    }
+    readonly clock: () => number,
+    protected readonly connection: DatabaseSync,
+    readonly userId: string,
+  ) {}
+  existing(link: string) {
+    const prior = this.connection
+      .prepare("SELECT id FROM owned_story WHERE user_id=? AND link=? AND deleted_at IS NULL")
+      .get(this.userId, link);
+    if (prior) return String(prior.id);
+    this.connection
+      .prepare("DELETE FROM owned_story WHERE user_id=? AND link=? AND deleted_at IS NOT NULL")
+      .run(this.userId, link);
   }
-  close() {
-    this.db.close();
-    this.release();
+  insert(s: Story, link: string | null) {
+    this.connection
+      .prepare("INSERT INTO owned_story(user_id,id,link,saved_at,body) VALUES(?,?,?,?,?)")
+      .run(this.userId, s.id, link, s.savedAt, JSON.stringify(s));
+  }
+  deleted(id: string, at: number | null) {
+    this.connection
+      .prepare("UPDATE owned_story SET deleted_at=? WHERE user_id=? AND id=?")
+      .run(at, this.userId, id);
+  }
+  settings(value: Snapshot["limits"]) {
+    this.connection
+      .prepare("INSERT OR REPLACE INTO setting VALUES(?,'limits',?)")
+      .run(this.userId, JSON.stringify(value));
   }
   transaction<T>(run: () => T) {
-    this.db.exec("BEGIN IMMEDIATE");
+    this.connection.exec("BEGIN IMMEDIATE");
     try {
       const result = run();
       if (result instanceof Promise) throw Error("Asynchronous SQLite transaction");
-      this.db.exec("COMMIT");
+      this.connection.exec("COMMIT");
       return result;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      this.connection.exec("ROLLBACK");
       throw e;
     }
   }
-  purge() {
-    const cutoff = this.clock() - 7 * day;
-    this.transaction(() => {
-      for (const sql of [
-        "DELETE FROM story WHERE deleted_at<?",
-        "DELETE FROM call WHERE at<?",
-        "DELETE FROM request WHERE at<=?",
-      ])
-        this.db.prepare(sql).run(cutoff);
-    });
-  }
   get(id: string) {
-    const row = this.db.prepare("SELECT body FROM story WHERE id=? AND deleted_at IS NULL").get(id);
+    const row = this.connection
+      .prepare("SELECT body FROM owned_story WHERE user_id=? AND id=? AND deleted_at IS NULL")
+      .get(this.userId, id);
     return row && storedStory.parse(JSON.parse(String(row.body)));
   }
   put(s: Story) {
-    this.db
-      .prepare("UPDATE story SET body=? WHERE id=? AND deleted_at IS NULL")
-      .run(JSON.stringify(storedStory.parse(s)), s.id);
+    this.connection
+      .prepare("UPDATE owned_story SET body=? WHERE user_id=? AND id=? AND deleted_at IS NULL")
+      .run(JSON.stringify(storedStory.parse(s)), this.userId, s.id);
   }
   schedule(id: string, step?: Job["step"], at = this.clock(), attempts = 0) {
-    if (!step) this.db.prepare("DELETE FROM job WHERE story=?").run(id);
+    if (!this.connection.prepare("SELECT 1 FROM owned_story WHERE user_id=? AND id=?").get(this.userId, id))
+      throw Error("Missing story");
+    if (!step) this.connection.prepare("DELETE FROM job WHERE story=?").run(id);
     else
-      this.db
+      this.connection
         .prepare("INSERT OR REPLACE INTO job(story,step,run_at,attempts) VALUES(?,?,?,?)")
         .run(id, step, at, attempts);
   }
   jobs(): Task[] {
-    return this.db
+    return this.connection
       .prepare(
-        "SELECT job.* FROM job JOIN story ON story.id=job.story WHERE deleted_at IS NULL ORDER BY run_at",
+        "SELECT job.* FROM job JOIN owned_story s ON s.id=job.story WHERE s.user_id=? AND deleted_at IS NULL ORDER BY run_at",
       )
-      .all()
+      .all(this.userId)
       .map((j) => ({
         id: String(j.story),
         step: jobStep.parse(j.step),
@@ -153,14 +122,14 @@ export class Store {
       }));
   }
   pending() {
-    return this.db
+    return this.connection
       .prepare(
         `SELECT story.id, json_extract(q.value,'$.id') AS question
-   FROM story, json_each(story.body,'$.asked') q WHERE deleted_at IS NULL
+   FROM owned_story story, json_each(story.body,'$.asked') q WHERE story.user_id=? AND deleted_at IS NULL
    AND json_extract(q.value,'$.askedAt') > coalesce(json_extract(q.value,'$.answeredAt'),0)
    AND coalesce(json_extract(q.value,'$.problem'),'')=''`,
       )
-      .all()
+      .all(this.userId)
       .map((row) => ({ id: String(row.id), question: Number(row.question) }));
   }
   once<T>(key: unknown, parts: string[], apply: () => T) {
@@ -172,25 +141,29 @@ export class Store {
       )
         throw new Problem(400, "invalid_id", "Send a UUID.");
       const now = this.clock();
-      this.db.prepare("DELETE FROM request WHERE at<=?").run(now - 7 * day);
+      this.connection
+        .prepare("DELETE FROM request WHERE user_id=? AND at<=?")
+        .run(this.userId, now - 7 * day);
       const fp = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-      const prior = this.db.prepare("SELECT fingerprint,result FROM request WHERE id=?").get(key);
+      const prior = this.connection
+        .prepare("SELECT fingerprint,result FROM request WHERE user_id=? AND id=?")
+        .get(this.userId, key);
       if (prior) {
         if (prior.fingerprint !== fp)
           throw new Problem(409, "request_conflict", "Submission ID already used.");
         return JSON.parse(String(prior.result)) as T;
       }
       const result = apply();
-      this.db
-        .prepare("INSERT INTO request(id,fingerprint,result,at) VALUES(?,?,?,?)")
-        .run(key, fp, JSON.stringify(result), now);
+      this.connection
+        .prepare("INSERT INTO request(user_id,id,fingerprint,result,at) VALUES(?,?,?,?,?)")
+        .run(this.userId, key, fp, JSON.stringify(result), now);
       return result;
     });
   }
   take(bucket: keyof Snapshot["calls"], amount = 1) {
     this.transaction(() => {
       const now = this.clock(),
-        settings = limits(this.db);
+        settings = limits(this.connection, this.userId);
       const windows: Record<typeof bucket, number[][]> = {
         searches: [
           [60000, 25],
@@ -209,13 +182,92 @@ export class Store {
       };
       if (!Number.isSafeInteger(amount) || amount < 1 || amount > 10) throw Error("Invalid reservation");
       for (const [window, max] of windows[bucket] as [number, number][]) {
-        const row = this.db
-          .prepare("SELECT COUNT(*) AS n, MIN(at) AS oldest FROM call WHERE bucket=? AND at>?")
-          .get(bucket, now - window)!;
+        const row = this.connection
+          .prepare("SELECT COUNT(*) AS n, MIN(at) AS oldest FROM call WHERE user_id=? AND bucket=? AND at>?")
+          .get(this.userId, bucket, now - window)!;
         if (Number(row.n) + amount > max) throw new Limit(bucket, Number(row.oldest ?? now) + window);
       }
-      const insert = this.db.prepare("INSERT INTO call(bucket,at) VALUES (?,?)");
-      for (let i = 0; i < amount; i++) insert.run(bucket, now);
+      const insert = this.connection.prepare("INSERT INTO call(user_id,bucket,at) VALUES (?,?,?)");
+      for (let i = 0; i < amount; i++) insert.run(this.userId, bucket, now);
     });
+  }
+}
+
+export class Store extends UserStore {
+  get db() {
+    return this.connection;
+  }
+  private release: () => void;
+  constructor(file: string, clock = Date.now, owner?: string) {
+    const release = exclusive(file);
+    const existing = existsSync(file);
+    try {
+      const db = new DatabaseSync(file, { timeout: 5000 });
+      try {
+        chmodSync(file, 0o600);
+        db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON");
+        initialize(db, existing, owner);
+        super(file, clock, db, owner ? "primary" : "local");
+        this.release = release;
+      } catch (e) {
+        db.close();
+        throw e;
+      }
+    } catch (e) {
+      release();
+      throw e;
+    }
+  }
+  close() {
+    this.db.close();
+    this.release();
+  }
+  purge() {
+    const cutoff = this.clock() - 7 * day;
+    this.transaction(() => {
+      for (const sql of [
+        "DELETE FROM owned_story WHERE deleted_at<?",
+        "DELETE FROM call WHERE at<?",
+        "DELETE FROM request WHERE at<=?",
+      ])
+        this.db.prepare(sql).run(cutoff);
+    });
+  }
+
+  users() {
+    return this.db.prepare("SELECT id,email,enabled FROM user ORDER BY created_at,id").all() as {
+      id: string;
+      email: string | null;
+      enabled: number;
+    }[];
+  }
+  forUser(id: string) {
+    if (!this.db.prepare("SELECT 1 FROM user WHERE id=? AND enabled=1").get(id)) throw Error("Unknown user");
+    return new UserStore(this.file, this.clock, this.db, id);
+  }
+  identify(email: string, subject: string) {
+    return this.db
+      .prepare(
+        `UPDATE user SET google_sub=?,last_login_at=?
+      WHERE email=? AND enabled=1 AND (google_sub IS NULL OR google_sub=?) RETURNING id`,
+      )
+      .get(subject, this.clock(), email.toLowerCase(), subject)?.id as string | undefined;
+  }
+  manage(action: string, email: string) {
+    email = email.toLowerCase();
+    if (this.userId !== "primary" || !gmail.test(email)) throw Error("Invalid user");
+    if (action === "add") {
+      this.db
+        .prepare("INSERT INTO user(id,email,created_at) VALUES(?,?,?)")
+        .run(randomUUID(), email, this.clock());
+      return;
+    }
+    if (
+      !["enable", "disable"].includes(action) ||
+      !this.db
+        .prepare("UPDATE user SET enabled=? WHERE email=? AND id<>'primary'")
+        .run(Number(action === "enable"), email).changes
+    )
+      throw Error("Invalid operation");
   }
 }

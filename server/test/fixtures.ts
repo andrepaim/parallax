@@ -348,13 +348,11 @@ export function quarry(now: number) {
   });
 }
 
-export function populate(file: string, demo = false) {
+export function populate(file: string, demo = false,owner?:string) {
   const now = Date.now(),
-    store = new Store(file);
+    store = new Store(file,Date.now,owner);
   const add = (s: Story, link: string | null = null) =>
-    store.db
-      .prepare("INSERT INTO story(id,link,saved_at,body) VALUES(?,?,?,?)")
-      .run(s.id, link, s.savedAt, JSON.stringify(s));
+    store.insert(s,link);
   try {
     const s = quarry(now);
     add(s, "x:2063381");

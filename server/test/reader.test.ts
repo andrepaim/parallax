@@ -22,8 +22,8 @@ function fixture(t: TestContext) {
   const writer = new DatabaseSync(file);
   writer.exec(`
     PRAGMA journal_mode=WAL;
-    CREATE TABLE setting(name TEXT PRIMARY KEY, body TEXT NOT NULL);
-    CREATE TABLE call(bucket TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE setting(user_id TEXT, name TEXT, body TEXT NOT NULL, PRIMARY KEY(user_id,name));
+    CREATE TABLE call(user_id TEXT, bucket TEXT NOT NULL, at INTEGER NOT NULL);
   `);
   t.after(() => writer.close());
   return { file, writer };
@@ -32,7 +32,7 @@ function fixture(t: TestContext) {
 test("each rolling window excludes calls at its exact lower boundary", t => {
   const { file, writer } = fixture(t);
   const now = 1_800_000_000_000;
-  const insert = writer.prepare("INSERT INTO call VALUES (?, ?)");
+  const insert = writer.prepare("INSERT INTO call VALUES ('local', ?, ?)");
   for (const age of [0, 59_999, 60_000, 3_599_999, 3_600_000, 86_399_999, 86_400_000]) {
     insert.run("AI requests", now - age);
   }
@@ -51,8 +51,8 @@ test("each rolling window excludes calls at its exact lower boundary", t => {
 test("an open writer can commit usage and settings together between reads", t => {
   const { file, writer } = fixture(t);
   writer.exec(`BEGIN IMMEDIATE;
-    INSERT INTO setting VALUES ('limits', '{"searches":0,"aiRequests":2000,"private":"hidden"}');`);
-  writer.prepare("INSERT INTO call VALUES ('AI requests', ?)").run(Date.now());
+    INSERT INTO setting VALUES ('local', 'limits', '{"searches":0,"aiRequests":2000,"private":"hidden"}');`);
+  writer.prepare("INSERT INTO call VALUES ('local', 'AI requests', ?)").run(Date.now());
   const before = readSnapshot(file);
   assert.equal(before.calls["AI requests"].day, 0);
   assert.equal(before.limits.searches, 200);
@@ -67,7 +67,7 @@ test("bad stored settings never silently restore default limits", t => {
   const { file, writer } = fixture(t);
   for (const body of ["{", "null", "{}", '{"searches":-1,"aiRequests":20}',
     '{"searches":2001}', '{"searches":"1","aiRequests":2}', '{"searches":2.5,"aiRequests":2}']) {
-    writer.prepare("INSERT OR REPLACE INTO setting VALUES ('limits', ?)").run(body);
+    writer.prepare("INSERT OR REPLACE INTO setting VALUES ('local', 'limits', ?)").run(body);
     assert.throws(() => readSnapshot(file));
   }
 });
@@ -97,9 +97,9 @@ test("health is independent of storage and a missing ledger stays missing", asyn
 test("settings returns only the local capabilities, limits and usage", async t => {
   const { file, writer } = fixture(t);
   const base = await local(t, file);
-  writer.exec(`INSERT INTO setting VALUES ('limits', '{"searches":11,"aiRequests":0,"key":"secret"}')`);
+  writer.exec(`INSERT INTO setting VALUES ('local', 'limits', '{"searches":11,"aiRequests":0,"key":"secret"}')`);
   for (const bucket of ["AI requests", "social", "social", "pages"]) {
-    writer.prepare("INSERT INTO call VALUES (?, ?)").run(bucket, Date.now());
+    writer.prepare("INSERT INTO call VALUES ('local', ?, ?)").run(bucket, Date.now());
   }
   for (const path of ["/api/settings", "/api/desk", "/api/status", "/api/story/only"])
     assert.equal((await fetch(base + path)).status, 404);
@@ -150,10 +150,10 @@ test("desk and story reads hide deleted rows and reject corrupt records without 
   const { file, writer } = fixture(t);
   const base = await local(t, file);
   writer.exec(`
-    CREATE TABLE story(id TEXT PRIMARY KEY, saved_at INTEGER, deleted_at INTEGER, body TEXT);
+    CREATE TABLE owned_story(user_id TEXT,id TEXT PRIMARY KEY, saved_at INTEGER, deleted_at INTEGER, body TEXT);
     CREATE TABLE job(story TEXT PRIMARY KEY, step TEXT, run_at INTEGER);
-    INSERT INTO story VALUES ('deleted', 0, 1, 'unreadable private value');
-    INSERT INTO story VALUES ('only', 0, NULL, '{"id":"only","savedAt":0,"private":"secret"}');
+    INSERT INTO owned_story VALUES ('local', 'deleted', 0, 1, 'unreadable private value');
+    INSERT INTO owned_story VALUES ('local', 'only', 0, NULL, '{"id":"only","savedAt":0,"private":"secret"}');
   `);
   const list = await fetch(base + "/api/v1/desk");
   assert.equal(list.status, 200);
@@ -167,7 +167,7 @@ test("desk and story reads hide deleted rows and reject corrupt records without 
   writer.exec("DELETE FROM job");
   for (const body of ["bad JSON", '{"id":"another","savedAt":1}', '{"id":"only","savedAt":9007199254740992}',
     '{"id":"only","savedAt":0,"sources":[{"id":1,"state":"secret"}]}']) {
-    writer.prepare("UPDATE story SET body=? WHERE id='only'").run(body);
+    writer.prepare("UPDATE owned_story SET body=? WHERE id='only'").run(body);
     const failed = await fetch(url);
     assert.equal(failed.status, 503);
     assert.deepEqual(await failed.json(), { error: "Cannot read stories.", code: "stories_unavailable" });

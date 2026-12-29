@@ -11,10 +11,15 @@ function compare(snapshot, restored) {
       .all()
       .map((row) => row.name);
   const names = tables(snapshot);
-  const order = { story: "id", job: "story", setting: "name", call: "bucket, at", request: "id" };
+  const version = db => db.prepare("PRAGMA user_version").get().user_version;
+  const v = version(snapshot);
+  if (v !== version(restored) || ![0, 1].includes(v)) throw Error("Unexpected version");
+  const order = v === 1
+    ? { user: "id", owned_story: "id", job: "story", setting: "user_id, name", call: "user_id, bucket, at", request: "user_id, id" }
+    : { story: "id", job: "story", setting: "name", call: "bucket, at", request: "id" };
   if (
     !isDeepStrictEqual(names, tables(restored)) ||
-    !["story", "job", "setting", "call"].every((name) => names.includes(name))
+    !(v === 1 ? Object.keys(order) : ["story", "job", "setting", "call"]).every((name) => names.includes(name))
   )
     throw Error("Unexpected tables");
 
@@ -34,7 +39,7 @@ function compare(snapshot, restored) {
     .prepare(
       `
     SELECT coalesce(sum(json_array_length(body, '$.sources')), 0) AS sources,
-           coalesce(sum(json_array_length(body, '$.asked')), 0) AS questions FROM story
+           coalesce(sum(json_array_length(body, '$.asked')), 0) AS questions FROM ${v === 1 ? "owned_story" : "story"}
   `,
     )
     .get();
