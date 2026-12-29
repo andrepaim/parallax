@@ -3,11 +3,11 @@ import type { Ask } from "./codex.js";
 import type { Replies } from "./replies.js";
 import { ProviderError } from "./worker.js";
 
-export const data = (value: string) => value.replaceAll("<", "‹").replaceAll(">", "›").replace(/\s+/g, " ");
+const data = (value: string) => value.replaceAll("<", "‹").replaceAll(">", "›").replace(/\s+/g, " ");
 const brief = (v: string, n: number) => v.trim().replace(/\s+/g, " ").slice(0, n);
 const distinct = <T>(values: T[]) => [...new Set(values)];
 export const wrap = (lines: string[]) => "<data>\n" + lines.map(data).join("\n") + "\n</data>";
-export const listed = (s: Story) => [
+const listed = (s: Story) => [
   "Story: " + (s.topic?.name ?? ""),
   "Listed question: " + s.question,
   "Listed positions:",

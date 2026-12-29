@@ -70,7 +70,7 @@ export function approved(addresses: { address: string; family: number }[]) {
   return addresses.find((a) => a.family === 4) ?? addresses[0]!;
 }
 // Pin the checked address for this connection. A redirect gets its own DNS check.
-export async function direct(value: string, signal: AbortSignal) {
+async function direct(value: string, signal: AbortSignal) {
   let url = clean(value);
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
   for (let i = 0; i <= 5; i++) {
@@ -277,8 +277,8 @@ export function xPost(raw: Data, url: string) {
   if (!body) throw blocked();
   return { url: canonical, author: "@" + account, title: body, sentences: sentences(body) };
 }
-export type Hit = { url: string; title: string; date: string };
-export type Topic = NonNullable<Story["topic"]>;
+type Hit = { url: string; title: string; date: string };
+type Topic = NonNullable<Story["topic"]>;
 const match = (topic: Topic, value: string) =>
   !topic.names.length || topic.names.some((name) => value.toLowerCase().includes(name.toLowerCase()));
 

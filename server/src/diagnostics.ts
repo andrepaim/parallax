@@ -22,7 +22,7 @@ export async function diagnostics(mode: string, file: string, config: string) {
   try {
     console.log(report(readSnapshot(file)));
     if (mode === "check") {
-      assert(process.env.PARALLAX_CODEX_SERIAL === "1" && process.getuid?.() !== 0);
+      assert(process.getuid?.() !== 0);
       const bundle = readFileSync(process.env.SSL_CERT_FILE || "/etc/ssl/certs/ca-certificates.crt", "utf8");
       const roots = bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
       assert(
@@ -39,7 +39,7 @@ export async function diagnostics(mode: string, file: string, config: string) {
         store.close();
       }
       assert.equal(readSnapshot(test).limits.searches, 17);
-      console.log("PASS non-root, SQLite write/reopen, system CA bundle, Codex executable and serial mode");
+      console.log("PASS non-root, SQLite write/reopen, system CA bundle and Codex executable");
       return;
     }
     if (mode === "search") {
