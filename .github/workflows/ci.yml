@@ -1,9 +1,7 @@
-name: Desk TypeScript
+name: CI
 on:
-  push:
-    tags: ['desk-v*']
   pull_request:
-    paths: ['server/**', 'web/**', 'tests/**', 'parallax', 'deploy/**', '.github/workflows/desk.yml', '.github/workflows/deploy-vps.yml']
+  workflow_call:
 
 permissions:
   contents: read
@@ -37,13 +35,6 @@ jobs:
           trap 'kill "$demo" || true' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4801/api/v1/health
           node ../tests/browser/check-page.mjs 4801
-      - name: Check the browser against both production images and a disposable demo
-        run: |
-          docker build -t parallax-server:test .
-          docker build -t parallax-web:test -f ../web/Dockerfile ..
-          export PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright-core"
-          export CHROME="$(command -v google-chrome)"
-          bash ../deploy/check.sh
 
   runtime:
     runs-on: ubuntu-latest
@@ -52,10 +43,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: server/.node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: server
       - name: Build and exercise the Node image in isolation
         run: |
-          bash deploy/test-deploy-preview.sh
-          for script in deploy/{switch.sh,install-deploy.sh,release.sh,deploy-desk}; do bash -n "$script"; done
+          for script in parallax deploy/*.sh deploy/deploy-desk; do bash -n "$script"; done
           bash deploy/test-deploy-desk.sh
           mapfile -t release < deploy/release
           bash deploy/switch.sh verify desk.invalid "${release[@]}"
@@ -75,6 +71,14 @@ jobs:
           docker run "${opts[@]}" -v desk-restore:/data -v desk-backups:/backups:ro parallax-server:test restore /backups/desk.db
           docker run "${opts[@]}" -v desk-restore:/data parallax-server:test diagnose snapshot
 
+      - name: Check the browser against both production images and a disposable demo
+        run: |
+          cd server
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.66.1
+          export PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright-core"
+          export CHROME="$(command -v google-chrome)"
+          bash ../deploy/check.sh
+
       - name: Save tested images for release
         if: github.event_name == 'push'
         run: docker save parallax-server:test parallax-web:test | gzip > images.tar.gz
@@ -85,29 +89,3 @@ jobs:
           path: images.tar.gz
           retention-days: 1
           compression-level: 0
-
-  publish:
-    if: github.event_name == 'push'
-    needs: [server, runtime]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: desk-images
-      - run: docker load -i images.tar.gz
-      - name: Push the tested images and record their immutable references
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^desk-v[0-9][0-9a-zA-Z._-]*$ ]]
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for component in server web; do
-            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component:$GITHUB_REF_NAME"
-            docker tag "parallax-$component:test" "$image"
-            docker push "$image"
-            docker image inspect --format '{{index .RepoDigests 0}}' "$image" >> "$GITHUB_STEP_SUMMARY"
-          done

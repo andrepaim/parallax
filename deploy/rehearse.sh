@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build and exercise only disposable containers. No Traefik, accounts or preview mounts.
+# Build and exercise only disposable containers. No Traefik, accounts or production volumes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PARALLAX_HOST=desk.invalid
@@ -31,12 +31,14 @@ cleanup() {
   done
 }
 trap cleanup EXIT
-docker run "${opts[@]}" -v "$prefix-config:/config/parallax" --entrypoint /bin/sh "$PARALLAX_SERVER" -ec '
-  cd /config/parallax
-  mkdir google
-  echo demo@gmail.com >google/owner-email
-  echo "{\"web\":{\"client_id\":\"demo.apps.googleusercontent.com\",\"client_secret\":\"fixture\",\"redirect_uris\":[\"https://desk.invalid/api/v1/auth/google/callback\"]}}" >google/client.json
-'
+work=$(mktemp -d)
+mkdir "$work/google"
+echo demo@gmail.com > "$work/google/owner-email"
+echo '{"web":{"client_id":"demo.apps.googleusercontent.com","client_secret":"fixture","redirect_uris":["https://desk.invalid/api/v1/auth/google/callback"]}}' > "$work/google/client.json"
+echo MONID_API_KEY=fixture > "$work/retrieval.env"
+if bash deploy/configure.sh "$PARALLAX_SERVER" wrong.invalid "$prefix-config" "$work"; then exit 1; fi
+bash deploy/configure.sh "$PARALLAX_SERVER" desk.invalid "$prefix-config" "$work"
+rm -rf -- "$work"
 docker run "${opts[@]}" -d --name "$prefix-api" -e PARALLAX_ORIGIN=https://desk.invalid -e PARALLAX_BIND=0.0.0.0 \
   -v "$prefix-config:/config/parallax:ro" -v "$prefix-data:/data" "$PARALLAX_SERVER" serve 4747
 wait_ready() {
@@ -59,7 +61,7 @@ start_web() {
         !(await page.text()).includes("data-api=\"v1\"") ||
         !(await get("/manifest.webmanifest")).ok ||
         (await get("/Dockerfile")).status !== 404 ||
-        (await get("/api/desk")).status !== 404) process.exit(1);
+        (await get("/api/v1/desk")).status !== 404) process.exit(1);
     })()'
 }
 start_web
@@ -80,7 +82,6 @@ docker exec "$prefix-api" node -e '
   })()'
 docker stop "$prefix-web" >/dev/null
 start_web
-bash deploy/rc4.sh verify desk.invalid
 bash deploy/restore-drill.sh "$PARALLAX_SERVER" "$prefix-data" "$prefix-backups"
 docker volume create "$prefix-codex" >/dev/null
 fixture_compose up -d --no-deps --wait --wait-timeout 120 backup

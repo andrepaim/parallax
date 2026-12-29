@@ -2,7 +2,7 @@
 # Executed by systemd with a clean environment and a reviewed, installed bundle.
 set -euo pipefail
 cd -P "$(dirname "$0")"
-[[ $# == 2 && $1 =~ ^(verify|drill|promote|update)$ && $2 =~ ^[a-f0-9]{40}$ ]] || exit 2
+[[ $# == 2 && $1 =~ ^(verify|drill|update)$ && $2 =~ ^[a-f0-9]{40}$ ]] || exit 2
 export PARALLAX_REVISION=$2
 ref=$(GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code https://github.com/andrepaim/parallax.git refs/heads/main)
 [[ ${ref%%[[:space:]]*} == "$2" ]] || { echo 'Run the workflow again on current main.' >&2; exit 1; }

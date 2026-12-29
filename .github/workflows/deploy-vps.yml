@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Verify only, rehearse backups, promote from Kotlin, or update TypeScript
+        description: Verify the live service, test a restore, or update the pinned images
         required: true
         type: choice
         default: verify
-        options: [verify, drill, promote, update]
+        options: [verify, drill, update]
 permissions: {}
 
 concurrency:
