@@ -64,5 +64,15 @@ export type Replies = {
       query: string;
     }>;
   };
-  relate: { events: Array<{ event: number; text: string; refs: Array<string> }> };
+  relate: {
+    currentOffTopic: boolean;
+    offTopic: number[];
+    headlineRefs: string[];
+    events: Array<{
+      event: number;
+      relevance: "direct" | "context" | "unrelated";
+      text: string;
+      refs: string[];
+    }>;
+  };
 };

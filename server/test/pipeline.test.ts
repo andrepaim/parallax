@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { publicQuery } from "../src/analysis.js";
 import { Codex, parseOutput, type Ask } from "../src/codex.js";
-import { source } from "../src/model.js";
+import { source, storedStory } from "../src/model.js";
+import type { Replies } from "../src/replies.js";
 import { Monid } from "../src/monid.js";
 import { approved, extract, date, xPost } from "../src/readers.js";
 import { Mutations } from "../src/mutations.js";
@@ -219,7 +220,12 @@ test("all story stages, deduplication, citation filtering and answering use save
       },
       positions: { question: "Why?", positions: [], sayings: [], agreed: [], open: [] },
       quotes: { items: [{ item: 1, states: [1], dates: [], passing: [], query: "" }] },
-      relate: { events: [] },
+      relate: {
+        currentOffTopic: false,
+        offTopic: [],
+        headlineRefs: ["1.0"],
+        events: [{ event: 1, relevance: "direct", text: "The council voted on this tram.", refs: ["1.0"] }],
+      },
       extend: {
         pages: [{ url: "https://other.example.com/background", title: "Other report", official: false }],
       },
@@ -264,6 +270,7 @@ test("all story stages, deduplication, citation filtering and answering use save
     for (let i = 0; i < 200 && !store.get(id)?.builtAt; i++) await sleep(10);
     const s = store.get(id)!;
     assert(s.builtAt, s.problem);
+    assert.equal(s.headline, "The tram");
     assert.equal(s.events[0]?.date, "2026-01-03");
     assert.equal(s.events[0]?.refs.length, 1);
     assert.deepEqual(
@@ -280,6 +287,155 @@ test("all story stages, deduplication, citation filtering and answering use save
     assert.deepEqual(calls.slice(-2), ["answer", "quotes"]);
   } finally {
     await worker.stop();
+  }
+});
+
+const savedPost = "Is Atlas Archive down for everyone?";
+const restoration = "Meridian Journals restores access";
+const recovery = "Atlas Archive is back online";
+const checkedAt = Date.parse("2026-12-22T12:00Z");
+function archive() {
+  return storedStory.parse({
+    id: "archive",
+    seed: { site: "X", author: "@example", sentences: [savedPost] },
+    topic: { name: "Atlas Archive outage", names: ["Atlas Archive"], queries: ["research platform outages"] },
+    headline: "Atlas Archive is down",
+    summary: { text: "Readers report an outage.", refs: [{ source: 1, sentence: 0 }] },
+    savedAt: checkedAt - 86400000,
+    builtAt: checkedAt - 80000000,
+    nextId: 5,
+    events: [{ id: 2, title: "First reports", date: "2026-12-21", refs: [{ source: 1, sentence: 0 }] }],
+    sources: [
+      { id: 1, state: "READ", grouped: true, sentences: ["The archive is unreachable."] },
+      { id: 3, state: "READ", origin: "WEB", sentences: [restoration], published: "2026-12-21" },
+      { id: 4, state: "READ", origin: "OFFICIAL", sentences: [recovery], published: "2026-12-22" },
+    ],
+  });
+}
+function proposal(title: string, ref: string) {
+  return { title, text: title, existing: 0, date: "", end: "", stated: false, planned: false, refs: [ref] };
+}
+function archiveUpdate() {
+  const draft: Replies["group"] = {
+    headline: restoration,
+    summary: restoration,
+    summaryRefs: ["3.0"],
+    offTopic: [],
+    conflicts: [],
+    events: [proposal(restoration, "3.0"), proposal(recovery, "4.0")],
+  };
+  const review: Replies["relate"] = {
+    currentOffTopic: false,
+    offTopic: [],
+    headlineRefs: [],
+    events: [
+      { event: 1, relevance: "unrelated", text: "", refs: [] },
+      { event: 2, relevance: "direct", text: "The saved site recovered.", refs: ["4.0"] },
+    ],
+  };
+  const calls: string[] = [];
+  const ask: Ask = async (task, input) => {
+    calls.push(task);
+    assert(input.includes(savedPost));
+    assert(input.includes("Atlas Archive outage"));
+    if (task === "group") {
+      assert(input.includes("First reports"));
+      return parseOutput(task, output(draft));
+    }
+    assert.equal(task, "relate");
+    assert(!input.includes("First reports"));
+    if (input.includes("Candidate 1")) assert(input.includes("Proposed headline: " + draft.headline));
+    return parseOutput(task, output(review));
+  };
+  const unused = async () => assert.fail("Unexpected retrieval");
+  const pipeline = new Pipeline(
+    { open: unused, search: unused, page: unused, discuss: unused },
+    ask,
+    () => checkedAt,
+  );
+  return { draft, review, calls, pipeline };
+}
+
+test("a second outage cannot take over the saved story, even with a direct development in the same batch", async () => {
+  for (const step of ["GROUP", "GROUP_MORE"] as const) {
+    const s = archive();
+    const { review, pipeline } = archiveUpdate();
+    const { headline, summary } = s;
+    review.headlineRefs = ["3.0"];
+    await pipeline.step(step, s, signal, () => {});
+    assert.equal(project(s).row().headline, headline);
+    assert.deepEqual(s.summary, summary);
+    assert.deepEqual(s.events.map((e) => e.title), ["First reports", recovery]);
+    assert.equal(s.events[1]?.relation?.text, "The saved site recovered.");
+  }
+});
+test("all discovery paths reject unrelated reports and publish a supported same-day recovery", async () => {
+  for (const origin of ["SEARCH", "WEB", "OFFICIAL"] as const) {
+    const s = archive();
+    const { draft, review, pipeline } = archiveUpdate();
+    s.sources[1]!.origin = origin;
+    s.sources[2]!.published = "2026-12-21";
+    review.offTopic = [3];
+    draft.headline = draft.summary = recovery;
+    draft.summaryRefs = review.headlineRefs = ["4.0"];
+    await pipeline.step("GROUP_MORE", s, signal, () => {});
+    assert.equal(s.sources[1]?.state, "OFF_TOPIC");
+    assert.equal(project(s).row().headline, recovery);
+    assert.equal(s.summary?.text, recovery);
+    assert.equal(s.headlineReviewed, true);
+  }
+});
+test("background, missing connections and unsupported headlines cannot replace the recap", async () => {
+  for (const reason of ["context", "no connection", "wrong citation", "unapproved", "no summary"]) {
+    const s = archive();
+    const { draft, review, pipeline } = archiveUpdate();
+    const { headline, summary } = s;
+    draft.headline = draft.summary = recovery;
+    draft.summaryRefs = ["4.0"];
+    review.headlineRefs = ["4.0"];
+    const check = review.events[1]!;
+    if (reason === "context") check.relevance = "context";
+    if (reason === "no connection") check.text = "";
+    if (reason === "wrong citation") check.refs = ["3.0"];
+    if (reason === "unapproved") review.headlineRefs = [];
+    if (reason === "no summary") draft.summaryRefs = ["99.0"];
+    await pipeline.step("GROUP", s, signal, () => {});
+    assert.equal(s.headline, headline, reason);
+    assert.deepEqual(s.summary, summary, reason);
+    if (reason === "context") {
+      assert(s.events.at(-1)?.context);
+      assert.equal(s.newsAt, 0);
+    }
+  }
+});
+test("an incomplete review leaves the whole batch ready for retry", async () => {
+  const s = archive();
+  const { review, pipeline } = archiveUpdate();
+  review.currentOffTopic = true;
+  const last = review.events.pop()!;
+  await assert.rejects(pipeline.step("GROUP", s, signal, () => {}), /did not finish checking/);
+  assert.deepEqual(s, archive());
+  review.events.push(last);
+  await pipeline.step("GROUP", s, signal, () => {});
+  assert(s.sources.every((p) => p.grouped));
+  assert.equal(s.events.at(-1)?.title, recovery);
+});
+test("an existing desk gets one headline check even if the refresh finds nothing new", async () => {
+  for (const drift of [false, true]) {
+    const s = archive();
+    const { calls, review, pipeline } = archiveUpdate();
+    for (const page of s.sources) page.grouped = true;
+    if (drift) s.headline = restoration;
+    review.currentOffTopic = drift;
+    review.events = [];
+    const { headline, summary } = s;
+    await pipeline.step("GROUP", s, signal, () => {});
+    const restored = storedStory.parse(JSON.parse(JSON.stringify(s)));
+    await pipeline.step("GROUP_MORE", restored, signal, () => {});
+    assert.deepEqual(calls, ["relate"]);
+    assert.equal(project(restored).row().headline, drift ? s.topic?.name : headline);
+    assert.deepEqual(restored.summary, drift ? undefined : summary);
+    assert.equal(restored.seed.sentences[0], savedPost);
   }
 });
 

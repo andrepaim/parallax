@@ -7,6 +7,11 @@ const data = (value: string) => value.replaceAll("<", "â€¹").replaceAll(">", "â€
 const brief = (v: string, n: number) => v.trim().replace(/\s+/g, " ").slice(0, n);
 const distinct = <T>(values: T[]) => [...new Set(values)];
 export const wrap = (lines: string[]) => "<data>\n" + lines.map(data).join("\n") + "\n</data>";
+export const original = (s: Story) => [
+  "Original topic: " + (s.topic?.name ?? ""),
+  "Saved title: " + s.seed.title.slice(0, 500),
+  "Saved text: " + s.seed.sentences.join(" ").slice(0, 3500),
+];
 const listed = (s: Story) => [
   "Story: " + (s.topic?.name ?? ""),
   "Listed question: " + s.question,
@@ -22,7 +27,7 @@ const validDay = (v: string) => {
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(full) ? v : "";
 };
 export function corpus(s: Story, pages: Source[], answer = false) {
-  const lines = listed(s),
+  const lines: string[] = [],
     sent = new Map<string, Ref>();
   let left = answer ? 120000 : 85000;
   for (const p of pages) {
@@ -60,28 +65,38 @@ export function corpus(s: Story, pages: Source[], answer = false) {
       .filter((r): r is Ref => !!r && s.sources.some((p) => p.id === r.source && p.state === "READ"))
       .slice(0, 4);
   }
-  return { lines, ids, refs };
+  return { lines: [...listed(s), ...lines], evidence: lines, ids, refs };
 }
 type Corpus = ReturnType<typeof corpus>;
 
-export function group(s: Story, c: Corpus, reply: Replies["group"], now: number) {
+export function group(s: Story, c: Corpus, reply: Replies["group"], review: Replies["relate"], now: number) {
+  const excluded = new Set([...reply.offTopic, ...review.offTopic]);
   for (const p of s.sources.filter((p) => c.ids.includes(p.id))) {
     p.grouped = true;
-    if (reply.offTopic.includes(p.id) && p.origin !== "SAVED" && p.origin !== "PASTED") {
+    if (excluded.has(p.id) && p.origin !== "SAVED" && p.origin !== "PASTED") {
       p.state = "OFF_TOPIC";
       p.reason = "About something else.";
     }
   }
   const previous = s.events
-    .filter((e) => !e.planned)
+    .filter((e) => !e.planned && !e.context)
     .map((e) => e.date)
     .sort()
     .at(-1);
-  let moved = !s.events.length;
-  for (const item of reply.events.slice(0, 16)) {
+  const first = !s.headline && !s.events.some((e) => !e.context);
+  const headlineRefs = c.refs(review.headlineRefs);
+  const summaryRefs = c.refs(reply.summaryRefs);
+  let publish = false;
+  for (const [index, item] of reply.events.slice(0, 16).entries()) {
+    const check = review.events.find((r) => r.event === index + 1);
+    if (!check || check.relevance === "unrelated") continue;
     const refs = c.refs(item.refs),
+      connection = c.refs(check.refs),
+      explanation = brief(check.text, 500),
       title = brief(item.title, 90);
-    if (!refs.length || !title) continue;
+    // corpus.refs resolves every mention of a sentence to the same Ref object.
+    if (!title || !explanation || !connection.some((r) => refs.includes(r))) continue;
+    const context = check.relevance === "context";
     const given = item.stated ? validDay(item.date) : "";
     const when =
       given ||
@@ -93,6 +108,7 @@ export function group(s: Story, c: Corpus, reply: Replies["group"], now: number)
             .sort()[0] ?? ""));
     const planned = item.planned || given > new Date(now).toISOString().slice(0, 10);
     const old = s.events.find((e) => e.id === item.existing);
+    if (old && context && !old.context) continue;
     const end = given && validDay(item.end) > given ? item.end : undefined;
     const combined = old
       ? [...old.refs, ...refs]
@@ -114,21 +130,32 @@ export function group(s: Story, c: Corpus, reply: Replies["group"], now: number)
       end,
       stated: !!given,
       planned,
+      context,
       title,
       text: brief(item.text, 260),
       refs: combined,
+      relation: { text: explanation, refs: connection },
+      relatedAt: now,
       addedAt: now,
     });
-    if (old) Object.assign(old, value, { relation: undefined });
+    if (old) Object.assign(old, value);
     else s.events.push(value);
+    if (context) continue;
     s.newsAt = now;
-    if (!planned && when && when >= (previous ?? "")) moved = true;
+    // Both texts must be supported by the same advancing event. A separate
+    // development in this batch cannot authorize a headline about a side story.
+    if (
+      (first || (!planned && when && when >= (previous ?? ""))) &&
+      headlineRefs.some((r) => refs.includes(r)) &&
+      summaryRefs.some((r) => refs.includes(r))
+    )
+      publish = true;
   }
-  const refs = c.refs(reply.summaryRefs);
-  if (s.events.length && reply.headline && (moved || (!s.headline && refs.length)))
+  if (publish && reply.headline.trim() && reply.summary.trim()) {
     s.headline = brief(reply.headline, 110);
-  if (reply.summary && refs.length && (moved || !s.summary))
-    s.summary = { text: brief(reply.summary, 420), refs };
+    s.summary = { text: brief(reply.summary, 420), refs: summaryRefs };
+    s.headlineReviewed = true;
+  }
   for (const x of reply.conflicts.slice(0, 4)) {
     const [firstRef] = c.refs([x.firstRef]),
       [secondRef] = c.refs([x.secondRef]);

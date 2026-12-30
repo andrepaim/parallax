@@ -49,6 +49,7 @@ export const event = z.looseObject({
   end: z.string().nullish(),
   stated: flag,
   planned: flag,
+  context: flag,
   title: text,
   text,
   addedAt: int,
@@ -129,6 +130,7 @@ export const storedStory = z.looseObject({
     })
     .nullish(),
   headline: text,
+  headlineReviewed: flag,
   summary: note.nullish(),
   sources: list(source),
   threads: list(thread),
