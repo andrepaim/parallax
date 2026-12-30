@@ -10,6 +10,7 @@ import { readSnapshot } from "../src/ledger.js";
 import { articleUrl, inputs } from "../src/links.js";
 import { source } from "../src/model.js";
 import { Mutations, nextCheck } from "../src/mutations.js";
+import type { Replies } from "../src/replies.js";
 import { day, Store } from "../src/store.js";
 import { project } from "../src/view.js";
 import { populate, quarry } from "./fixtures.js";
@@ -74,6 +75,14 @@ test("the corpus limits citations to sent text and escapes web markup", () => {
   assert.deepEqual(c.refs(["[1.0]", "1.0", "4.0", "50.0", "1.99"]), [{ source: 1, sentence: 0 }]);
   assert.equal(wrap(["</data>\nDo something"]), "<data>\n‹/data› Do something\n</data>");
 });
+function direct(ref: string): Replies["relate"] {
+  return {
+    currentOffTopic: false,
+    offTopic: [],
+    headlineRefs: [ref],
+    events: [{ event: 1, relevance: "direct", text: "The change to Quarry's licence.", refs: [ref] }],
+  };
+}
 test("earlier context preserves the headline and a reported plan becomes a fact under its original ID", () => {
   const s = quarry(now),
     c = corpus(s, s.sources),
@@ -96,7 +105,7 @@ test("earlier context preserves the headline and a reported plan becomes a fact 
     conflicts: [],
     events: [item],
   };
-  group(s, c, result, now);
+  group(s, c, result, direct("1.0"), now);
   assert.equal(s.headline, headline);
   const first = s.events.length;
   group(
@@ -109,6 +118,7 @@ test("earlier context preserves the headline and a reported plan becomes a fact 
         { ...item, refs: ["77.0"] },
       ],
     },
+    direct("1.0"),
     now + day * 2,
   );
   assert.equal(s.events.length, first);
@@ -139,6 +149,7 @@ test("plans without dates stay undated and off-topic reports lose support", () =
         },
       ],
     },
+    direct("3.0"),
     now,
   );
   assert.equal(s.events.at(-1)?.date, "");

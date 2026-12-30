@@ -1,4 +1,4 @@
-import { answer, comments, corpus, group, positions, quotes, supplement, wrap } from "./analysis.js";
+import { answer, comments, corpus, group, original, positions, quotes, supplement, wrap } from "./analysis.js";
 import type { Ask } from "./codex.js";
 import { articleUrl, classify, publisher } from "./links.js";
 import type { Job, Story, Source } from "./model.js";
@@ -110,24 +110,6 @@ export class Pipeline implements Processor {
       )
       .slice(0, 30);
     await quotes(s, judge, this.ask, signal);
-    const pending = s.events.filter((e) => !e.relatedAt).slice(0, 20);
-    if (pending.length) {
-      const c = corpus(s, s.sources),
-        lines = [
-          s.seed.title,
-          ...s.seed.sentences.slice(0, 8),
-          ...c.lines,
-          "Explain: " + pending.map((e) => e.id).join(", "),
-        ];
-      const result = await this.ask("relate", wrap(lines), signal, topic.language);
-      for (const row of result.events) {
-        const item = pending.find((e) => e.id === row.event);
-        if (!item) continue;
-        const refs = c.refs(row.refs);
-        if (row.text && refs.length) item.relation = { text: row.text.slice(0, 500), refs };
-        item.relatedAt = this.clock();
-      }
-    }
     const needs = s.events
       .filter((e) => !e.lookedAt && e.refs.length && e.refs.every((r) => e.passing.includes(r.source)))
       .slice(0, 5);
@@ -238,11 +220,42 @@ export class Pipeline implements Processor {
           s,
           s.sources.filter((p) => !p.grouped),
         );
-        if (c.ids.length) {
-          group(s, c, await this.ask("group", wrap(c.lines), signal, topic?.language), this.clock());
-          return step;
+        const next = step === "GROUP" ? "POSITIONS" : "POSITIONS_MORE";
+        // Check pre-upgrade headlines once, even on a refresh with no new pages.
+        const legacy = !s.headlineReviewed && !!s.headline && !!topic?.name;
+        if (!c.ids.length && !legacy) return next;
+        const saved = original(s);
+        const draft = c.ids.length
+          ? await this.ask("group", wrap([...saved, ...c.lines]), signal, topic?.language)
+          : undefined;
+        // Review the exact batch before mutating the story. Previously listed
+        // events can help deduplication but must not define what is relevant.
+        const lines = [...saved, ...c.evidence];
+        if (legacy)
+          lines.push("Current headline: " + s.headline, "Current summary: " + (s.summary?.text ?? ""));
+        const candidates = draft?.events.slice(0, 16) ?? [];
+        if (draft) {
+          lines.push(
+            "Proposed headline: " + draft.headline,
+            "Proposed summary: " + draft.summary + " [" + draft.summaryRefs.join(", ") + "]",
+            ...candidates.map(
+              (e, i) => "Candidate " + (i + 1) + ": " + e.title + ". " + e.text + " [" + e.refs.join(", ") + "]",
+            ),
+          );
         }
-        return step === "GROUP" ? "POSITIONS" : "POSITIONS_MORE";
+        const review = await this.ask("relate", wrap(lines), signal, topic?.language);
+        if (candidates.some((_, i) => review.events.filter((r) => r.event === i + 1).length !== 1))
+          throw new ProviderError("The AI did not finish checking how the events relate to this story.");
+        if (legacy) {
+          if (review.currentOffTopic) {
+            s.headline = "";
+            s.summary = undefined;
+          }
+          s.headlineReviewed = true;
+        }
+        if (!draft) return next;
+        group(s, c, draft, review, this.clock());
+        return step;
       }
       case "POSITIONS":
       case "POSITIONS_MORE": {

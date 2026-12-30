@@ -9,6 +9,8 @@ The [web client](../web/desk.js) uses HTML, CSS and JavaScript without a bundler
 3. [Readers](../server/src/readers.ts) restrict destinations, handle provider results and extract sentences. [Analysis](../server/src/analysis.ts) checks structured model output against the supplied evidence. References identify a source and sentence or a discussion comment. A valid reference still needs human review for meaning.
 4. [Projection](../server/src/view.ts) builds the browser response. [Events](../server/src/events.ts) announce changes so clients can refresh their view. Stopping the web container leaves the writer running.
 
+Each batch of proposed events gets a second check against the original save and topic before it joins the timeline. Related background can appear there. The headline and summary change together only when both cite a direct development that passes the date check. If the review fails, the worker retries the batch. On the first refresh of an older story, Parallax also checks the existing headline. If it clearly describes another incident, the desk falls back to the original topic and hides the outdated recap until a supported update arrives.
+
 Followed stories normally refresh every six hours for the first three days, daily thereafter and weekly after two weeks without news. Provider limits, retries and downtime can delay a check.
 
 ## Ask
